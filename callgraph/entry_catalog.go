@@ -36,6 +36,9 @@ var entryCatalog = sync.OnceValue(func() *entrypoints.Catalog {
 type EntryMark struct {
 	Kind RootKind
 	Rule string
+	// Route is the HTTP route a registration names ("POST /load", "/items"),
+	// when it is a literal. It never decides whether the mark applies.
+	Route string
 }
 
 // catalogEntryMark is the mark a matched catalog entry gives.

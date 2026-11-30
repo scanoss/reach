@@ -54,7 +54,7 @@ func (t *Tracer) entryMark(decl *FunctionDecl, isUserType func(string) bool) (En
 		return EntryMark{}, false
 	}
 	if decl.EntryKind != "" {
-		return EntryMark{Kind: decl.EntryKind, Rule: decl.EntryRule}, true
+		return EntryMark{Kind: decl.EntryKind, Rule: decl.EntryRule, Route: decl.EntryRoute}, true
 	}
 	if isMainFunction(decl) {
 		return EntryMark{Kind: RootKindMain}, true

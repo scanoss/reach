@@ -9,6 +9,9 @@ pull requests.
 
 ### Added
 
+- `callgraph`: `EntryMark.Route` (and `FunctionDecl.EntryRoute`) carry the
+  literal HTTP route of a Python or Node entry point, such as `POST /load`.
+  It is not part of the graph fragment.
 - `fragbuild`: builds the graph fragment of a call graph (`fragbuild.Build`),
   the input `cardmatch` reads.
 - `cpreproc`: reads the regions of a C or C++ file that `#if 0` and other
