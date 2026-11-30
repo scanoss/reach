@@ -248,6 +248,8 @@ type FunctionDecl struct {
 	// EntryRule is the ID of the catalog entry that set EntryKind, or empty
 	// when language semantics set it (main, an init function).
 	EntryRule string
+	// EntryRoute is the route of the mark that set EntryKind (EntryMark.Route).
+	EntryRoute string
 	// ImplicitCalls are calls the source makes without a call expression: a
 	// JSX element renders its component, a function written inline as an
 	// argument runs when the call it is passed to runs (Node), and a function

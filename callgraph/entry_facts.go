@@ -184,6 +184,7 @@ func markEntry(decl *FunctionDecl, mark EntryMark) {
 	if decl != nil && decl.EntryKind == "" {
 		decl.EntryKind = mark.Kind
 		decl.EntryRule = mark.Rule
+		decl.EntryRoute = mark.Route
 	}
 }
 

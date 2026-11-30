@@ -227,7 +227,9 @@ func (s *pythonEntryScope) decoratorEntry(decorated *sitter.Node, src []byte) (s
 		}
 		module, name := s.target(decorator.NamedChild(0), src)
 		if entry, ok := catalog.Match(entryLanguagePython, entrypoints.ShapeDecorator, module, "", name); ok {
-			return module, catalogEntryMark(&entry), true
+			mark := catalogEntryMark(&entry)
+			mark.Route = pythonDecoratorRoute(decorator.NamedChild(0), name, src)
+			return module, mark, true
 		}
 	}
 	return "", EntryMark{}, false
@@ -351,6 +353,7 @@ func (s *pythonEntryScope) registrationRefs(catalog *entrypoints.Catalog, call *
 		}
 		if ref, found := s.viewReference(arg, src, module); found {
 			ref.Mark = catalogEntryMark(&entry)
+			ref.Mark.Route = pythonCallRoute(args, name, src)
 			refs = append(refs, ref)
 		}
 	}

@@ -70,8 +70,10 @@ func nodeRegisteredHandlers(root *sitter.Node, src []byte, modulePath string, bi
 		switch node.Type() {
 		case nodeCallExpression:
 			if entry, ok := nodeRouteRegistration(node, src, bindings); ok {
+				mark := catalogEntryMark(&entry)
+				mark.Route = nodeCallRoute(node, src)
 				for _, id := range nodeHandlerArguments(node, src, modulePath, bindings) {
-					out = append(out, EntryRef{Function: id, Mark: catalogEntryMark(&entry)})
+					out = append(out, EntryRef{Function: id, Mark: mark})
 				}
 			}
 		case javaNodeClassDeclaration, nodeClassExpression:
