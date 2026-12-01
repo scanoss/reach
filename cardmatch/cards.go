@@ -180,6 +180,21 @@ func unify(env Env, v, name string) (Env, bool) {
 	return env.with(v, name), true
 }
 
+// constKey prefixes the Env key that marks a variable bound to a constant's value.
+const constKey = "__const:"
+
+// boundConstants lists the variables env bound to a constant's value, sorted.
+func boundConstants(env Env) []string {
+	var out []string
+	for k := range env {
+		if name, ok := strings.CutPrefix(k, constKey); ok {
+			out = append(out, name)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
 // metavarValue is match2.metavar_value: the constant a name resolves to, else the text.
 func metavarValue(val Val) string {
 	var resolved string
@@ -352,7 +367,12 @@ func mValue(patAny any, val Val, env Env, fr *Frag) []Env { //nolint:funlen,goco
 					nxt = append(nxt, u)
 				}
 			case "bind":
-				nxt = append(nxt, e.with(strings.TrimLeft(mustStr(pv, "bind"), "$"), metavarValue(val)))
+				name, value := strings.TrimLeft(mustStr(pv, "bind"), "$"), metavarValue(val)
+				if value != val.Text {
+					nxt = append(nxt, e.with(name, value, constKey+name, "1"))
+				} else {
+					nxt = append(nxt, e.with(name, value))
+				}
 			case "regex":
 				if g := memoMatch(pcreToPy(mustStr(pv, "regex")), text); g != nil {
 					nxt = append(nxt, e.withGroups(g))
@@ -1525,6 +1545,7 @@ func matchCards(cards []*Card, fr *Frag) []*Finding { //nolint:funlen,gocognit,g
 			RuleID: c.Rule, File: pos.File, Line: pos.Line, LineOK: pos.LineOK, Col: pos.Col, ColOK: pos.ColOK, Taint: c.Taint,
 			How: how, Value: val, Resolution: s.Resolution, SiteKind: s.Kind, Callee: calleeOf(s),
 			Metadata: fillCard(c.Metadata, env), Approx: append([]string{}, c.Lossy...), Card: &file, Caller: s.Caller, EndCol: pos.EndCol, EndLine: pos.EndLine,
+			Constants: boundConstants(env),
 		})
 	}
 	anyFor := map[string][]*Card{} // cards of the "any method" bucket whose targets can take this name

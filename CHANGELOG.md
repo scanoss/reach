@@ -9,6 +9,9 @@ pull requests.
 
 ### Added
 
+- `cardmatch`: `Finding.Constants` names the bound variables whose value the
+  matcher read from a constant rather than from the call's text, such as `MODEL`
+  in `from_pretrained(MODEL_ID)`.
 - `callgraph`: `EntryMark.HTTP` (and `FunctionDecl.EntryHTTP`) mark an HTTP
   route's handler, with or without a literal `Route`. A Python route on a Flask
   blueprint or FastAPI router built in the same file carries its prefix

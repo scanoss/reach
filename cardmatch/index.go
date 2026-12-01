@@ -900,6 +900,9 @@ type Finding struct {
 	// finding is reported at a part of it (a Go receiver focus), so the crypto
 	// call is still selected by the call's span; 0 when it is reported at the call.
 	TerminalCol, TerminalEndCol int
+	// Constants are the bound variables whose value the matcher read from a constant rather than
+	// from the call's text: MODEL in from_pretrained(MODEL_ID) with MODEL_ID = "x". Sorted.
+	Constants []string
 }
 
 func calleeOf(s *Site) string {
