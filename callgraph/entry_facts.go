@@ -185,6 +185,7 @@ func markEntry(decl *FunctionDecl, mark EntryMark) {
 		decl.EntryKind = mark.Kind
 		decl.EntryRule = mark.Rule
 		decl.EntryRoute = mark.Route
+		decl.EntryFramework = mark.Framework
 	}
 }
 
