@@ -39,6 +39,10 @@ type pythonEntryScope struct {
 	origins map[string]string
 	// bases maps a class the file declares to its bases as written.
 	bases map[string][]string
+	// prefixes maps a module-level router to the literal prefix it was built with:
+	// bp = Blueprint(..., url_prefix="/users"), router = APIRouter(prefix="/items").
+	// A prefix that is not a literal maps to "": the router's routes are unknown.
+	prefixes map[string]string
 }
 
 // applyPythonEntryRules marks the file's entry points: functions with a
@@ -47,7 +51,7 @@ type pythonEntryScope struct {
 // manifest. Views a URL pattern names by reference may live in another
 // module, so they become EntryRefs.
 func applyPythonEntryRules(root *sitter.Node, src []byte, filePath, packagePath string, analysis *FileAnalysis) {
-	scope := &pythonEntryScope{analysis: analysis, origins: make(map[string]string), bases: make(map[string][]string)}
+	scope := &pythonEntryScope{analysis: analysis, origins: make(map[string]string), bases: make(map[string][]string), prefixes: make(map[string]string)}
 	for i := range analysis.Functions {
 		if decl := &analysis.Functions[i]; decl.ID.Type != "" && decl.FilePath == filePath {
 			scope.bases[decl.ID.Type] = decl.OwnerBases
@@ -181,9 +185,62 @@ func (s *pythonEntryScope) bindAssignment(assign *sitter.Node, src []byte) {
 	if left == nil || left.Type() != goNodeIdentifier {
 		return
 	}
-	if origin := s.exprOrigin(assign.ChildByFieldName("right"), src); origin != "" {
+	right := assign.ChildByFieldName("right")
+	if origin := s.exprOrigin(right, src); origin != "" {
 		s.origins[left.Content(src)] = origin
 	}
+	if right != nil && right.Type() == pythonNodeCall {
+		if prefix, ok := pythonRouterPrefix(right.ChildByFieldName("arguments"), src); ok {
+			s.prefixes[left.Content(src)] = prefix
+		}
+	}
+}
+
+// pythonRouterPrefix reads the url_prefix= or prefix= keyword of a router's constructor: its
+// literal value, or "" when it is not a literal. ok is false without the keyword.
+func pythonRouterPrefix(args *sitter.Node, src []byte) (prefix string, ok bool) {
+	if args == nil {
+		return "", false
+	}
+	for i := 0; i < int(args.NamedChildCount()); i++ {
+		arg := args.NamedChild(i)
+		if arg.Type() != pythonKeywordArgument {
+			continue
+		}
+		keyword, value := arg.ChildByFieldName("name"), arg.ChildByFieldName("value")
+		if keyword == nil || value == nil || (keyword.Content(src) != "url_prefix" && keyword.Content(src) != "prefix") {
+			continue
+		}
+		literal, isLiteral := pythonLiteralStringContent(value, src)
+		if !isLiteral {
+			return "", true
+		}
+		return literal, true
+	}
+	return "", false
+}
+
+// withPrefix adds the prefix of the router a route is declared on (bp in @bp.get("/x")). A route
+// on a router whose prefix is not a literal is unknown.
+func (s *pythonEntryScope) withPrefix(expr *sitter.Node, src []byte, route string) string {
+	if expr != nil && expr.Type() == pythonNodeCall {
+		expr = expr.ChildByFieldName("function")
+	}
+	if expr == nil || expr.Type() != pythonAttribute {
+		return route
+	}
+	object := expr.ChildByFieldName("object")
+	if object == nil || object.Type() != goNodeIdentifier {
+		return route
+	}
+	prefix, ok := s.prefixes[object.Content(src)]
+	switch {
+	case !ok:
+		return route
+	case prefix == "":
+		return ""
+	}
+	return joinRoute(prefix, route)
 }
 
 // bindDecoratedFunction binds a function a catalog decorator makes to the
@@ -228,7 +285,8 @@ func (s *pythonEntryScope) decoratorEntry(decorated *sitter.Node, src []byte) (s
 		module, name := s.target(decorator.NamedChild(0), src)
 		if entry, ok := catalog.Match(entryLanguagePython, entrypoints.ShapeDecorator, module, "", name); ok {
 			mark := catalogEntryMark(&entry)
-			mark.Route = pythonDecoratorRoute(decorator.NamedChild(0), name, src)
+			mark.Route = s.withPrefix(decorator.NamedChild(0), src, pythonDecoratorRoute(decorator.NamedChild(0), name, src))
+			mark.HTTP = isHTTPRoute(name)
 			return module, mark, true
 		}
 	}
@@ -353,7 +411,8 @@ func (s *pythonEntryScope) registrationRefs(catalog *entrypoints.Catalog, call *
 		}
 		if ref, found := s.viewReference(arg, src, module); found {
 			ref.Mark = catalogEntryMark(&entry)
-			ref.Mark.Route = pythonCallRoute(args, name, src)
+			ref.Mark.Route = s.withPrefix(call.ChildByFieldName("function"), src, pythonCallRoute(args, name, src))
+			ref.Mark.HTTP = isHTTPRoute(name)
 			refs = append(refs, ref)
 		}
 	}

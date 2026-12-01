@@ -42,6 +42,8 @@ type EntryMark struct {
 	// Framework names the catalog file of the matched entry ("flask",
 	// "express"); empty when language semantics set the mark.
 	Framework string
+	// HTTP reports a handler of an HTTP route, with or without a literal Route.
+	HTTP bool
 }
 
 // catalogEntryMark is the mark a matched catalog entry gives.

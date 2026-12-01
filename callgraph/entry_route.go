@@ -9,6 +9,44 @@ import (
 	sitter "github.com/smacker/go-tree-sitter"
 )
 
+// httpRouteNames are the registration and decorator names that declare an HTTP route, with or
+// without a literal path; hooks, middleware (use), tasks and commands are not among them.
+var httpRouteNames = map[string]bool{
+	"get": true, "post": true, "put": true, "delete": true, "del": true, "patch": true,
+	"head": true, "options": true, "trace": true, "all": true, "route": true, "api_route": true,
+	"add_url_rule": true, "add_api_route": true, "add_route": true, "path": true, "re_path": true, "url": true,
+}
+
+// isHTTPRoute reports whether a catalog name declares an HTTP route (NestJS writes it Get).
+func isHTTPRoute(name string) bool {
+	return httpRouteNames[strings.ToLower(name)]
+}
+
+// joinRoute prefixes the path of a route ("GET /x", "/x") with a router's prefix ("/users").
+func joinRoute(prefix, route string) string {
+	if route == "" || prefix == "" {
+		return route
+	}
+	method, path, hasMethod := strings.Cut(route, " ")
+	if !hasMethod {
+		method, path = "", route
+	}
+	joined := ""
+	if p := strings.Trim(prefix, "/"); p != "" {
+		joined = "/" + p
+	}
+	if rest := strings.TrimPrefix(path, "/"); rest != "" {
+		joined += "/" + rest
+	}
+	if joined == "" {
+		joined = "/"
+	}
+	if method == "" {
+		return joined
+	}
+	return method + " " + joined
+}
+
 // routeVerbs are the registration names that fix the HTTP method.
 var routeVerbs = map[string]bool{
 	"get": true, "post": true, "put": true, "delete": true, "patch": true,
