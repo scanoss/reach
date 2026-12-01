@@ -1,7 +1,6 @@
 // Copyright (C) 2026 SCANOSS.COM
 // SPDX-License-Identifier: MIT
 
-
 package cardmatch
 
 import (
