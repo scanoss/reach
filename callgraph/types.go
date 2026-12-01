@@ -250,6 +250,8 @@ type FunctionDecl struct {
 	EntryRule string
 	// EntryRoute is the route of the mark that set EntryKind (EntryMark.Route).
 	EntryRoute string
+	// EntryFramework is the framework of that mark (EntryMark.Framework).
+	EntryFramework string
 	// ImplicitCalls are calls the source makes without a call expression: a
 	// JSX element renders its component, a function written inline as an
 	// argument runs when the call it is passed to runs (Node), and a function

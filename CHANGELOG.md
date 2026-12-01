@@ -9,6 +9,9 @@ pull requests.
 
 ### Added
 
+- `callgraph`: `EntryMark.Framework` (and `FunctionDecl.EntryFramework`) name the
+  framework of the catalog entry that marked an entry point, such as `flask`.
+  It is not part of the graph fragment.
 - `callgraph`: `EntryMark.Route` (and `FunctionDecl.EntryRoute`) carry the
   literal HTTP route of a Python or Node entry point, such as `POST /load`.
   It is not part of the graph fragment.

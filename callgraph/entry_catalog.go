@@ -39,9 +39,12 @@ type EntryMark struct {
 	// Route is the HTTP route a registration names ("POST /load", "/items"),
 	// when it is a literal. It never decides whether the mark applies.
 	Route string
+	// Framework names the catalog file of the matched entry ("flask",
+	// "express"); empty when language semantics set the mark.
+	Framework string
 }
 
 // catalogEntryMark is the mark a matched catalog entry gives.
 func catalogEntryMark(entry *entrypoints.Entry) EntryMark {
-	return EntryMark{Kind: RootKind(entry.RootKind), Rule: entry.ID}
+	return EntryMark{Kind: RootKind(entry.RootKind), Rule: entry.ID, Framework: entry.Framework}
 }

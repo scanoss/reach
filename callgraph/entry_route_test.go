@@ -16,6 +16,17 @@ func routesByName(graph *CallGraph) map[string]string {
 	return routes
 }
 
+// frameworksByName maps each entry point of the graph to its framework.
+func frameworksByName(graph *CallGraph) map[string]string {
+	frameworks := make(map[string]string)
+	for _, fn := range graph.Functions {
+		if fn.EntryKind != "" {
+			frameworks[fn.ID.Name] = fn.EntryFramework
+		}
+	}
+	return frameworks
+}
+
 func checkRoutes(t *testing.T, got map[string]string, want map[string]string) {
 	t.Helper()
 	for name, route := range want {
@@ -25,7 +36,7 @@ func checkRoutes(t *testing.T, got map[string]string, want map[string]string) {
 			continue
 		}
 		if r != route {
-			t.Errorf("route of %s = %q, want %q", name, r, route)
+			t.Errorf("%s = %q, want %q", name, r, route)
 		}
 	}
 }
@@ -69,6 +80,7 @@ app.add_url_rule("/view", view_func=view)
 		"missing": "",
 		"view":    "/view",
 	})
+	checkRoutes(t, frameworksByName(graph), map[string]string{"load": "flask", "hook": "flask", "view": "flask"})
 }
 
 func TestEntryRoute_FastAPI(t *testing.T) {
@@ -105,6 +117,7 @@ async def mw(request, call_next):
 		"startup": "",
 		"mw":      "",
 	})
+	checkRoutes(t, frameworksByName(graph), map[string]string{"user": "fastapi", "startup": "fastapi"})
 }
 
 func TestEntryRoute_Express(t *testing.T) {
@@ -132,4 +145,24 @@ func TestEntryRoute_Express(t *testing.T) {
 		"dyn":     "",
 		"logger":  "",
 	})
+	checkRoutes(t, frameworksByName(graph), map[string]string{"load": "express", "logger": "express"})
+}
+
+// A task queue entry point names its framework and has no route; a main guard names neither.
+func TestEntryFramework_TaskAndMain(t *testing.T) {
+	t.Parallel()
+	graph := parseInlinePythonFiles(t, map[string]string{"jobs.py": `from celery import shared_task
+
+@shared_task
+def retrain():
+    pass
+
+def main():
+    pass
+
+if __name__ == "__main__":
+    main()
+`})
+	checkRoutes(t, frameworksByName(graph), map[string]string{"retrain": "celery", "<module>": ""})
+	checkRoutes(t, routesByName(graph), map[string]string{"retrain": ""})
 }

@@ -26,7 +26,7 @@ class Controller {
 		name string
 		want EntryMark
 	}{
-		{"sign", EntryMark{Kind: RootKindFrameworkEntry, Rule: "java/spring:decorator:RequestMapping"}},
+		{"sign", EntryMark{Kind: RootKindFrameworkEntry, Rule: "java/spring:decorator:RequestMapping", Framework: "spring"}},
 		{"main", EntryMark{Kind: RootKindMain}},
 	} {
 		decl := findFunctionByName(fns, tc.name)
