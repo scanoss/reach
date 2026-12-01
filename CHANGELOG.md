@@ -12,7 +12,8 @@ pull requests.
 - `callgraph`: `EntryMark.HTTP` (and `FunctionDecl.EntryHTTP`) mark an HTTP
   route's handler, with or without a literal `Route`. A Python route on a Flask
   blueprint or FastAPI router built in the same file carries its prefix
-  (`GET /users/<id>`).
+  (`GET /users/<id>`), and a NestJS handler joins its controller's path
+  (`GET /users/:id`).
 - `callgraph`: `EntryMark.Framework` (and `FunctionDecl.EntryFramework`) name the
   framework of the catalog entry that marked an entry point, such as `flask`.
   It is not part of the graph fragment.

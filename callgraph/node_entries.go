@@ -72,6 +72,7 @@ func nodeRegisteredHandlers(root *sitter.Node, src []byte, modulePath string, bi
 			if entry, ok := nodeRouteRegistration(node, src, bindings); ok {
 				mark := catalogEntryMark(&entry)
 				mark.Route = nodeCallRoute(node, src)
+				mark.HTTP = isHTTPRoute(nodeCalledProperty(node, src))
 				for _, id := range nodeHandlerArguments(node, src, modulePath, bindings) {
 					out = append(out, EntryRef{Function: id, Mark: mark})
 				}
@@ -343,26 +344,106 @@ func nodeDecoratedEntryMethods(class *sitter.Node, src []byte, modulePath string
 	}
 	var out []EntryRef
 	var pending *entrypoints.Entry
+	var pendingDecorator *sitter.Node
+	prefix, prefixKnown := nodeControllerPath(class, src, bindings)
 	for i := 0; i < int(body.NamedChildCount()); i++ {
 		member := body.NamedChild(i)
 		switch member.Type() {
 		case "decorator":
 			if entry, ok := nodeDecoratorEntry(member, src, bindings); ok && pending == nil {
-				pending = &entry
+				pending, pendingDecorator = &entry, member
 			}
 		case nodeMethodDefinition:
 			if method := member.ChildByFieldName("name"); pending != nil && method != nil {
+				mark := catalogEntryMark(pending)
+				if decorated := nodeDecoratorName(pendingDecorator, src); isHTTPRoute(decorated) {
+					mark.HTTP = true
+					if path, ok := nodeDecoratorPath(pendingDecorator, src); ok && prefixKnown {
+						mark.Route = formatRoute(strings.ToLower(decorated), joinRoute("/"+prefix, "/"+strings.TrimPrefix(path, "/")), nil)
+					}
+				}
 				out = append(out, EntryRef{
 					Function: FunctionID{Package: modulePath, Type: name.Content(src), Name: method.Content(src)},
-					Mark:     catalogEntryMark(pending),
+					Mark:     mark,
 				})
 			}
-			pending = nil
+			pending, pendingDecorator = nil, nil
 		default:
-			pending = nil
+			pending, pendingDecorator = nil, nil
 		}
 	}
 	return out
+}
+
+// nodeCalledProperty is the property a member call invokes: get in app.get('/x', h).
+func nodeCalledProperty(call *sitter.Node, src []byte) string {
+	if function := call.ChildByFieldName("function"); function != nil {
+		if property := function.ChildByFieldName("property"); property != nil {
+			return property.Content(src)
+		}
+	}
+	return ""
+}
+
+// nodeDecoratorName is the name a decorator calls or names: Get in @Get(':id').
+func nodeDecoratorName(decorator *sitter.Node, src []byte) string {
+	if decorator == nil || decorator.NamedChildCount() == 0 {
+		return ""
+	}
+	expr := decorator.NamedChild(0)
+	if expr.Type() == nodeCallExpression {
+		expr = expr.ChildByFieldName("function")
+	}
+	switch {
+	case expr == nil:
+		return ""
+	case expr.Type() == nodeMemberExpression:
+		if property := expr.ChildByFieldName("property"); property != nil {
+			return property.Content(src)
+		}
+		return ""
+	}
+	return expr.Content(src)
+}
+
+// nodeDecoratorPath reads a decorator's path: its first argument as a literal string, or ""
+// without arguments. ok is false when the path is not a literal.
+func nodeDecoratorPath(decorator *sitter.Node, src []byte) (string, bool) {
+	if decorator == nil || decorator.NamedChildCount() == 0 {
+		return "", false
+	}
+	call := decorator.NamedChild(0)
+	if call.Type() != nodeCallExpression {
+		return "", true
+	}
+	args := call.ChildByFieldName("arguments")
+	if args == nil || args.NamedChildCount() == 0 {
+		return "", true
+	}
+	return nodeLiteralString(args, src)
+}
+
+// nodeControllerPath reads the path of a NestJS @Controller('users') on a class: "" without one,
+// and known false when it is not a literal.
+func nodeControllerPath(class *sitter.Node, src []byte, bindings nodeBindings) (path string, known bool) {
+	decorators := []*sitter.Node{}
+	for _, holder := range []*sitter.Node{class, class.Parent()} {
+		if holder == nil {
+			continue
+		}
+		for i := 0; i < int(holder.NamedChildCount()); i++ {
+			if child := holder.NamedChild(i); child.Type() == "decorator" {
+				decorators = append(decorators, child)
+			}
+		}
+	}
+	for _, decorator := range decorators {
+		if nodeDecoratorName(decorator, src) != "Controller" {
+			continue
+		}
+		return nodeDecoratorPath(decorator, src)
+	}
+	return "", true
 }
 
 // nodeDecoratorEntry returns the catalog entry a decorator matches: the name

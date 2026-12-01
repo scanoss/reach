@@ -27,6 +27,38 @@ func checkHTTP(t *testing.T, got map[string]bool, want map[string]bool) {
 	}
 }
 
+// A NestJS handler's route joins the controller's path and the method decorator's.
+func TestEntryRoute_NestJSController(t *testing.T) {
+	t.Parallel()
+	graph := parseInlineNodeProject(t, map[string]string{
+		"users.controller.ts": `import { Controller, Get, Post } from '@nestjs/common';
+
+@Controller('users')
+export class UsersController {
+  @Get(':id')
+  findOne() { return 1; }
+
+  @Post()
+  create() { return 2; }
+}
+`,
+		"health.controller.ts": `import { Controller, Get } from '@nestjs/common';
+
+@Controller()
+export class HealthController {
+  @Get('health')
+  check() { return 'ok'; }
+}
+`,
+	})
+	checkRoutes(t, routesByName(graph), map[string]string{
+		"findOne": "GET /users/:id",
+		"create":  "POST /users",
+		"check":   "GET /health",
+	})
+	checkHTTP(t, httpByName(graph), map[string]bool{"findOne": true, "create": true, "check": true})
+}
+
 // A Flask blueprint and a FastAPI router declared in the same file prefix their routes; a prefix
 // that is not a literal gives no route rather than a partial one.
 func TestEntryRoute_RouterPrefixes(t *testing.T) {
@@ -66,8 +98,8 @@ def ping():
 	checkHTTP(t, httpByName(graph), map[string]bool{"get_user": true, "get_item": true, "ping": true})
 }
 
-// A route whose path is not a literal still serves HTTP; hooks, startup handlers and tasks do
-// not.
+// A route whose path is not a literal still serves HTTP; hooks, startup handlers, middleware and
+// tasks do not.
 func TestEntryHTTP_RoutesAndOtherEntries(t *testing.T) {
 	t.Parallel()
 	py := parseInlinePythonFiles(t, map[string]string{"app.py": `from flask import Flask
@@ -95,6 +127,13 @@ def retrain():
     pass
 `})
 	checkHTTP(t, httpByName(py), map[string]bool{"load": true, "hook": false, "startup": false, "retrain": false})
+	node := parseInlineNodeProject(t, map[string]string{"server.js": "const express = require('express');\n" +
+		"const app = express();\n" +
+		"function ask(req, res) {}\n" +
+		"function logger(req, res, next) {}\n" +
+		"app.post('/ask', ask);\n" +
+		"app.use(logger);\n"})
+	checkHTTP(t, httpByName(node), map[string]bool{"ask": true, "logger": false})
 }
 
 func TestJoinRoute(t *testing.T) {
