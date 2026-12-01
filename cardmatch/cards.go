@@ -368,7 +368,8 @@ func mValue(patAny any, val Val, env Env, fr *Frag) []Env { //nolint:funlen,goco
 				}
 			case "bind":
 				name, value := strings.TrimLeft(mustStr(pv, "bind"), "$"), metavarValue(val)
-				if value != val.Text {
+				// pyParam may already read a fixed name's value in its place, keeping the name in Written.
+				if value != val.Text || (val.Param != nil && val.Param.Written != "") {
 					nxt = append(nxt, e.with(name, value, constKey+name, "1"))
 				} else {
 					nxt = append(nxt, e.with(name, value))
