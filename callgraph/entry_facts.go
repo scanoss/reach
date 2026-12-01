@@ -186,6 +186,7 @@ func markEntry(decl *FunctionDecl, mark EntryMark) {
 		decl.EntryRule = mark.Rule
 		decl.EntryRoute = mark.Route
 		decl.EntryFramework = mark.Framework
+		decl.EntryHTTP = mark.HTTP
 	}
 }
 
