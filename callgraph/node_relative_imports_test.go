@@ -37,6 +37,9 @@ func TestResolveNodeRelativeModule(t *testing.T) {
 		{name: "bare package keeps its name", packagePath: "src/routes", specifier: "crypto"},
 		{name: "scoped package keeps its name", packagePath: "src/routes", specifier: "@noble/hashes/sha256"},
 		{name: "above the scanned tree keeps its form", packagePath: "src/routes", specifier: "../../../outside"},
+		{name: "a missing file at the root keeps its form", packagePath: "", specifier: "./crypto"},
+		{name: "a missing file climbing to the root keeps its form", packagePath: "src", specifier: "../ai"},
+		{name: "a missing written extension at the root keeps its form", packagePath: "", specifier: "./crypto.js"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

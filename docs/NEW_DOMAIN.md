@@ -59,7 +59,16 @@ hierarchy:
 ```
 
 One file is one library version range. The loader merges every file of an
-ecosystem and fails on conflicting returns or hierarchies.
+ecosystem and fails on conflicting returns, hierarchies or attributes.
+
+A Python client often reaches its methods through attributes that are read,
+not called (`client.chat.completions.create`). An `attributes:` block types
+them, one entry per class attribute:
+
+```yaml
+attributes:
+  - {name: acme.Client.chat, type: acme.chat.Chat}
+```
 
 ## What the domain gets back
 

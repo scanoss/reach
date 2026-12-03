@@ -468,6 +468,8 @@ func propagatePythonAssignedVarTypesForDecl(
 				call.Callee.Type = typ
 				call.ResolvedReceiverType = typ
 			}
+		} else if varTypes != nil {
+			typePythonLocalAttributeReceiver(call, varTypes, kb)
 		}
 		if call.AssignedVar == "" {
 			continue
@@ -501,6 +503,36 @@ func propagatePythonAssignedVarTypesForDecl(
 		}
 		varTypes[call.AssignedVar] = pythonTrackedAssignedType{name: returnType, declPackage: declPackage}
 	}
+}
+
+// typePythonLocalAttributeReceiver types a call on an attribute path of a
+// typed local, `c.chat.completions.create(..)` after `c = OpenAI()`, with
+// the class the contract KB's attributes give each step. A path the KB does
+// not describe, or a call something already typed, is left alone.
+func typePythonLocalAttributeReceiver(call *FunctionCall, varTypes map[string]pythonTrackedAssignedType, kb *contracts.KnowledgeBase) {
+	if call.pythonUntyped == "" || call.Callee.String() != call.pythonUntyped {
+		return
+	}
+	parts := strings.Split(call.Callee.Type, ".")
+	if len(parts) < 2 {
+		return
+	}
+	tracked, ok := varTypes[parts[0]]
+	if !ok {
+		return
+	}
+	pkg, typ := pythonSplitAssignedType(tracked)
+	ref := pythonClassRef{pkg: pkg, typ: typ}
+	for _, attr := range parts[1:] {
+		if !isPythonIdentifier(attr) {
+			return
+		}
+		if ref, ok = pythonKBAttributeRef(kb, ref.fqn(), attr); !ok {
+			return
+		}
+	}
+	call.Callee.Package, call.Callee.Type = ref.pkg, ref.typ
+	call.ResolvedReceiverType = ref.typ
 }
 
 // typePythonConstructorChainReceivers types the receiver of a method called

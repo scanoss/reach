@@ -128,7 +128,12 @@ import "strings"
 // value tells that class: the field stays typed when the writes agree
 // (pyjwt's `self._jws`), instead of untyped for any write off self
 // (E2.7-py.26).
-const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "40"
+// graph-algo-py-41: a call on a module-level object the function does not
+// bind itself (`CLIENT.send()`, the module binding CLIENT once, to a call) is
+// typed with the object's class, and an attribute path (`c.chat.send()`) is
+// typed step by step by the class's fields and the knowledge base's
+// attributes (roadmap#101).
+const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "41"
 
 // pythonGraphAlgoPrefix starts every Python graph algorithm id: a fragment
 // stamped with one is a Python graph.
@@ -497,7 +502,11 @@ const rustGraphAlgoPrefix = "graph-algo-rs-"
 // scanned under) is not parsed or indexed. A package that ships minified
 // bundles past it (emscripten glue, a single-line webpack or rollup output)
 // loses those files' functions and edges, where node-12 parsed them.
-const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "13"
+//
+// graph-algo-node-14: a relative import naming no file at the root of the
+// tree (`./crypto` with no crypto.ts) keeps its written specifier instead of
+// the joined path, which spelled a package's name (roadmap#101).
+const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "14"
 
 // nodeGraphAlgoPrefix starts every Node graph algorithm id: a fragment
 // stamped with one is a Node graph.
