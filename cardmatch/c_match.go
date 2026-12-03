@@ -278,22 +278,17 @@ func newCMatcher(fr *Frag) *cMatcher {
 	return m
 }
 
-// matchEntries matches a's C entries.
+// matchEntries matches a's C entries: the compiled entries of the rules
+// without a hand card, and the entries of the `c:` and `cpp:` hand cards.
 func (m *cMatcher) matchEntries(a *Assets) {
-	// An entry a hand card replaces is not matched here.
-	matched := func(e *Entry) bool { return e.C != nil && !a.cards.RuleIDs[e.RuleID] }
+	entries := a.entries(func(e *Entry) bool { return e.C != nil })
 	lastSearch := map[string]int{}
-	for i, e := range a.index.Entries {
-		if matched(e) {
-			for _, rx := range e.C.siteRegexes() {
-				lastSearch[rx] = i
-			}
+	for i, e := range entries {
+		for _, rx := range e.C.siteRegexes() {
+			lastSearch[rx] = i
 		}
 	}
-	for i, e := range a.index.Entries {
-		if !matched(e) {
-			continue
-		}
+	for i, e := range entries {
 		m.stats.Entries++
 		m.matchEntry(e)
 		for _, rx := range e.C.siteRegexes() {

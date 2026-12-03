@@ -9,6 +9,12 @@ pull requests.
 
 ### Added
 
+- `cardmatch`: hand cards for C, C++ and JavaScript/TypeScript rules. A `c:`,
+  `cpp:` or `javascript:` card holds a rule formula that the language's
+  compiler reads, like a Rust `rust:` card. Its entries replace the rule's
+  site cards or compiled entries and run in the C matcher or the node
+  matcher, and its metadata takes the metavariables and named groups the
+  formula binds.
 - `contracts`: an `attributes:` block types the objects a library class's
   attributes hold (`client.chat`), so a Python call through an attribute path
   such as `client.chat.send` can be typed.
@@ -68,6 +74,10 @@ pull requests.
 
 ### Changed
 
+- `cardmatch`: a DSL hand card (`match:`, `constant:`, `declaration:`,
+  `store:`) on a Rust, C, C++ or JavaScript/TypeScript rule is a load error.
+  Those matchers do not run the DSL, so the card used to drop the rule's
+  entries and match nothing.
 - Node graphs move to `graph-algo-node-14`: a relative import naming no file at
   the root of the tree (`./crypto` with no `crypto.ts`) keeps its written form,
   so its calls are no longer read as the `crypto` package's. Stored

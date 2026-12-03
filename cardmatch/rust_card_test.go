@@ -100,7 +100,7 @@ func TestRustHandCardsAsOpenGrep(t *testing.T) {
 
 // cardMeta is the algorithmName template of rule id's hand card entries.
 func (a *Assets) cardMeta(id string) string {
-	for _, e := range a.cards.Rust {
+	for _, e := range a.cards.Formula {
 		if e.RuleID == id {
 			s, _ := e.Metadata.M.GetOr("algorithmName").(string)
 			return s
@@ -249,8 +249,8 @@ cards:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(a.cards.Cards) != 0 || len(a.cards.Rust) != 1 || !a.cards.RuleIDs["acme-enc"] {
-		t.Fatalf("cards = %d, rust = %d, rules = %v", len(a.cards.Cards), len(a.cards.Rust), a.cards.RuleIDs)
+	if len(a.cards.Cards) != 0 || len(a.cards.Formula) != 1 || !a.cards.RuleIDs["acme-enc"] {
+		t.Fatalf("cards = %d, rust = %d, rules = %v", len(a.cards.Cards), len(a.cards.Formula), a.cards.RuleIDs)
 	}
 	found, _ := a.mustMatch(t, rustHandFragment(t))
 	got := map[int]string{}
