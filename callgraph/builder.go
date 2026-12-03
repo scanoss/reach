@@ -3098,10 +3098,13 @@ func propagatePythonTypesThroughChains(graph *CallGraph, kb *contracts.Knowledge
 	propagatePythonAssignedVarTypes(graph, kb)
 	for range 10 {
 		if resolveFluentChainCalleesByContract(graph, kb) == 0 {
-			return
+			break
 		}
 		propagatePythonAssignedVarTypes(graph, kb)
 	}
+	// A field or module-level object bound to a chain's result
+	// (`self.c = Session().client(..)`) is typed once the chain is.
+	typePythonSelfFieldReceivers(graph, kb)
 }
 
 // resolveFluentChainCalleesByContract corrects the callees of fluent method-chain

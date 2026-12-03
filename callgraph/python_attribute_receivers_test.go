@@ -5,6 +5,7 @@ package callgraph
 
 import (
 	"os"
+	"slices"
 	"testing"
 	"testing/fstest"
 
@@ -18,15 +19,22 @@ ecosystem: python
 library: {name: acme, coordinates: [acme], version_range: ">=1.0"}
 contracts:
   - {method: acme.Client.<init>, arity: 0, return: {type: acme.Client, confidence: high}}
+  - {method: acme.Client, arity: 0, return: {type: acme.Client, confidence: high}}
+  - {method: acme.Session.<init>, arity: 0, return: {type: acme.Session, confidence: high}}
+  - {method: acme.Session, arity: 0, return: {type: acme.Session, confidence: high}}
+  - {method: acme.Session.client, arity: 0, return: {type: acme.Client, confidence: high}}
+  - {method: acme.connect, arity: 0, return: {type: acme.chat.Chat, confidence: high}}
 attributes:
   - {name: acme.Client.chat, type: acme.chat.Chat}
 hierarchy:
+  acme.Session: [builtins.object]
   acme.Client: [builtins.object]
   acme.chat.Chat: [builtins.object]
   builtins.object: []
 `
 
-const pythonAttributeSrc = `from acme import Client
+const pythonAttributeSrc = `import acme
+from acme import Client
 
 CLIENT = Client()
 REBOUND = Client()
@@ -83,6 +91,29 @@ def inline(m):
     return Client().chat.send(m)
 
 
+def inline_module(m):
+    return acme.Client().chat.send(m)
+
+
+def inline_factory(m):
+    return acme.connect().send(m)
+
+
+SESSION_CLIENT = acme.Session().client()
+
+
+def module_from_chain(m):
+    return SESSION_CLIENT.chat.send(m)
+
+
+class FromChain:
+    def __init__(self):
+        self.c = acme.Session().client()
+
+    def run(self, m):
+        return self.c.chat.send(m)
+
+
 def make():
     return None
 `
@@ -123,6 +154,10 @@ func TestBuilder_PythonAttributeReceivers(t *testing.T) {
 		{"probe.app.m.bound_twice", "REBOUND.chat.send", ""},
 		{"probe.app.m.unknown_attribute", "CLIENT.files.send", ""},
 		{"probe.app.m.inline", "Client().chat.send", send},
+		{"probe.app.m.inline_module", "acme.Client().chat.send", send},
+		{"probe.app.m.inline_factory", "acme.connect().send", send},
+		{"probe.app.m.module_from_chain", "SESSION_CLIENT.chat.send", send},
+		{"probe.app.m.(FromChain).run", "self.c.chat.send", send},
 	} {
 		got, untyped := pythonCallee(t, graph, c.caller, c.raw, "m")
 		switch {
@@ -130,6 +165,19 @@ func TestBuilder_PythonAttributeReceivers(t *testing.T) {
 			t.Errorf("%s: %s typed as %s, want untyped", c.caller, c.raw, got)
 		case c.want != "" && got != c.want:
 			t.Errorf("%s: %s = %s, want %s", c.caller, c.raw, got, c.want)
+		}
+	}
+}
+
+// A call keyed on a package its receiver spelled (`acme.Client().chat.send`)
+// is indexed under its typed target once a pass types it.
+func TestBuilder_PythonAttributeReceiversReindexed(t *testing.T) {
+	withPythonKB(t, pythonAttributeKB)
+	graph := buildTypedPythonProject(t, map[string]string{"app/__init__.py": "", "app/m.py": pythonAttributeSrc})
+	callers := graph.Callers["acme.chat.(Chat).send"]
+	for _, want := range []string{"probe.app.m.inline_module", "probe.app.m.module_from_chain", "probe.app.m.(FromChain).run"} {
+		if !slices.Contains(callers, want) {
+			t.Errorf("callers of acme.chat.(Chat).send = %v, want %s among them", callers, want)
 		}
 	}
 }

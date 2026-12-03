@@ -132,7 +132,8 @@ import "strings"
 // bind itself (`CLIENT.send()`, the module binding CLIENT once, to a call) is
 // typed with the object's class, and an attribute path (`c.chat.send()`) is
 // typed step by step by the class's fields and the knowledge base's
-// attributes, also when its root is a call on the same line (`Client().c.send()`).
+// attributes, also when its root is a call on the same line
+// (`Client().c.send()`).
 const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "41"
 
 // pythonGraphAlgoPrefix starts every Python graph algorithm id: a fragment
