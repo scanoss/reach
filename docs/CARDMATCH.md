@@ -114,9 +114,12 @@ cards:
 
 The metadata fills `$NAME` from what the formula binds, as a site card's
 does: a metavariable (`$K`, `$V`) or a named group of a `metavariable-regex`
-(`$group`). A call argument binds its text as written, quotes included; a
-named group that leaves the quotes out gives the bare value. A property of a
-JavaScript object literal binds its value without quotes.
+(`$group`). A call argument binds its text as written, quotes included, and
+a named group that leaves the quotes out gives the bare value. crypto-finder
+removes the quotes of a string literal when it writes the finding, so
+`SSL_CTX_set1_groups_list(ctx, "P-384")` with `algorithmName: $G` reports
+`P-384`. A property of a JavaScript object literal binds its value without
+quotes.
 
 ### Load errors
 

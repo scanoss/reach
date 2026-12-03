@@ -263,21 +263,28 @@ func TestFormulaCardErrors(t *testing.T) {
 		return err
 	}
 	for _, tc := range []struct{ lang, card, want string }{
-		{"c", "  match: {method: acme_f}\n", "the hand-card DSL (match, constant, declaration, store) does not run on c rules; write a c: or cpp: card"},
-		{"cpp", "  constant: {const: ACME_K}\n", "does not run on c rules"},
-		{"javascript", "  match: {method: createKeyAgreement}\n", "does not run on node rules; write a javascript: card"},
-		{"rust", "  match: {method: new}\n", "does not run on rust rules; write a rust: card"},
+		{"c", "  match: {method: acme_f}\n", "the hand-card DSL (match, constant, declaration, store) does not run on rules in cards/c; write a c: or cpp: card"},
+		{"cpp", "  constant: {const: ACME_K}\n", "does not run on rules in cards/cpp"},
+		{"javascript", "  match: {method: createKeyAgreement}\n", "does not run on rules in cards/javascript; write a javascript: card"},
+		{"rust", "  match: {method: new}\n", "does not run on rules in cards/rust; write a rust: card"},
 		{"c", "  javascript: {pattern: acme.f()}\n", "javascript card acme-r: acme-r is not a javascript or typescript rule"},
 		{"javascript", "  c: {pattern: acme_f()}\n", "c card acme-r: acme-r is not a c or cpp rule"},
 		{"java", "  cpp: {pattern: acme_f()}\n", "cpp card acme-r: acme-r is not a c or cpp rule"},
 		{"c", "  c: {pattern-regex: acme}\n", "c card acme-r: want one of pattern, patterns, pattern-either"},
 		{"c", "  c: {pattern: acme_f()}\n  with: []\n", "bad c card acme-r ['with']"},
-		{"c", "  c: {pattern: acme_f()}\n  match: {method: acme_f}\n", "bad card acme-r"},
+		{"c", "  c: {pattern: acme_f()}\n  match: {method: acme_f}\n", "bad card acme-r: a card holds exactly one kind"},
+		{"c", "  c: {pattern: acme_f()}\n  cpp: {pattern: acme_f()}\n", "bad card acme-r: a card holds exactly one kind"},
 		{"c", "  c: {patterns: [{pattern-not: acme_f()}]}\n", "c card acme-r does not compile"},
 	} {
 		if err := v3(tc.lang, tc.card); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s %q: err = %v, want %q", tc.lang, tc.card, err, tc.want)
 		}
+	}
+	unknown := writeCards(t, map[string]string{"cards/c/rules.cards": formulaV3(
+		map[string]string{"acme-r": `{assetType: "algorithm"}`}, "- rule: acme-missing\n  c: {pattern: acme_f()}\n")})
+	if _, err := Load("", filepath.Join(unknown, "cards"), "", Options{}); err == nil ||
+		!strings.Contains(err.Error(), "bad card acme-missing: no rule with this id") {
+		t.Errorf("unknown rule: err = %v", err)
 	}
 	dir := writeCards(t, map[string]string{
 		"rules/rules.yaml": "rules:\n- id: acme-taint\n  languages: [c]\n  message: m\n  severity: INFO\n  mode: taint\n" +

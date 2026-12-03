@@ -1384,8 +1384,14 @@ func (set *CardSet) add(c *OMap, path, lang, rel string, table map[string]ruleIn
 			kinds++
 		}
 	}
-	if unk := unknownKeys(c, cardKeys); len(unk) > 0 || !known || kinds != 1 {
-		return fmt.Errorf("%s: bad card %s %v", path, rule, unk)
+	if unk := unknownKeys(c, cardKeys); len(unk) > 0 {
+		return fmt.Errorf("%s: bad card %s: unknown keys %v", path, rule, unk)
+	}
+	if !known {
+		return fmt.Errorf("%s: bad card %s: no rule with this id in the file's rules table", path, rule)
+	}
+	if kinds != 1 {
+		return fmt.Errorf("%s: bad card %s: a card holds exactly one kind (match, constant, declaration, store, rust, c, cpp or javascript), this one holds %d", path, rule, kinds)
 	}
 	if err := info.sameLanguage(path, lang, rule); err != nil {
 		return err
@@ -1396,8 +1402,8 @@ func (set *CardSet) add(c *OMap, path, lang, rel string, table map[string]ruleIn
 	if info.Family != "" {
 		// Only the Java, Python, Go, Ruby and C# matchers run the DSL: the
 		// card would drop the rule's entries and match nothing.
-		return fmt.Errorf("%s: card %s: the hand-card DSL (match, constant, declaration, store) does not run on %s rules; write a %s card",
-			path, rule, info.Family, familyCardKeys[info.Family])
+		return fmt.Errorf("%s: card %s: the hand-card DSL (match, constant, declaration, store) does not run on rules in cards/%s; write a %s card",
+			path, rule, lang, familyCardKeys[info.Family])
 	}
 	card := &Card{
 		Raw: c, Rule: rule, Metadata: info.Meta, Taint: info.Taint, File: rel,
