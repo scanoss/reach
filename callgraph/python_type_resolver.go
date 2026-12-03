@@ -471,6 +471,7 @@ func propagatePythonAssignedVarTypesForDecl(
 		} else if varTypes != nil {
 			typePythonLocalAttributeReceiver(call, varTypes, kb)
 		}
+		typePythonCallAttributeReceiver(fn, call, graph, kb, classes)
 		if call.AssignedVar == "" {
 			continue
 		}
@@ -533,6 +534,75 @@ func typePythonLocalAttributeReceiver(call *FunctionCall, varTypes map[string]py
 	}
 	call.Callee.Package, call.Callee.Type = ref.pkg, ref.typ
 	call.ResolvedReceiverType = ref.typ
+}
+
+// typePythonCallAttributeReceiver types a call on an attribute path of a
+// call's result written on the same line, `Client().chat.send(..)`, with the
+// class the inner call returns and the contract KB's attributes. The inner
+// call must be the one call of that name on the line.
+func typePythonCallAttributeReceiver(fn *FunctionDecl, call *FunctionCall, graph *CallGraph, kb *contracts.KnowledgeBase, classes map[string]bool) {
+	if call.pythonUntyped == "" || call.Callee.String() != call.pythonUntyped {
+		return
+	}
+	recv := call.Callee.Type
+	cut := strings.LastIndex(recv, ").")
+	if cut < 0 {
+		return
+	}
+	head, attrs := recv[:cut+1], strings.Split(recv[cut+2:], ".")
+	open := strings.IndexByte(head, '(')
+	if open <= 0 || !pythonBalancedCall(head[open:]) {
+		return
+	}
+	name := head[:open]
+	var inner *FunctionCall
+	for i := range fn.Calls {
+		c := &fn.Calls[i]
+		if c != call && c.Line == call.Line && c.Raw == name {
+			if inner != nil {
+				return
+			}
+			inner = c
+		}
+	}
+	if inner == nil {
+		return
+	}
+	typ, pkg := pythonCalleeReturnType(inner, graph, kb, classes, fn.ID.Package)
+	if typ == "" {
+		return
+	}
+	p, t := pythonSplitAssignedType(pythonTrackedAssignedType{name: typ, declPackage: pkg})
+	ref := pythonClassRef{pkg: p, typ: t}
+	for _, attr := range attrs {
+		var ok bool
+		if !isPythonIdentifier(attr) {
+			return
+		}
+		if ref, ok = pythonKBAttributeRef(kb, ref.fqn(), attr); !ok {
+			return
+		}
+	}
+	call.Callee.Package, call.Callee.Type = ref.pkg, ref.typ
+	call.ResolvedReceiverType = ref.typ
+}
+
+// pythonBalancedCall reports whether s is one parenthesized argument list,
+// `(..)`, whose closing parenthesis is its last character.
+func pythonBalancedCall(s string) bool {
+	depth := 0
+	for i, r := range s {
+		switch r {
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth == 0 && i != len(s)-1 {
+				return false
+			}
+		}
+	}
+	return depth == 0 && strings.HasPrefix(s, "(")
 }
 
 // typePythonConstructorChainReceivers types the receiver of a method called

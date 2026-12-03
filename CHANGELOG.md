@@ -11,7 +11,7 @@ pull requests.
 
 - `contracts`: an `attributes:` block types the objects a library class's
   attributes hold (`client.chat`), so a Python call through an attribute path
-  such as `client.chat.completions.create` can be typed.
+  such as `client.chat.send` can be typed.
 - `cardmatch`: `Finding.Constants` names the bound variables whose value the
   matcher read from a constant rather than from the call's text, such as `MODEL`
   in `from_pretrained(MODEL_ID)`.
@@ -74,7 +74,8 @@ pull requests.
   `graph-algo-node-13` Node graphs must be mined again.
 - Python graphs move to `graph-algo-py-41`: a call on a module-level object,
   such as `CLIENT.send()` in a function that does not bind `CLIENT` itself, is
-  typed with the object's class. Stored `graph-algo-py-40` Python graphs must be
+  typed with the object's class, and a call through attributes of a call's
+  result on the same line (`Client().chat.send()`) is typed too. Stored `graph-algo-py-40` Python graphs must be
   mined again.
 - C# graphs move to `graph-algo-cs-3`: a receiver spelled with the name of a
   field, property or event the file declares is read as that value, not as a
@@ -85,13 +86,15 @@ pull requests.
 
 ### Fixed
 
-- `cardmatch`: `string: true` accepts a whole string literal only, and a constant's
-  value only for a name bound to it; `"a" if v else "b"` and a call holding a
+- `cardmatch`: `string: true` accepts a whole string literal only (adjacent
+  literals included), and a constant's value only for a name, or a name read at
+  a literal index, bound to it; `"a" if v else "b"` and a call holding a
   literal are no longer strings. A bound value keeps its quotes unless it is one
   whole literal, so `cfg.model ?? "x"` no longer loses its closing quote.
 - `cardmatch`: a Python `**kw` or `*args` argument, and any positional argument
   after `*args`, no longer takes a position, so a card's position 0 no longer
-  binds `**kw` in `f(model=m, **kw)`.
+  binds `**kw` in `f(model=m, **kw)`, and a position from the end binds
+  nothing once `*args` hides the last arguments.
 - `cardmatch` tests pass when run from the module cache. The Go fixtures
   under `cardmatch/testdata` held a `go.mod`, so the module zip left their
   directories out (`stat testdata/go_producer: no such file or directory`).

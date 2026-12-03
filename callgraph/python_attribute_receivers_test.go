@@ -79,6 +79,10 @@ def unknown_attribute(m):
     return CLIENT.files.send(m)
 
 
+def inline(m):
+    return Client().chat.send(m)
+
+
 def make():
     return None
 `
@@ -118,6 +122,7 @@ func TestBuilder_PythonAttributeReceivers(t *testing.T) {
 		{"probe.app.m.rebinds", "CLIENT.chat.send", ""},
 		{"probe.app.m.bound_twice", "REBOUND.chat.send", ""},
 		{"probe.app.m.unknown_attribute", "CLIENT.files.send", ""},
+		{"probe.app.m.inline", "Client().chat.send", send},
 	} {
 		got, untyped := pythonCallee(t, graph, c.caller, c.raw, "m")
 		switch {

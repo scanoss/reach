@@ -132,7 +132,7 @@ import "strings"
 // bind itself (`CLIENT.send()`, the module binding CLIENT once, to a call) is
 // typed with the object's class, and an attribute path (`c.chat.send()`) is
 // typed step by step by the class's fields and the knowledge base's
-// attributes (roadmap#101).
+// attributes, also when its root is a call on the same line (`Client().c.send()`).
 const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "41"
 
 // pythonGraphAlgoPrefix starts every Python graph algorithm id: a fragment
@@ -505,7 +505,7 @@ const rustGraphAlgoPrefix = "graph-algo-rs-"
 //
 // graph-algo-node-14: a relative import naming no file at the root of the
 // tree (`./crypto` with no crypto.ts) keeps its written specifier instead of
-// the joined path, which spelled a package's name (roadmap#101).
+// the joined path, which spelled a package's name.
 const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "14"
 
 // nodeGraphAlgoPrefix starts every Node graph algorithm id: a fragment
