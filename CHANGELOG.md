@@ -74,9 +74,10 @@ pull requests.
   `graph-algo-node-13` Node graphs must be mined again.
 - Python graphs move to `graph-algo-py-41`: a call on a module-level object,
   such as `CLIENT.send()` in a function that does not bind `CLIENT` itself, is
-  typed with the object's class, and a call through attributes of a call's
-  result on the same line (`Client().chat.send()`) is typed too. Stored `graph-algo-py-40` Python graphs must be
-  mined again.
+  typed with the object's class, a call through attributes of a call's result
+  on the same line (`Client().chat.send()`, `acme.make().send()`) is typed too,
+  and fields and module objects bound to a call chain's result are typed once
+  the chain is. Stored `graph-algo-py-40` Python graphs must be mined again.
 - C# graphs move to `graph-algo-cs-3`: a receiver spelled with the name of a
   field, property or event the file declares is read as that value, not as a
   type a `using` could name, so it carries no owner alternatives. Stored
@@ -90,7 +91,8 @@ pull requests.
   literals included), and a constant's value only for a name, or a name read at
   a literal index, bound to it; `"a" if v else "b"` and a call holding a
   literal are no longer strings. A bound value keeps its quotes unless it is one
-  whole literal, so `cfg.model ?? "x"` no longer loses its closing quote.
+  whole literal (adjacent literals are joined), so `cfg.model ?? "x"` no longer
+  loses its closing quote.
 - `cardmatch`: a Python `**kw` or `*args` argument, and any positional argument
   after `*args`, no longer takes a position, so a card's position 0 no longer
   binds `**kw` in `f(model=m, **kw)`, and a position from the end binds

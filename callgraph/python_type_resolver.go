@@ -536,35 +536,32 @@ func typePythonLocalAttributeReceiver(call *FunctionCall, varTypes map[string]py
 	call.ResolvedReceiverType = ref.typ
 }
 
-// typePythonCallAttributeReceiver types a call on an attribute path of a
-// call's result written on the same line, `Client().chat.send(..)`, with the
-// class the inner call returns and the contract KB's attributes. The inner
-// call must be the one call of that name on the line.
+// typePythonCallAttributeReceiver types a call whose receiver is another
+// call's result written on the same line, `Client().chat.send(..)` or
+// `make("x").send(..)`, with the class the inner call returns and the contract
+// KB's attributes for any attribute path after it. A receiver spelled through
+// an imported module (`acme.Client().chat`) is keyed as the callee's package.
+// The inner call is the one call of the line whose text, or resolved name,
+// the receiver starts with, followed by its argument list; the longest such
+// call wins, and two of the same length type nothing.
 func typePythonCallAttributeReceiver(fn *FunctionDecl, call *FunctionCall, graph *CallGraph, kb *contracts.KnowledgeBase, classes map[string]bool) {
-	if call.pythonUntyped == "" || call.Callee.String() != call.pythonUntyped {
-		return
-	}
 	recv := call.Callee.Type
-	cut := strings.LastIndex(recv, ").")
-	if cut < 0 {
+	switch {
+	case call.pythonUntyped != "" && call.Callee.String() == call.pythonUntyped:
+	case recv == "" && strings.Contains(call.Callee.Package, "("):
+		recv = call.Callee.Package
+	default:
 		return
 	}
-	head, attrs := recv[:cut+1], strings.Split(recv[cut+2:], ".")
-	open := strings.IndexByte(head, '(')
-	if open <= 0 || !pythonBalancedCall(head[open:]) {
-		return
-	}
-	name := head[:open]
-	var inner *FunctionCall
-	for i := range fn.Calls {
-		c := &fn.Calls[i]
-		if c != call && c.Line == call.Line && c.Raw == name {
-			if inner != nil {
-				return
-			}
-			inner = c
+	head, attrs := recv, []string(nil)
+	if !strings.HasSuffix(recv, ")") {
+		cut := strings.LastIndex(recv, ").")
+		if cut < 0 {
+			return
 		}
+		head, attrs = recv[:cut+1], strings.Split(recv[cut+2:], ".")
 	}
+	inner := pythonInnerCall(fn, call, head)
 	if inner == nil {
 		return
 	}
@@ -573,6 +570,12 @@ func typePythonCallAttributeReceiver(fn *FunctionDecl, call *FunctionCall, graph
 		return
 	}
 	p, t := pythonSplitAssignedType(pythonTrackedAssignedType{name: typ, declPackage: pkg})
+	// An in-graph callee's annotation counts only when it names a class the tree
+	// declares (`-> int` names none); a coroutine is not the annotated class.
+	if decl := graph.Functions[inner.Callee.String()]; decl != nil &&
+		(decl.pythonAsync || !pythonClassDeclared(graph, classes, p, t)) {
+		return
+	}
 	ref := pythonClassRef{pkg: p, typ: t}
 	for _, attr := range attrs {
 		var ok bool
@@ -583,8 +586,41 @@ func typePythonCallAttributeReceiver(fn *FunctionDecl, call *FunctionCall, graph
 			return
 		}
 	}
+	if call.pythonUntyped == "" {
+		// The parser keyed the call on a package its receiver text spelled; it
+		// is reindexed like any call a pass typed.
+		call.pythonUntyped = call.Callee.String()
+	}
 	call.Callee.Package, call.Callee.Type = ref.pkg, ref.typ
 	call.ResolvedReceiverType = ref.typ
+}
+
+// pythonInnerCall is the call of fn on call's line that head writes: its text
+// or resolved name followed by one argument list. nil when none or two
+// equally long ones do.
+func pythonInnerCall(fn *FunctionDecl, call *FunctionCall, head string) *FunctionCall {
+	var inner *FunctionCall
+	best, tie := 0, false
+	for i := range fn.Calls {
+		c := &fn.Calls[i]
+		if c == call || c.Line != call.Line {
+			continue
+		}
+		for _, spelled := range []string{c.Raw, c.Callee.String()} {
+			if spelled == "" || len(spelled) < best || !strings.HasPrefix(head, spelled) || !pythonBalancedCall(head[len(spelled):]) {
+				continue
+			}
+			if len(spelled) == best && inner != c {
+				tie = true
+				continue
+			}
+			inner, best, tie = c, len(spelled), false
+		}
+	}
+	if tie {
+		return nil
+	}
+	return inner
 }
 
 // pythonBalancedCall reports whether s is one parenthesized argument list,
