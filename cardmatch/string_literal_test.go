@@ -17,7 +17,8 @@ func TestWholeStringLiteral(t *testing.T) {
 		`"a" if v else "b"`:    false,
 		`"x".strip()`:          false,
 		`"AES/" + mode`:        false,
-		`"a" "b"`:              false,
+		`"a" "b"`:              true,
+		`"a" + b`:              false,
 		`init_chat_model("x")`: false,
 		`name`:                 false,
 		`"`:                    false,
@@ -36,6 +37,7 @@ func TestTrimQuotes(t *testing.T) {
 		`gpt-4o`:            `gpt-4o`,
 		`"a" if v else "b"`: `"a" if v else "b"`,
 		`cfg.model??"x"`:    `cfg.model??"x"`,
+		`"a" "b"`:           `ab`,
 	} {
 		if got := trimQuotes(in); got != want {
 			t.Errorf("trimQuotes(%s) = %s, want %s", in, got, want)

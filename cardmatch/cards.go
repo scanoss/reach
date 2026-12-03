@@ -430,7 +430,8 @@ func mValue(patAny any, val Val, env Env, fr *Frag) []Env { //nolint:funlen,goco
 			case "string":
 				// A resolved value is the argument's only for a name bound to it
 				// (`f(M)` after `M = "x"`), not for a call that contains a literal.
-				isStr := wholeStringLiteral(text) || wordDotsMatch(text) && wholeStringLiteral(p.ResolvedValue)
+				isStr := wholeStringLiteral(text) ||
+					(wordDotsMatch(text) || pyIndexedName.MatchString(text)) && wholeStringLiteral(p.ResolvedValue)
 				if isStr == pyTruthy(pv) {
 					nxt = append(nxt, e)
 				}
@@ -1729,24 +1730,51 @@ func declarationMatches(card *OMap, d *Site, fr *Frag) bool {
 	return false
 }
 
-// wholeStringLiteral reports whether text is one double-quoted string literal
-// from its first character to its last (`"a"`, `"""a"""`), not an expression
-// that starts with one (`"a" if v else "b"`, `"x".strip()`).
+// wholeStringLiteral reports whether text is a string literal from its first
+// character to its last (`"a"`, `"""a"""`, or adjacent literals `"a" "b"`,
+// which the language joins into one), not an expression that starts with one
+// (`"a" if v else "b"`, `"x".strip()`).
 func wholeStringLiteral(text string) bool {
-	text = strings.TrimSpace(text)
-	if q := `"""`; len(text) >= 6 && strings.HasPrefix(text, q) && strings.HasSuffix(text, q) {
-		return !strings.Contains(text[3:len(text)-3], q)
-	}
-	if len(text) < 2 || text[0] != '"' || text[len(text)-1] != '"' {
-		return false
-	}
-	for i := 1; i < len(text)-1; i++ {
-		switch text[i] {
-		case '\\':
-			i++
-		case '"':
-			return false
-		}
-	}
-	return true
+	_, ok := stringLiteralParts(text)
+	return ok
 }
+
+// stringLiteralParts splits text into the contents of the adjacent
+// double-quoted literals it is made of; ok is false for anything else.
+func stringLiteralParts(text string) (parts []string, ok bool) {
+	rest := strings.TrimSpace(text)
+	for rest != "" {
+		if q := `"""`; strings.HasPrefix(rest, q) {
+			end := strings.Index(rest[3:], q)
+			if end < 0 {
+				return nil, false
+			}
+			parts = append(parts, rest[3:3+end])
+			rest = strings.TrimSpace(rest[6+end:])
+			continue
+		}
+		if rest[0] != '"' {
+			return nil, false
+		}
+		end := -1
+		for i := 1; i < len(rest); i++ {
+			if rest[i] == '\\' {
+				i++
+				continue
+			}
+			if rest[i] == '"' {
+				end = i
+				break
+			}
+		}
+		if end < 0 {
+			return nil, false
+		}
+		parts = append(parts, rest[1:end])
+		rest = strings.TrimSpace(rest[end+1:])
+	}
+	return parts, len(parts) > 0
+}
+
+// pyIndexedName matches a name read at a literal index (`ALGS[0]`).
+var pyIndexedName = regexp.MustCompile(`^[A-Za-z_][\w.]*\[\d+\]$`)

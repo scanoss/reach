@@ -23,7 +23,7 @@ func TestPythonUnpackedArgumentsHaveNoPosition(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			keys, texts, positional := pyCallArgs(tc.args)
-			if positional != tc.positional {
+			if positional&^pyTailUnknown != tc.positional {
 				t.Fatalf("positional = %d, want %d", positional, tc.positional)
 			}
 			at0 := ""
@@ -43,7 +43,7 @@ func TestPythonUnpackedArgumentsHaveNoPosition(t *testing.T) {
 				}
 			}
 			m, _, positional := pyParamMap(&CallSiteJSON{Parameters: params}, nil)
-			if positional != tc.positional {
+			if positional&^pyTailUnknown != tc.positional {
 				t.Fatalf("fragment positional = %d, want %d", positional, tc.positional)
 			}
 			got := ""
@@ -54,5 +54,33 @@ func TestPythonUnpackedArgumentsHaveNoPosition(t *testing.T) {
 				t.Fatalf("fragment position 0 = %q, want %q", got, tc.at0)
 			}
 		})
+	}
+}
+
+// After `*a` the last arguments are not known: a position from the end binds
+// nothing, while one from the start still does.
+func TestPythonPositionFromTheEndAfterUnpacking(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		key  int64
+		want string
+	}{
+		{[]string{"a", "b", "*rest"}, -1, ""},
+		{[]string{"a", "b", "*rest"}, -2, ""},
+		{[]string{"a", "b", "*rest"}, 0, "a"},
+		{[]string{"a", "b", "**kw"}, -1, "b"},
+		{[]string{"a", "b"}, -1, "b"},
+	} {
+		keys, texts, positional := pyCallArgs(tc.args)
+		at := argIndex(tc.key, len(keys), positional, true)
+		got := ""
+		for i, k := range keys {
+			if k == at {
+				got = texts[i]
+			}
+		}
+		if got != tc.want {
+			t.Errorf("%v at %d = %q, want %q", tc.args, tc.key, got, tc.want)
+		}
 	}
 }

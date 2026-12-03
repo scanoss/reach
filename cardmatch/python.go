@@ -511,8 +511,15 @@ func pyParamMap(c *CallSiteJSON, names map[string]string) (map[int]*Param, []int
 		}
 		m[idx] = p
 	}
+	if unpacked {
+		positional |= pyTailUnknown
+	}
 	return m, order, positional
 }
+
+// pyTailUnknown marks a positional count whose last arguments are not known
+// (the call unpacks `*a`): a position from the end then binds nothing.
+const pyTailUnknown = 1 << 30
 
 // pySite reads a loaded site the Python way: callee from key, arguments by
 // position or keyword.
@@ -702,6 +709,8 @@ func pySharedArguments(sites []*Site) {
 // as position i, and a name as a keyword no argument of its calls is passed
 // under: a card tree loaded whole runs every language's cards on its sites.
 func argIndex(k any, arity, positional int, python bool) int {
+	tailUnknown := positional&pyTailUnknown != 0
+	positional &^= pyTailUnknown
 	if s, ok := k.(string); ok {
 		if pos, name, both := strings.Cut(s, "|"); both {
 			i, err := strconv.Atoi(pos)
@@ -723,6 +732,9 @@ func argIndex(k any, arity, positional int, python bool) int {
 	i := pyInt(k)
 	if i < 0 {
 		if python {
+			if tailUnknown {
+				return -1 // after `*a` the last arguments are not known
+			}
 			return positional + i
 		}
 		return arity + i
@@ -745,6 +757,9 @@ func pyCallArgs(args []string) (keys []int, texts []string, positional int) {
 		}
 		keys, texts = append(keys, positional), append(texts, a)
 		positional++
+	}
+	if unpacked {
+		positional |= pyTailUnknown
 	}
 	return keys, texts, positional
 }
