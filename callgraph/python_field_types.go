@@ -176,20 +176,25 @@ func (t *pythonFieldTyper) retype() int {
 	}
 	var typed []retyped
 	for key, fn := range t.graph.Functions {
-		if fn.OwnerType != ownerTypeClass || fn.ID.Type == "" || fn.pythonStatic || !isPythonSourceFile(fn.FilePath) {
+		if !isPythonSourceFile(fn.FilePath) {
 			continue
 		}
-		class := fn.ID.Package + "." + fn.ID.Type
+		method := fn.OwnerType == ownerTypeClass && fn.ID.Type != "" && !fn.pythonStatic
 		for i := range fn.Calls {
 			call := &fn.Calls[i]
 			if call.pythonUntyped == "" || call.Callee.String() != call.pythonUntyped {
 				continue
 			}
-			path, ok := pythonSelfAttributePath(call.Callee.Type)
-			if !ok || t.inShadow(key, call.Line) {
+			if path, ok := pythonSelfAttributePath(call.Callee.Type); ok {
+				if !method || t.inShadow(key, call.Line) {
+					continue
+				}
+				if ref, ok := t.pathType(fn.ID.Package+"."+fn.ID.Type, path); ok {
+					typed = append(typed, retyped{call: call, ref: ref})
+				}
 				continue
 			}
-			if ref, ok := t.pathType(class, path); ok {
+			if ref, ok := t.moduleObjectPathType(fn, call.Callee.Type); ok {
 				typed = append(typed, retyped{call: call, ref: ref})
 			}
 		}
@@ -199,6 +204,29 @@ func (t *pythonFieldTyper) retype() int {
 		r.call.ResolvedReceiverType = r.ref.typ
 	}
 	return len(typed)
+}
+
+// moduleObjectPathType is the class a receiver `obj.a.b` (or `obj`) holds in
+// fn when obj is a module-level object of fn's module: a name the module
+// binds once, to a call whose class is known, that no function declares
+// global. A name fn binds anywhere in its span (a parameter, an assignment,
+// a nested def's, an import) is fn's own, so it names no module object.
+func (t *pythonFieldTyper) moduleObjectPathType(fn *FunctionDecl, receiver string) (pythonClassRef, bool) {
+	parts := strings.Split(receiver, ".")
+	for _, p := range parts {
+		if !isPythonIdentifier(p) {
+			return pythonClassRef{}, false
+		}
+	}
+	root := parts[0]
+	if root == pythonSelfObjectName || root == pythonClsObjectName || fn.boundNames[root] {
+		return pythonClassRef{}, false
+	}
+	ref, ok := t.objectClass(pythonClassRef{pkg: fn.ID.Package, typ: root})
+	if !ok {
+		return pythonClassRef{}, false
+	}
+	return t.pathFrom(ref, parts[1:])
 }
 
 // pythonSelfAttributePath splits a receiver text `self.a.b` (or `cls.a`)
@@ -214,20 +242,42 @@ func pythonSelfAttributePath(receiver string) ([]string, bool) {
 
 // pathType is the class `self.a.b` holds in a method of class: a's class
 // on class's instances, then b's on that class's instances. A class outside
-// the graph has no typed fields (relatedClasses).
+// the graph has no typed fields (relatedClasses); its attributes are typed
+// by the contract KB's attributes, when it declares them.
 func (t *pythonFieldTyper) pathType(class string, path []string) (pythonClassRef, bool) {
-	var ref pythonClassRef
-	for i, attr := range path {
-		if i > 0 {
-			class = ref.fqn()
+	ft := t.fieldType(class, path[0])
+	if !ft.ok {
+		return pythonClassRef{}, false
+	}
+	return t.pathFrom(ft.ref, path[1:])
+}
+
+// pathFrom is the class the attribute path holds on an instance of ref:
+// each attribute typed by the graph's field writes, else by the contract
+// KB's attributes.
+func (t *pythonFieldTyper) pathFrom(ref pythonClassRef, path []string) (pythonClassRef, bool) {
+	for _, attr := range path {
+		if ft := t.fieldType(ref.fqn(), attr); ft.ok {
+			ref = ft.ref
+			continue
 		}
-		ft := t.fieldType(class, attr)
-		if !ft.ok {
+		next, ok := pythonKBAttributeRef(t.kb, ref.fqn(), attr)
+		if !ok {
 			return pythonClassRef{}, false
 		}
-		ref = ft.ref
+		ref = next
 	}
 	return ref, true
+}
+
+// pythonKBAttributeRef is the class the contract KB says attr of class holds.
+func pythonKBAttributeRef(kb *contracts.KnowledgeBase, class, attr string) (pythonClassRef, bool) {
+	typ := kb.AttributeType(class, attr)
+	dot := strings.LastIndex(typ, ".")
+	if dot <= 0 {
+		return pythonClassRef{}, false
+	}
+	return pythonClassRef{pkg: typ[:dot], typ: typ[dot+1:]}, true
 }
 
 func (t *pythonFieldTyper) inShadow(caller string, line int) bool {

@@ -428,7 +428,9 @@ func mValue(patAny any, val Val, env Env, fr *Frag) []Env { //nolint:funlen,goco
 					}
 				}
 			case "string":
-				isStr := strings.HasPrefix(text, `"`) || strings.HasPrefix(p.ResolvedValue, `"`)
+				// A resolved value is the argument's only for a name bound to it
+				// (`f(M)` after `M = "x"`), not for a call that contains a literal.
+				isStr := wholeStringLiteral(text) || wordDotsMatch(text) && wholeStringLiteral(p.ResolvedValue)
 				if isStr == pyTruthy(pv) {
 					nxt = append(nxt, e)
 				}
@@ -1725,4 +1727,26 @@ func declarationMatches(card *OMap, d *Site, fr *Frag) bool {
 		}
 	}
 	return false
+}
+
+// wholeStringLiteral reports whether text is one double-quoted string literal
+// from its first character to its last (`"a"`, `"""a"""`), not an expression
+// that starts with one (`"a" if v else "b"`, `"x".strip()`).
+func wholeStringLiteral(text string) bool {
+	text = strings.TrimSpace(text)
+	if q := `"""`; len(text) >= 6 && strings.HasPrefix(text, q) && strings.HasSuffix(text, q) {
+		return !strings.Contains(text[3:len(text)-3], q)
+	}
+	if len(text) < 2 || text[0] != '"' || text[len(text)-1] != '"' {
+		return false
+	}
+	for i := 1; i < len(text)-1; i++ {
+		switch text[i] {
+		case '\\':
+			i++
+		case '"':
+			return false
+		}
+	}
+	return true
 }

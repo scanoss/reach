@@ -72,6 +72,10 @@ type KnowledgeBase struct {
 	// an absent key, which means the (trait, name) pair is not cataloged at
 	// all. Callers must treat both as "no resolution."
 	TraitAssociatedTypes map[string]string
+	// Attributes maps a library class attribute that is read, not called,
+	// "<package>.<Type>.<attribute>", to the FQN of the object it holds
+	// (`client.chat` on an openai.OpenAI). Python only, for now.
+	Attributes map[string]string
 }
 
 // Contract describes a single KB entry mapping a method call to an inferred return type.
@@ -421,6 +425,14 @@ type yamlKB struct {
 	Contracts            []yamlContract            `yaml:"contracts"`
 	Hierarchy            map[string][]string       `yaml:"hierarchy"`
 	TraitAssociatedTypes []yamlTraitAssociatedType `yaml:"trait_associated_types,omitempty"`
+	Attributes           []yamlAttribute           `yaml:"attributes,omitempty"`
+}
+
+// yamlAttribute declares the type of one attribute a library class exposes.
+// See KnowledgeBase.Attributes.
+type yamlAttribute struct {
+	Name string `yaml:"name"`
+	Type string `yaml:"type"`
 }
 
 // yamlTraitAssociatedType declares one associated type a trait carries. See
@@ -547,11 +559,15 @@ func Load(data []byte) (*KnowledgeBase, error) {
 		Contracts:            make(map[string][]Contract),
 		Hierarchy:            make(map[string][]string),
 		TraitAssociatedTypes: make(map[string]string),
+		Attributes:           make(map[string]string),
 	}
 	if err := indexContracts(&raw, kb); err != nil {
 		return nil, err
 	}
 	if err := indexHierarchy(&raw, kb); err != nil {
+		return nil, err
+	}
+	if err := indexAttributes(&raw, kb); err != nil {
 		return nil, err
 	}
 	if err := indexTraitAssociatedTypes(&raw, kb); err != nil {
@@ -852,6 +868,45 @@ func indexTraitAssociatedTypes(raw *yamlKB, kb *KnowledgeBase) error {
 	return nil
 }
 
+// indexAttributes validates and indexes the attributes: block.
+func indexAttributes(raw *yamlKB, kb *KnowledgeBase) error {
+	for i, a := range raw.Attributes {
+		if dot := strings.LastIndex(a.Name, "."); dot <= 0 || dot == len(a.Name)-1 {
+			return fmt.Errorf("contracts: attributes[%d]: name %q is not <class>.<attribute>", i, a.Name)
+		}
+		if a.Type == "" {
+			return fmt.Errorf("contracts: attributes[%d] (%s): type is required", i, a.Name)
+		}
+		if existing, dup := kb.Attributes[a.Name]; dup && existing != a.Type {
+			return fmt.Errorf("contracts: attributes[%d]: duplicate entry for %q with different type: %q vs %q", i, a.Name, existing, a.Type)
+		}
+		kb.Attributes[a.Name] = a.Type
+	}
+	return nil
+}
+
+// AttributeType is the type of the object attribute attr of class holds, from
+// the attributes: block, looked up on class and then on its supertypes. ""
+// when no contract declares it.
+func (kb *KnowledgeBase) AttributeType(class, attr string) string {
+	if kb == nil || len(kb.Attributes) == 0 {
+		return ""
+	}
+	seen := map[string]bool{}
+	for queue := []string{class}; len(queue) > 0; queue = queue[1:] {
+		c := queue[0]
+		if seen[c] {
+			continue
+		}
+		seen[c] = true
+		if typ := kb.Attributes[c+"."+attr]; typ != "" {
+			return typ
+		}
+		queue = append(queue, kb.Hierarchy[c]...)
+	}
+	return ""
+}
+
 // emptyKB returns a valid empty KnowledgeBase with schema version "2".
 func emptyKB() *KnowledgeBase {
 	return &KnowledgeBase{
@@ -859,6 +914,7 @@ func emptyKB() *KnowledgeBase {
 		Contracts:            map[string][]Contract{},
 		Hierarchy:            map[string][]string{},
 		TraitAssociatedTypes: map[string]string{},
+		Attributes:           map[string]string{},
 	}
 }
 
@@ -1001,6 +1057,10 @@ func Merge(kbs ...*KnowledgeBase) (*KnowledgeBase, error) {
 	if err != nil {
 		return nil, err
 	}
+	mergedAttributes, err := mergeAttributes(kbs)
+	if err != nil {
+		return nil, err
+	}
 	return &KnowledgeBase{
 		SchemaVersion:        "2",
 		Ecosystem:            eco,
@@ -1008,6 +1068,7 @@ func Merge(kbs ...*KnowledgeBase) (*KnowledgeBase, error) {
 		Contracts:            mergedContracts,
 		Hierarchy:            mergedHierarchy,
 		TraitAssociatedTypes: mergedTraitAssociatedTypes,
+		Attributes:           mergedAttributes,
 	}, nil
 }
 
@@ -1020,6 +1081,7 @@ func cloneKB(kb *KnowledgeBase) *KnowledgeBase {
 		Contracts:            make(map[string][]Contract, len(kb.Contracts)),
 		Hierarchy:            make(map[string][]string, len(kb.Hierarchy)),
 		TraitAssociatedTypes: make(map[string]string, len(kb.TraitAssociatedTypes)),
+		Attributes:           make(map[string]string, len(kb.Attributes)),
 	}
 	if kb.Library != nil {
 		lib := *kb.Library
@@ -1042,6 +1104,9 @@ func cloneKB(kb *KnowledgeBase) *KnowledgeBase {
 	}
 	for k, v := range kb.TraitAssociatedTypes {
 		clone.TraitAssociatedTypes[k] = v
+	}
+	for k, v := range kb.Attributes {
+		clone.Attributes[k] = v
 	}
 	return clone
 }
@@ -1331,6 +1396,32 @@ func mergeTraitAssociatedTypes(kbs []*KnowledgeBase) (map[string]string, error) 
 				"contracts: trait_associated_types conflict for %s: library %q has type %q; library %q has type %q",
 				key, owningLib[key], existing, libName, typ,
 			)
+		}
+	}
+	return merged, nil
+}
+
+// mergeAttributes unions the attributes of kbs; two libraries that give one
+// attribute different types conflict.
+func mergeAttributes(kbs []*KnowledgeBase) (map[string]string, error) {
+	merged := make(map[string]string)
+	owningLib := make(map[string]string)
+	for _, kb := range kbs {
+		libName := ""
+		if kb.Library != nil {
+			libName = kb.Library.Name
+		}
+		for key, typ := range kb.Attributes {
+			existing, seen := merged[key]
+			if !seen {
+				merged[key] = typ
+				owningLib[key] = libName
+				continue
+			}
+			if existing != typ {
+				return nil, fmt.Errorf("contracts: attributes conflict for %s: library %q has type %q; library %q has type %q",
+					key, owningLib[key], existing, libName, typ)
+			}
 		}
 	}
 	return merged, nil

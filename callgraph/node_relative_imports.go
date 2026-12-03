@@ -62,7 +62,18 @@ func resolveNodeRelativeModule(filePath, packagePath, specifier string) (string,
 		}
 		return modulePath + "/index", true
 	}
+	// A specifier naming no file at the root of the tree keeps its written
+	// form: its joined path ('./crypto' is "crypto") would name a package.
+	if !strings.Contains(modulePath, "/") && !nodeSourceFileExists(target) && !nodeDirExists(target) {
+		return "", false
+	}
 	return modulePath, true
+}
+
+// nodeDirExists reports whether dir is a directory.
+func nodeDirExists(dir string) bool {
+	info, err := os.Stat(dir)
+	return err == nil && info.IsDir()
 }
 
 // resolveWrittenNodeExtension resolves a specifier that carries a source
@@ -86,7 +97,11 @@ func resolveWrittenNodeExtension(modulePath, target string) (string, bool) {
 		}
 		return nodeModulePath(dir, target), true
 	}
-	return strings.TrimSuffix(modulePath, ext), true
+	trimmed := strings.TrimSuffix(modulePath, ext)
+	if !strings.Contains(trimmed, "/") && !nodeSourceFileExists(strings.TrimSuffix(target, path.Ext(target))) {
+		return "", false
+	}
+	return trimmed, true
 }
 
 func isNodeSourceExtension(ext string) bool {

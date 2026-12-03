@@ -267,7 +267,14 @@ func pyRStrip(s string) string {
 	return strings.TrimRightFunc(s, pyIsSpace)
 }
 
-// trimQuotes is str.strip('"').
+// trimQuotes drops the quotes of a whole string literal; any other value is kept as written.
 func trimQuotes(s string) string {
-	return strings.Trim(s, `"`)
+	if !wholeStringLiteral(s) {
+		return s // an expression keeps its quotes: `"a" if v else "b"`
+	}
+	s = strings.TrimSpace(s)
+	if strings.HasPrefix(s, `"""`) && len(s) >= 6 {
+		return s[3 : len(s)-3]
+	}
+	return s[1 : len(s)-1]
 }

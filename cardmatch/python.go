@@ -485,6 +485,7 @@ func pyParamMap(c *CallSiteJSON, names map[string]string) (map[int]*Param, []int
 	m := map[int]*Param{}
 	var order []int
 	positional := 0
+	unpacked := false
 	if c == nil {
 		return m, order, 0
 	}
@@ -494,9 +495,15 @@ func pyParamMap(c *CallSiteJSON, names map[string]string) (map[int]*Param, []int
 		}
 		p := pyParam(c.Parameters[i], names)
 		idx := positional
-		if p.Keyword != "" {
+		switch expr := strings.TrimSpace(p.ArgumentExpression); {
+		case p.Keyword != "":
 			idx = kwKey(p.Keyword)
-		} else {
+		case pyUnpacks(expr) || unpacked:
+			// `**kw` fills keywords and `*a` an unknown number of positions:
+			// neither, nor a positional argument after `*a`, has a position.
+			unpacked = unpacked || !strings.HasPrefix(expr, "**")
+			idx = kwKey("*" + strconv.Itoa(i))
+		default:
 			positional++
 		}
 		if _, seen := m[idx]; !seen {
@@ -725,15 +732,26 @@ func argIndex(k any, arity, positional int, python bool) int {
 
 // pyCallArgs files the arguments of a call read from text (`f(a, k=v)`).
 func pyCallArgs(args []string) (keys []int, texts []string, positional int) {
-	for _, a := range args {
+	unpacked := false
+	for i, a := range args {
 		if kw, value, ok := splitKeyword(a); ok {
 			keys, texts = append(keys, kwKey(kw)), append(texts, value)
+			continue
+		}
+		if expr := strings.TrimSpace(a); pyUnpacks(expr) || unpacked {
+			unpacked = unpacked || !strings.HasPrefix(expr, "**")
+			keys, texts = append(keys, kwKey("*"+strconv.Itoa(i))), append(texts, a)
 			continue
 		}
 		keys, texts = append(keys, positional), append(texts, a)
 		positional++
 	}
 	return keys, texts, positional
+}
+
+// pyUnpacks reports whether an argument unpacks a value (`*a`, `**kw`).
+func pyUnpacks(expr string) bool {
+	return strings.HasPrefix(expr, "*")
 }
 
 var pyKeywordArg = regexp.MustCompile(`^([A-Za-z_]\w*)\s*=([^=][\s\S]*)$`)
