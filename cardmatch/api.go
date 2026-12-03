@@ -135,20 +135,31 @@ func (a *Assets) match(frag *FragmentJSON) ([]*Finding, int) {
 	return found, len(fr.Sites)
 }
 
-// matchNode is Match for a node fragment: the compiled node entries (minus
-// the rules that have a hand card). The hand-card DSL does not run on node
-// fragments.
+// matchNode is Match for a node fragment: the compiled node entries of the
+// rules without a hand card, and the entries of the `javascript:` hand cards
+// (formula_card.go). The hand-card DSL does not run on node fragments.
 func (a *Assets) matchNode(fr *Frag) []*Finding {
 	if a.node == nil {
-		var compiled []*Entry
-		for _, e := range a.index.Entries {
-			if !a.cards.RuleIDs[e.RuleID] {
-				compiled = append(compiled, e)
-			}
-		}
-		a.node = buildNodeIndex(compiled)
+		a.node = buildNodeIndex(a.entries(func(e *Entry) bool { return e.Callee != nil }))
 	}
 	return matchNodeIndex(a.node, fr)
+}
+
+// entries are the index entries of kind of the rules without a hand card,
+// then the formula hand cards' entries of kind.
+func (a *Assets) entries(kind func(*Entry) bool) []*Entry {
+	var out []*Entry
+	for _, e := range a.index.Entries {
+		if kind(e) && !a.cards.RuleIDs[e.RuleID] {
+			out = append(out, e)
+		}
+	}
+	for _, e := range a.cards.Formula {
+		if kind(e) {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // dropRepeats keeps one of the findings that report the same rule at the

@@ -63,7 +63,7 @@ var (
 		"stored", "assigned_type", "cast", "bind_method", "not", "when", "min_count", strAny, "inside", "not_inside", "flows_to",
 		"element")
 	valueKeys = setOf("var", "bind", "regex", strTaint, "resolves", strLiteral, "literal_in", "string_var", "init_search", "string", "number", "const", "member", strType, "from", "via", keyDeep, "not", strAny)
-	cardKeys  = setOf("rule", "match", strConstant, "declaration", "store", keyRustCard, "not_in", "caller_type", "with", "without", "optional", "metadata", "lossy", "note")
+	cardKeys  = setOf("rule", "match", strConstant, "declaration", "store", keyRustCard, ecosystemC, ecosystemCPP, jsLanguage, "not_in", "caller_type", "with", "without", "optional", "metadata", "lossy", "note")
 	declKeys  = setOf(strType, "init")
 	storeKeys = setOf("attribute", "operator", "receiver", "value")
 	constKeys = setOf("const", "member", "at")
@@ -1273,8 +1273,10 @@ func pyGlob(dir string, match func(string) bool) ([]string, error) {
 type ruleInfo struct {
 	Meta  *OMap
 	Taint bool
-	// Rust: the rule is a Rust rule, which a `rust:` hand card may replace.
-	Rust bool
+	// Family: the rule is a Rust, C or C++, or JavaScript/TypeScript rule,
+	// which only a formula hand card (formula_card.go) may replace; "" for
+	// a rule the hand-card DSL may replace.
+	Family string
 	// Lang: the language directory of the v3 card file that defines the
 	// rule (cards/<language>/...); "" for a rule read from YAML.
 	Lang string
@@ -1292,7 +1294,7 @@ func (info ruleInfo) sameLanguage(path, lang, rule string) error {
 }
 
 // ruleTable is match2.rule_table: rule id -> (metadata.crypto, is taint,
-// is Rust: its languages name rust).
+// its family: its languages name rust, c or cpp, javascript or typescript).
 func (s *settings) ruleTable(rulesDir string) (map[string]ruleInfo, error) {
 	paths, err := pyGlob(rulesDir, func(n string) bool {
 		ok := lenient(filepath.Match("*.y*ml", n))
@@ -1318,7 +1320,7 @@ func (s *settings) ruleTable(rulesDir string) (map[string]ruleInfo, error) {
 					meta = mustMap(cr, path)
 				}
 			}
-			table[mustStr(rm.GetOr("id"), path)] = ruleInfo{Meta: meta, Taint: rm.GetOr("mode") == any(strTaint), Rust: rustRule(rm)}
+			table[mustStr(rm.GetOr("id"), path)] = ruleInfo{Meta: meta, Taint: rm.GetOr("mode") == any(strTaint), Family: ruleFamily(rm)}
 		}
 	}
 	return table, nil
@@ -1328,9 +1330,10 @@ func (s *settings) ruleTable(rulesDir string) (map[string]ruleInfo, error) {
 type CardSet struct {
 	Cards   []*Card
 	RuleIDs map[string]bool
-	// Rust are the index entries of the Rust hand cards (rust_card.go): only
-	// the Rust matcher runs them, in place of their rules' compiled entries.
-	Rust []*Entry
+	// Formula are the index entries of the formula hand cards
+	// (formula_card.go): only their language's matcher runs them, in place
+	// of their rules' compiled entries.
+	Formula []*Entry
 }
 
 // loadCards is match2.load_cards.
@@ -1376,19 +1379,31 @@ func (set *CardSet) add(c *OMap, path, lang, rel string, table map[string]ruleIn
 	rule := asOr[string](c.GetOr("rule"))
 	info, known := table[rule]
 	kinds := 0
-	for _, k := range []string{"match", strConstant, "declaration", "store", keyRustCard} {
+	for _, k := range []string{"match", strConstant, "declaration", "store", keyRustCard, ecosystemC, ecosystemCPP, jsLanguage} {
 		if c.Has(k) {
 			kinds++
 		}
 	}
-	if unk := unknownKeys(c, cardKeys); len(unk) > 0 || !known || kinds != 1 {
-		return fmt.Errorf("%s: bad card %s %v", path, rule, unk)
+	if unk := unknownKeys(c, cardKeys); len(unk) > 0 {
+		return fmt.Errorf("%s: bad card %s: unknown keys %v", path, rule, unk)
+	}
+	if !known {
+		return fmt.Errorf("%s: bad card %s: no rule with this id in the file's rules table", path, rule)
+	}
+	if kinds != 1 {
+		return fmt.Errorf("%s: bad card %s: a card holds exactly one kind (match, constant, declaration, store, rust, c, cpp or javascript), this one holds %d", path, rule, kinds)
 	}
 	if err := info.sameLanguage(path, lang, rule); err != nil {
 		return err
 	}
-	if f, ok := c.Get(keyRustCard); ok {
-		return set.addRust(c, f, path, rule, info)
+	if key, kind, ok := formulaKind(c); ok {
+		return set.addFormula(c, key, kind, c.GetOr(key), path, rule, info)
+	}
+	if info.Family != "" {
+		// Only the Java, Python, Go, Ruby and C# matchers run the DSL: the
+		// card would drop the rule's entries and match nothing.
+		return fmt.Errorf("%s: card %s: the hand-card DSL (match, constant, declaration, store) does not run on rules in cards/%s; write a %s card",
+			path, rule, lang, familyCardKeys[info.Family])
 	}
 	card := &Card{
 		Raw: c, Rule: rule, Metadata: info.Meta, Taint: info.Taint, File: rel,

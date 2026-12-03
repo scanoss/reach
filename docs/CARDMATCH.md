@@ -54,6 +54,85 @@ for _, f := range findings {
 | `ConstantComparisons` | report a constant in a comparison only when the compared value can be it | `ComparisonsAll` reports every one, as OpenGrep does; `ComparisonsOff` none. |
 | `PyMembership` | as a comparison | How a Python constant in an `in` test is reported; `ComparisonsAll` for debugging. |
 
+## Hand cards
+
+A hand card replaces how the matcher reads one rule. A rule with a hand card
+loses all its compiled entries (its site cards, or the entries compiled from
+its rule YAML), and the card's own matching takes their place. Two kinds
+exist, and the rule's language decides which one applies.
+
+| Rule language | Hand card kind | Matcher |
+|---|---|---|
+| Java, Python, Go, Ruby, C# | The card DSL: `match:`, `constant:`, `declaration:`, `store:` | `matchCards` |
+| Rust | `rust:` formula | Rust matcher |
+| C, C++ | `c:` or `cpp:` formula | C matcher (C and C++ fragments) |
+| JavaScript, TypeScript | `javascript:` formula | node matcher |
+
+A rule's language is the `cards/<language>/` directory of its v3 card file,
+or the `languages:` of its rule YAML.
+
+### Formula cards
+
+A formula card holds one rule formula, `pattern`, `patterns` or
+`pattern-either`, with the clauses the language's compiler accepts. It is the
+same compiler that writes the language's site cards, so a formula card can
+say whatever a site card can. `c:` reads the formula as C, `cpp:` as C++
+(qualified names, templates, constructions); both run in the C matcher and
+may hand-card a C or a C++ rule.
+
+```yaml
+cards:
+- rule: acme-group
+  c:
+    patterns:
+    - pattern: acme_set_group($CTX, $G)
+    - metavariable-regex: {metavariable: $G, regex: '^"(?P<group>[A-Za-z0-9-]+)"$'}
+- rule: acme-kex
+  c:
+    pattern: acme_options_set($S, ACME_OPT_KEX, $K)
+- rule: acme-store
+  c:
+    pattern: $S->kex = $V
+- rule: acme-groups
+  cpp:
+    pattern: acme::tls::set_groups($G)
+- rule: acme-ctx
+  javascript:
+    patterns:
+    - pattern-inside: |
+        $T = require('acme-tls')
+        ...
+    - pattern: '$T.createContext({..., curve: $C, ...})'
+```
+
+| Key | Meaning |
+|---|---|
+| `rule` | The rule id the card replaces. |
+| `rust`, `c`, `cpp`, `javascript` | The formula. Exactly one per card. |
+| `metadata` | The finding's metadata block, in place of the rule's. Optional. |
+| `note` | Free text for the reader. |
+
+The metadata fills `$NAME` from what the formula binds, as a site card's
+does: a metavariable (`$K`, `$V`) or a named group of a `metavariable-regex`
+(`$group`). A call argument binds its text as written, quotes included, and
+a named group that leaves the quotes out gives the bare value. crypto-finder
+removes the quotes of a string literal when it writes the finding, so
+`SSL_CTX_set1_groups_list(ctx, "P-384")` with `algorithmName: $G` reports
+`P-384`. A property of a JavaScript object literal binds its value without
+quotes.
+
+### Load errors
+
+A hand card never silently drops its rule. These are load errors that name
+the card:
+
+- a DSL card on a Rust, C, C++ or JavaScript rule (only the Java, Python,
+  Go, Ruby and C# matchers run the DSL);
+- a formula card whose kind does not match the rule's language;
+- a formula card on a taint rule;
+- a formula card the compiler cannot compile, with the compiler's reason;
+- a formula card with any other key (`with`, `not_in`, `lossy`, ...).
+
 ## The parse memo
 
 `parsememo` keeps what a process parsed from a file, by content, for the

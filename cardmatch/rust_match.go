@@ -696,7 +696,8 @@ func (m *rustMatcher) bucket(a *Assets) rustBuckets {
 	compiled := slices.DeleteFunc(slices.Clone(a.index.Entries), func(e *Entry) bool {
 		return e.Rust == nil || a.cards.RuleIDs[e.RuleID]
 	})
-	for i, e := range slices.Concat(compiled, a.cards.Rust) {
+	cards := slices.DeleteFunc(slices.Clone(a.cards.Formula), func(e *Entry) bool { return e.Rust == nil })
+	for i, e := range slices.Concat(compiled, cards) {
 		m.stats.Entries++
 		card := i >= len(compiled)
 		h := m.holds(e, card)

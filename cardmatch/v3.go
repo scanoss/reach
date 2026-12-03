@@ -105,7 +105,7 @@ func (s *settings) loadV3(files []cardFile) (*Index, *CardSet, error) { //nolint
 			// does, as rulesets ship them (cards/<language>/...): a rule
 			// is Rust when its file is under cards/rust/.
 			lang := s.languageOf(f.path)
-			table[id] = ruleInfo{Meta: meta, Rust: lang == ecosystemRust, Lang: lang}
+			table[id] = ruleInfo{Meta: meta, Family: languageFamily(lang), Lang: lang}
 			if pyTruthy(r.GetOr("pending")) {
 				pending[id] = true
 			}
