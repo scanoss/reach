@@ -1,0 +1,15 @@
+schema_version: "1"
+language: python
+framework:
+  name: langchain
+  description: "LangChain tools an agent calls: functions decorated with @tool, and the _run/_arun of a BaseTool subclass."
+entries:
+  - shape: decorator
+    from: [langchain_core, langchain]
+    names: [tool]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [langchain_core.tools, langchain.tools]
+    types: [BaseTool, StructuredTool]
+    names: [_run, _arun]
+    root_kind: framework_entry

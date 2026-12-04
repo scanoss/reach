@@ -166,3 +166,51 @@ if __name__ == "__main__":
 	checkRoutes(t, frameworksByName(graph), map[string]string{"retrain": "celery", "<module>": ""})
 	checkRoutes(t, routesByName(graph), map[string]string{"retrain": ""})
 }
+
+// An agent tool is an entry point: the model calls it. It names its framework and has no route.
+func TestEntryFramework_AgentTools(t *testing.T) {
+	t.Parallel()
+	graph := parseInlinePythonFiles(t, map[string]string{
+		"lc.py": `from langchain_core.tools import tool, BaseTool
+
+@tool
+def search(q: str) -> str:
+    return q
+
+class Shell(BaseTool):
+    def _run(self, cmd: str) -> str:
+        return cmd
+
+def helper():
+    pass
+`,
+		"server.py": `from mcp.server.fastmcp import FastMCP
+
+mcp = FastMCP("files")
+
+@mcp.tool()
+def read_file(path: str) -> str:
+    return path
+
+@mcp.resource("config://app")
+def config() -> str:
+    return ""
+`,
+		"agent.py": `from agents import function_tool
+
+@function_tool
+def weather(city: str) -> str:
+    return city
+`,
+		"crew.py": `from crewai.tools import tool
+
+@tool("Fetch")
+def fetch(url: str) -> str:
+    return url
+`,
+	})
+	checkRoutes(t, frameworksByName(graph), map[string]string{
+		"search": "langchain", "_run": "langchain", "read_file": "mcp", "config": "mcp",
+		"weather": "openai-agents", "fetch": "crewai",
+	})
+}
