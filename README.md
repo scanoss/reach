@@ -42,6 +42,7 @@ and [docs/NEW_DOMAIN.md](docs/NEW_DOMAIN.md).
 | Walk backwards | `graphwalk` | The traversal shared by the live graph and the stitcher |
 | Start chains at real entry points | `callgraph/entrypoints` | One embedded YAML file per framework (web, task queues, CLI, containers) |
 | Decide what an application reaches in its dependencies | `appreach` | Stitches an application's call sites over its pinned closure's fragments and serves one verdict per finding |
+| Serve crypto findings of an application's dependencies | `cryptoreach` | The SCANOSS API's application reachability response over `appreach`: request validation, findings, conditioned rules, PQC classification |
 | Match a ruleset against call sites | `cardmatch` | Card files and rules supplied by the application; see [docs/CARDMATCH.md](docs/CARDMATCH.md) |
 
 ## Packages
@@ -63,6 +64,8 @@ and [docs/NEW_DOMAIN.md](docs/NEW_DOMAIN.md).
 | `cardmatch` | The cards matcher: loads card files or compiles rules, matches them against a graph fragment |
 | `parsememo` | Cross-process memo of parsed files, by content, bound to the binary |
 | `appreach` | Application reachability: closure parsing (purls, PyPI spelling), stitch policy, verdicts and reasons, served chains |
+| `cryptoreach` | Crypto layer over `appreach`: request and response DTOs, info codes, findings envelope, stored findings, `ComponentBlock`, migration annotation |
+| `cryptoreach/conditioned`, `cryptoreach/pqc`, `cryptoreach/schema` | Conditioned crypto rules and their expansion; PQC classification; the findings report schema |
 | `fragbuild` | Builds the graph fragment of a call graph, the input `cardmatch` reads |
 | `cpreproc` | Statically false C preprocessor regions of a C or C++ file |
 
