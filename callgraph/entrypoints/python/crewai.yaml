@@ -1,0 +1,15 @@
+schema_version: "1"
+language: python
+framework:
+  name: crewai
+  description: "CrewAI tools an agent calls: functions decorated with @tool, and the _run of a BaseTool subclass."
+entries:
+  - shape: decorator
+    from: [crewai]
+    names: [tool]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [crewai.tools]
+    types: [BaseTool]
+    names: [_run]
+    root_kind: framework_entry

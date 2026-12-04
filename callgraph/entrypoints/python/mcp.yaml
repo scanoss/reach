@@ -1,0 +1,10 @@
+schema_version: "1"
+language: python
+framework:
+  name: mcp
+  description: "MCP server handlers a client calls: @mcp.tool(), @mcp.resource() and @mcp.prompt() on a FastMCP server, and the low-level @server.call_tool() handler."
+entries:
+  - shape: decorator
+    from: [mcp, fastmcp]
+    names: [tool, resource, prompt, call_tool, read_resource, get_prompt]
+    root_kind: framework_entry
