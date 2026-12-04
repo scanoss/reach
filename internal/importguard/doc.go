@@ -15,12 +15,14 @@ const Module = "github.com/scanoss/reach"
 // import from. Adding one is a deliberate change: it becomes a dependency of
 // every application that builds on reach.
 var AllowedModules = []string{
+	"github.com/Masterminds/semver/v3",
 	"github.com/dlclark/regexp2",
 	"github.com/go-enry/go-enry/v2",
 	"github.com/package-url/packageurl-go",
 	"github.com/pelletier/go-toml/v2",
 	"github.com/rs/zerolog",
 	"github.com/sabhiram/go-gitignore",
+	"github.com/scanoss/crypto-pqc-dataset",
 	"github.com/smacker/go-tree-sitter",
 	"go.yaml.in/yaml/v3",
 }

@@ -62,12 +62,14 @@ composes.
 | `graphfrag/equiv` | Semantic diff of two callgraph exports | `graphfrag` |
 | `graphwalk` | Generic backward traversal (`Reach`, `Condense`, `Count`, `Routes`, `Select`) | standard library |
 | `skip`, `javaruntime`, `perf`, `purl` | Support packages the builder and stitcher use | — |
-| `language`, `paramcondition` | For domains: language detection of a directory; the `param[<selector>]<op><value>` condition parser. No reach package imports them | — |
+| `language`, `paramcondition` | For domains: language detection of a directory; the `param[<selector>]<op><value>` condition parser. Of reach's packages only `cryptoreach` imports them | — |
 | `cardmatch` | Cards matcher: a ruleset (card files, rule YAML) against a fragment's call sites ([CARDMATCH.md](CARDMATCH.md)) | `graphfrag`, `parsememo`, YAML, regexp2 |
 | `parsememo` | Cross-process parse memo, bound to the binary | standard library |
 | `fragbuild` | Builds the graph fragment of a call graph | `callgraph`, `callgraph/contracts`, `cpreproc`, `graphfrag`, `purl` |
 | `cpreproc` | Statically false C preprocessor regions of a C or C++ file | standard library, zerolog |
 | `appreach` | Application reachability over a pinned closure: closure parsing, dependency-graph splice, fixed stitch policy, verdicts | `graphfrag`, `purl`, packageurl-go |
+| `cryptoreach` | Crypto caller of `appreach`: the SCANOSS API's reachability request and response, findings, info codes, PQC migration annotation | `appreach`, `graphfrag`, `paramcondition`, `cryptoreach/*`, packageurl-go, semver, go-enry |
+| `cryptoreach/conditioned`, `cryptoreach/pqc`, `cryptoreach/schema` | Conditioned crypto rules and their expansion over a closure; PQC classification from crypto-pqc-dataset; the findings report schema | `graphfrag`, `paramcondition`, crypto-pqc-dataset |
 | `internal/importguard` | Test-only: keeps reach's imports to the standard library, reach and an allowed module list | — |
 | `internal/rulesetguard` | Test-only: fails on ruleset-shaped content anywhere in the repository (rule-id-shaped tokens, crypto rule files outside testdata, unmarked rule fixtures) | — |
 

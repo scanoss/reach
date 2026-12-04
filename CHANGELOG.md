@@ -9,6 +9,13 @@ pull requests.
 
 ### Added
 
+- `cryptoreach` (with `cryptoreach/conditioned`, `cryptoreach/pqc` and
+  `cryptoreach/schema`): the crypto layer over `appreach` that the SCANOSS API
+  and crypto-finder's offline client serve, moved from crypto-finder's
+  `pkg/appreach`, `pkg/conditioned`, `pkg/pqc` and `pkg/schema` under MIT.
+  The exported API is unchanged, so callers switch by import path. New
+  dependencies: `github.com/Masterminds/semver/v3` and
+  `github.com/scanoss/crypto-pqc-dataset`.
 - `cardmatch`: hand cards for C, C++ and JavaScript/TypeScript rules. A `c:`,
   `cpp:` or `javascript:` card holds a rule formula that the language's
   compiler reads, like a Rust `rust:` card. Its entries replace the rule's
