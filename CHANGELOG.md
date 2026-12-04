@@ -9,6 +9,8 @@ pull requests.
 
 ### Added
 
+- Python entry points for agent tools: LangChain, MCP, OpenAI Agents and CrewAI
+  tools now start call chains, so code a tool runs is reachable from that tool. (#72)
 - `cryptoreach` (with `cryptoreach/conditioned`, `cryptoreach/pqc` and
   `cryptoreach/schema`): the crypto layer over `appreach` that the SCANOSS API
   and crypto-finder's offline client serve, moved from crypto-finder's
