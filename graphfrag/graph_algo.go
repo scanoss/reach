@@ -134,7 +134,9 @@ import "strings"
 // typed step by step by the class's fields and the knowledge base's
 // attributes, also when its root is a call on the same line
 // (`Client().c.send()`).
-const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "41"
+// graph-algo-py-42: the entry catalog marks LangChain, MCP, OpenAI Agents and
+// CrewAI tools as framework entries.
+const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "42"
 
 // pythonGraphAlgoPrefix starts every Python graph algorithm id: a fragment
 // stamped with one is a Python graph.
