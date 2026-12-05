@@ -71,6 +71,7 @@ func Load(indexPath, cardsDir, rulesDir string, opts Options) (*Assets, error) {
 	if err != nil {
 		return nil, err
 	}
+	s.skipped = nil // loadCards reads the card files readCardFiles read again
 	cards, err := s.loadCards(cardsDir, rulesDir)
 	if err != nil {
 		return nil, err

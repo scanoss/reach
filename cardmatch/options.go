@@ -37,6 +37,14 @@ type Options struct {
 	// the constant); ComparisonsAll reports every one, for debugging.
 	// Dict, list, tuple and set entries are table entries, always reported.
 	PyMembership ComparisonPolicy
+	// SkipBadCards makes Load leave out a card it cannot read (unknown keys,
+	// a card kind or formula this matcher does not support, a rule the file
+	// does not define, a malformed value) instead of failing: the other
+	// cards still load, and Assets.Skipped lists the ones left out. A card
+	// file that does not parse, or has another format, is left out whole.
+	// Rule entries and the cards directory as a whole are still checked
+	// strictly.
+	SkipBadCards bool
 }
 
 // CardsDirLanguage is the language of a card file as rulesets lay them out:
@@ -59,12 +67,15 @@ type settings struct {
 	languageOf  func(string) string
 	comparisons ComparisonPolicy
 	membership  ComparisonPolicy
+	skipBad     bool
+	skipped     []SkippedCard // the cards Load left out under skipBad
 }
 
 func (o Options) settings() *settings {
 	s := &settings{
 		metaKey: o.MetadataKey, languageOf: o.LanguageOf,
 		comparisons: o.ConstantComparisons, membership: o.PyMembership,
+		skipBad: o.SkipBadCards,
 	}
 	if s.metaKey == "" {
 		s.metaKey = DefaultMetadataKey

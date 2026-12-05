@@ -1356,16 +1356,24 @@ func (s *settings) loadCards(cardsDir, rulesDir string) (*CardSet, error) {
 		return nil, err
 	}
 	for _, path := range paths {
-		doc, err := s.loadYAML(path)
+		rel := lenient(filepath.Rel(cardsDir, path))
+		var cards []any
+		err := s.tryCard(path, rel, "", func() error {
+			doc, err := s.loadYAML(path)
+			if err != nil || !pyTruthy(doc) {
+				return err
+			}
+			cards = listOf(mustMap(doc, path).GetOr("cards"))
+			return nil
+		})
 		if err != nil {
 			return nil, err
 		}
-		if !pyTruthy(doc) {
-			continue
-		}
-		rel := lenient(filepath.Rel(cardsDir, path))
-		for _, cAny := range listOf(mustMap(doc, path).GetOr("cards")) {
-			if err := set.add(mustMap(cAny, path), path, s.languageOf(path), rel, table); err != nil {
+		for _, cAny := range cards {
+			err := s.tryCard(path, rel, cardRule(cAny), func() error {
+				return set.add(mustMap(cAny, path), path, s.languageOf(path), rel, table)
+			})
+			if err != nil {
 				return nil, err
 			}
 		}

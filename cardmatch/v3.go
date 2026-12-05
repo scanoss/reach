@@ -43,20 +43,28 @@ func (s *settings) readCardFiles(cardsDir string) ([]cardFile, bool, error) {
 	var files []cardFile
 	v3, older := 0, 0
 	for _, path := range paths {
-		doc, err := s.loadYAML(path)
+		rel := lenient(filepath.Rel(cardsDir, path))
+		var m *OMap
+		err := s.tryCard(path, rel, "", func() error {
+			doc, err := s.loadYAML(path)
+			if err != nil || !pyTruthy(doc) {
+				return err
+			}
+			file := mustMap(doc, path)
+			if f, has := file.Get("format"); has && f != any(CardsFormatV3) {
+				return fmt.Errorf("%s: card format %v, want %s", path, f, CardsFormatV3)
+			}
+			m = file
+			return nil
+		})
 		if err != nil {
 			return nil, false, err
 		}
-		if !pyTruthy(doc) {
+		if m == nil {
 			continue
 		}
-		m := mustMap(doc, path)
-		rel := lenient(filepath.Rel(cardsDir, path))
 		files = append(files, cardFile{path: path, rel: rel, doc: m})
-		if f, has := m.Get("format"); has {
-			if f != any(CardsFormatV3) {
-				return nil, false, fmt.Errorf("%s: card format %v, want %s", path, f, CardsFormatV3)
-			}
+		if m.Has("format") {
 			v3++
 		} else {
 			older++
@@ -115,26 +123,29 @@ func (s *settings) loadV3(files []cardFile) (*Index, *CardSet, error) { //nolint
 	var entries []*OMap
 	for _, f := range files {
 		for _, cAny := range listOf(f.doc.GetOr("cards")) {
-			c := mustMap(cAny, f.path)
-			rule := asOr[string](c.GetOr("rule"))
-			if pending[rule] {
-				return nil, nil, fmt.Errorf("%s: rule %s is pending and has a card", f.path, rule)
-			}
-			site, isSite := c.Get("site")
-			if !isSite {
-				if err := set.add(c, f.path, s.languageOf(f.path), f.rel, table); err != nil {
-					return nil, nil, err
+			err := s.tryCard(f.path, f.rel, cardRule(cAny), func() error {
+				c := mustMap(cAny, f.path)
+				rule := asOr[string](c.GetOr("rule"))
+				if pending[rule] {
+					return fmt.Errorf("%s: rule %s is pending and has a card", f.path, rule)
 				}
-				continue
-			}
-			info, known := table[rule]
-			if unk := unknownKeys(c, siteKeys); len(unk) > 0 || !known {
-				return nil, nil, fmt.Errorf("%s: bad site card %s %v", f.path, rule, unk)
-			}
-			if err := info.sameLanguage(f.path, s.languageOf(f.path), rule); err != nil {
+				site, isSite := c.Get("site")
+				if !isSite {
+					return set.add(c, f.path, s.languageOf(f.path), f.rel, table)
+				}
+				info, known := table[rule]
+				if unk := unknownKeys(c, siteKeys); len(unk) > 0 || !known {
+					return fmt.Errorf("%s: bad site card %s %v", f.path, rule, unk)
+				}
+				if err := info.sameLanguage(f.path, s.languageOf(f.path), rule); err != nil {
+					return err
+				}
+				entries = append(entries, siteIndexEntry(mustMap(site, f.path), rule, info.Meta, listOf(c.GetOr("lossy"))))
+				return nil
+			})
+			if err != nil {
 				return nil, nil, err
 			}
-			entries = append(entries, siteIndexEntry(mustMap(site, f.path), rule, info.Meta, listOf(c.GetOr("lossy"))))
 		}
 	}
 	index, err := (&compiledRules{Entries: entries}).index()
