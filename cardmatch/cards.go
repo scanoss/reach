@@ -1334,6 +1334,8 @@ type CardSet struct {
 	// (formula_card.go): only their language's matcher runs them, in place
 	// of their rules' compiled entries.
 	Formula []*Entry
+	// Rules are the rules entries of the v3 card files, in file order.
+	Rules []RuleRecord
 }
 
 // loadCards is match2.load_cards.
