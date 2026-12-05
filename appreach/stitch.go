@@ -54,7 +54,12 @@ type Verdict struct {
 // deadline can abort a pathologically large graph walk: StitchWithOptions
 // itself takes no context and never checks cancellation, so without this a
 // caller's timeout budget is unenforceable once the graphs are loaded.
+// A ctx already done fails before the walk starts: once both the walk and
+// ctx are ready, select picks either at random.
 func StitchWithContext(ctx context.Context, root ComponentKey, deps DependencyGraph, fragments map[ComponentKey]Fragment, opts StitchOptions) (*Result, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	type outcome struct {
 		res *Result
 		err error
