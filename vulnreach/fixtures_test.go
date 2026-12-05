@@ -5,6 +5,7 @@ package vulnreach
 
 import (
 	gf "github.com/scanoss/reach/graphfrag"
+	"github.com/scanoss/reach/vulnreach/affected"
 )
 
 // The fixtures are invented: a pyyaml-like library and small applications
@@ -80,6 +81,8 @@ type appCall struct {
 	caller, target string
 	line           int
 	args           []gf.Parameter
+	// resolution is how the call was resolved; exact when empty.
+	resolution gf.ResolutionKind
 }
 
 func appSites(calls ...appCall) *gf.GraphFragmentExport {
@@ -95,8 +98,12 @@ func appSites(calls ...appCall) *gf.GraphFragmentExport {
 			params[i] = gf.GraphFragmentParameter{ParameterIndex: a.ParameterIndex, Keyword: a.Keyword,
 				ArgumentExpression: a.ArgumentExpression, VariableName: a.VariableName, ResolvedValue: a.ResolvedValue}
 		}
+		resolution := c.resolution
+		if resolution == "" {
+			resolution = gf.ResolutionExact
+		}
 		doc.ExternalCalls = append(doc.ExternalCalls, gf.GraphFragmentExternal{
-			CallerKey: c.caller, TargetKey: c.target, Resolution: string(gf.ResolutionExact),
+			CallerKey: c.caller, TargetKey: c.target, Resolution: string(resolution),
 			MethodName: c.target, Arity: len(c.args), Line: c.line,
 			EntryCall: &gf.GraphFragmentCallSite{Line: c.line, Parameters: params},
 		})
@@ -108,7 +115,9 @@ func appSites(calls ...appCall) *gf.GraphFragmentExport {
 // yaml.load triggers it; it needs the full_load path or an unsafe Loader.
 func yamlCard(conditions *Condition) *Card {
 	return &Card{
-		RuleID: "vuln.GHSA-8q59-q68h-6hv4", Advisory: "GHSA-8q59-q68h-6hv4", PURL: yamlKey.Purl,
+		RuleID: "vuln.GHSA-8q59-q68h-6hv4", Advisory: "GHSA-8q59-q68h-6hv4", Aliases: []string{"CVE-2020-14343"},
+		PURL: yamlKey.Purl, Severity: "HIGH",
+		Affected:   affected.Affected{Ranges: []affected.Range{{Type: affected.TypeEcosystem, Events: []affected.Event{{Introduced: "0"}, {Fixed: "5.4"}}}}},
 		Targets:    []Target{{fnMake, RoleRootCause}, {fnLoad, RoleTrigger}},
 		Conditions: conditions,
 	}
