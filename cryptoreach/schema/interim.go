@@ -15,7 +15,7 @@ import (
 )
 
 // InterimFormatVersion is the current version of the interim report schema.
-const InterimFormatVersion = "1.9"
+const InterimFormatVersion = "1.10"
 
 // InterimReport is the standardized output format for all scanners.
 // This format provides a unified representation of cryptographic findings
@@ -81,6 +81,11 @@ type RulesInfo struct {
 
 	// Lease is set when the remote ruleset was a signed (leased) bundle.
 	Lease *RulesLease `json:"lease,omitempty"`
+
+	// SkippedCards is how many cards of the ruleset the scan could not read
+	// and left out (a card kind newer than the scanner, a malformed card):
+	// the rules they carry were not looked for. Zero when none (v1.10+).
+	SkippedCards int `json:"skipped_cards,omitempty"`
 }
 
 // RulesLease describes the signed lease a remote ruleset was served with. It

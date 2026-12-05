@@ -15,6 +15,9 @@ pull requests.
   load, and `Assets.Skipped` lists each one with its file, rule and reason. A
   card file that does not parse, or has another format, is left out whole.
   The default stays strict.
+- `cryptoreach/schema`: `RulesInfo.SkippedCards` (`rules.skipped_cards`) counts
+  the cards a scan left out because it could not read them. The interim report
+  schema (and `cryptoreach.FindingsSchemaVersion`) is now `1.10`.
 - Python entry points for agent tools: LangChain, MCP, OpenAI Agents and CrewAI
   tools now start call chains, so code a tool runs is reachable from that tool. (#72)
 - `cryptoreach` (with `cryptoreach/conditioned`, `cryptoreach/pqc` and
