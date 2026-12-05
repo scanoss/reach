@@ -1,0 +1,262 @@
+# Vulnerability reachability (`vulnreach`)
+
+`vulnreach` answers, for each advisory that affects a dependency of an
+application (direct or transitive): does the application reach the vulnerable
+code, and do the conditions the advisory needs hold? It is a domain of reach
+(see [NEW_DOMAIN.md](NEW_DOMAIN.md)), built like `cryptoreach` over
+[`appreach`](ARCHITECTURE.md): one stitch of the application's call sites over
+the pinned closure's graph fragments, with the advisory's functions annotated
+as targets.
+
+```
+cards (.cards)  ──LoadDir──▶  []Card
+                                │  CardsAffecting(version)   affected ranges
+                                ▼
+library fragments ──Annotate──▶ targets as annotations   (+ probes for conditions)
+                                │
+application call sites ─────────┴──▶ appreach.Closure.Run ──▶ verdicts, chains, caller values
+                                                │
+                              Condition.Evaluate (met | not_met | undetermined)
+                                                ▼
+                              Analyze ──▶ Report: one verdict per (dependency, advisory)
+```
+
+## Card schema
+
+A card file is a `scanoss-cards/3` file ([CARDMATCH.md](CARDMATCH.md)) loaded
+with `Options{MetadataKey: "vuln", ExtraRuleKeys: ["affected", "targets",
+"conditions"]}` (`vulnreach.CardmatchOptions`). One rule is one advisory of one
+package. Files live at `cards/<language>/<ecosystem>/<package>/<ADVISORY>.cards`.
+
+```yaml
+format: scanoss-cards/3
+rules:
+  vuln.GHSA-8q59-q68h-6hv4:           # vuln.<advisory id>, optionally #qualifier
+    severity: HIGH
+    message: "PyYAML < 5.4: arbitrary object construction via unsafe Loader"
+    purl: pkg:pypi/pyyaml             # no version
+    affected: [{introduced: "0", fixed: "5.4"}]
+    targets:
+      - {function: "yaml.constructor.(FullConstructor).make_python_instance", role: root_cause}
+      - {function: "yaml.load", role: trigger}
+    conditions:
+      any:
+        - {call_present: "yaml.full_load"}
+        - {arg_value: {target: "yaml.load", index: 1, keyword: Loader,
+                       in: [FullLoader, Loader, UnsafeLoader], if_absent: met}}
+    vuln:
+      id: GHSA-8q59-q68h-6hv4
+      aliases: [CVE-2020-14343]
+      generator: "1.0.0"
+      model: "qwen/qwen4-35b-a3b"
+      advisory_modified: "2026-01-15T00:00:00Z"
+      validated_against: "pkg:pypi/pyyaml@5.3.1"
+      partial: false
+cards: []
+```
+
+`ParseCard` validates a rule and returns a `*CardError` that names the file,
+the rule and the field path (`conditions.all[1].not.call_present: want a
+symbol`). `LoadDir` loads what is valid and lists the rest in
+`CardSet.Invalid`; an invalid card is not analyzed, so a dependency whose only
+card is invalid reads as having none.
+
+### Keys
+
+| Key | Required | Meaning |
+|---|---|---|
+| rule id | yes | `vuln.<advisory id>`. An advisory that names several packages is one rule per package: `vuln.GHSA-x#pkg-b`. The text before `#` must equal `vuln.id`. |
+| `purl` | yes | The package, without a version (`@` is an error). |
+| `severity`, `message` | no | Carried to the report. |
+| `affected` | yes | A list of intervals, see below. |
+| `targets` | yes, unless `vuln.partial: true` | Functions that carry the flaw, by graph function key, with a `role`. |
+| `conditions` | no | The condition tree. Absent: the flaw is exploitable whenever a target runs. |
+| `vuln.id` | yes | Advisory id. |
+| `vuln.aliases` | no | Other ids (CVE, GHSA, PYSEC). |
+| `vuln.generator`, `model`, `advisory_modified`, `fix_commits`, `confidence` | no | Provenance. |
+| `vuln.validated_against` | no | `purl@version` of the graph the targets were resolved against when the card was made. |
+| `vuln.partial` | no | Some targets the generator found did not resolve; the card may miss part of the flaw. |
+| `vuln.unvalidated` | no | No graph was available to check the targets. |
+
+Keys inside `vuln:` that this package does not know are ignored (provenance
+may grow); unknown keys in `affected`, `targets` and `conditions` are errors.
+
+### `affected`
+
+Each item is one of:
+
+| Form | Meaning |
+|---|---|
+| `{introduced, fixed}`, `{introduced, last_affected}`, `{introduced, limit}` | One interval. `introduced: "0"` is the beginning of time. `type` is `ECOSYSTEM` unless given (`SEMVER`, `ECOSYSTEM`, `GIT`). |
+| `{type: SEMVER, events: [{introduced: "2.0.0"}, {fixed: "2.1.0"}]}` | An OSV range as is, with events in any order. |
+| `{versions: ["3.0", "3.1"]}` | Enumerated versions; a union with the ranges. |
+
+Versions must be quoted strings (`5.4` unquoted is a YAML float).
+
+The evaluator (`vulnreach/affected`) is three-valued: affected, not affected,
+unknown. Ordering by ecosystem: Go, npm and crates.io use semver (a leading
+`v` and Go pseudo-versions such as `v0.0.0-20230101000000-abcdef123456` are
+semver prereleases, `+incompatible` is ignored); PyPI uses PEP 440 (epochs,
+pre, post and dev releases, local segments); Maven uses a port of
+`ComparableVersion`. Type `SEMVER` ranges are always compared as semver. A
+`GIT` range, a version that does not parse, an event that does not parse, or
+an ecosystem without an ordering is unknown, never "not affected".
+
+### `targets`
+
+`function` is a function key of the stitched graph (`pkg.(Type).method#arity`
+in Java-like fragments; Python module functions are `module.function` with no
+arity: use the keys of the graph the card is validated against). `role`:
+
+- `root_cause`: the function that holds the flaw.
+- `trigger`: a function callers use to reach it (the public API).
+
+Each resolved target is attached to the library fragment as an annotation
+(`CryptoOperation`, the stored format's name) whose rule id is
+`<card rule>@<function>`, so served finding ids never collide.
+
+Resolution: an exact key match first. Failing that, a lenient match: the same
+key ignoring `#arity` and the parentheses around the receiver
+(`yaml.(load)#2` resolves `yaml.load`), which may name every overload. A
+lenient match is recorded (`TargetStatus.Lenient`). A target with no match is
+unresolved, which makes the card partial for that version.
+
+### `conditions`
+
+A tree. A node has exactly one of:
+
+| Node | Value |
+|---|---|
+| `any: [..]` | met if one child is met; not met if all are; else undetermined |
+| `all: [..]` | not met if one child is not met; met if all are; else undetermined |
+| `not: {..}` | negation; undetermined stays undetermined |
+| `call_present: <symbol>` | a call to the symbol anywhere in the entry-rooted application and closure graph |
+| `arg_value: {...}` | the value callers pass an argument of a function |
+
+`call_present`: the functions the symbol names (exact key, else lenient) are
+annotated as probes; met when the entry-rooted application reaches one, not
+met when it reaches none and the search was complete, undetermined when a
+probe's reach is unknown (ambiguous dispatch, capped search, a dependency
+without a graph in the way). A symbol no fragment of the closure declares
+(a standard-library function) is met by a direct call from the application,
+else undetermined.
+
+`arg_value`:
+
+| Field | Meaning |
+|---|---|
+| `target` | Function key of the called function (resolved like a target). |
+| `index`, `keyword` | The argument: its 0-based position and/or the name it is passed under. At least one. Give both when the parameter can be passed either way: with the keyword alone a positional call cannot be matched and reads as absent. |
+| `in` | Values that make the condition met; any other value is not met. |
+| `not_in` | Values that make it not met; with no `in`, any other value is met. |
+| `if_absent` | `met`, `not_met` or `undetermined` (default) when a reachable call does not pass the argument. |
+| `nonconstant` | The same, for a reachable call whose value is not a constant the analysis can read (default `undetermined`). |
+
+Values are compared as the call graph wrote them: quotes are ignored, and a
+qualified name matches its last segment (`yaml.FullLoader` matches
+`FullLoader`). Values come from the stitch (`RunConfig.SelectorCalls`,
+`Result.SelectorValues`): a constant at a call site, or a parameter a wrapper
+forwards, traced up through its callers. Each reachable way the argument is
+filled gives one outcome (a value, absent, not a constant, ambiguous), and
+they are combined as a disjunction: the flaw is there if any reachable call
+passes a vulnerable value. `not_met` needs an outcome for every reachable
+call and a complete search (no value cap, no call-chain cap).
+
+## Verdicts
+
+`Analyze(ctx, Input)` returns one `AdvisoryVerdict` per (dependency
+purl@version, advisory) with a card whose ranges include or cannot exclude the
+version, plus `NotAnalyzed` entries for advisories the caller names
+(`Input.KnownAdvisories`) that no card covers.
+
+| Verdict | Meaning | VEX mapping |
+|---|---|---|
+| `reachable` | A chain from an entry point reaches a target and the conditions are met, or there are none. | `affected` |
+| `conditional` | A chain reaches a target but a condition is undetermined. | `under_investigation` |
+| `unreachable` | No chain reaches any target, every target resolved exactly, and nothing was suppressed or ambiguous; or a chain exists and the conditions are decided not met (reason `conditions_not_met`). | `not_affected` |
+| `unknown` | Ambiguous dispatch, a capped search, a dependency without a graph, an undecidable range, or a weakened card with no chain. | `under_investigation` |
+| `not_analyzed` | The advisory is known to affect the dependency and no card covers it (reason `no_card`). | no statement |
+
+Advisories whose card ranges exclude the pinned version are no finding at
+all: they are listed in `Report.NotAffectedVersion`, apart from the verdicts.
+
+Each verdict carries its `reason`, the status of each target (resolved
+functions, lenient or not, reachability), the shortest call chains (at most
+`Input.MaxChains`, default 5; frames carry component, function key, file,
+line, and the resolution of the call into the frame when it is not exact),
+and, when a chain exists and the card has conditions, the outcome of the tree
+and of every leaf.
+
+### Fail-closed rules
+
+`unreachable` is a claim of absence; it is returned only when the evidence is
+exhaustive. Without a chain, each of these makes the verdict `unknown` instead:
+
+| Cause | Reason |
+|---|---|
+| The card is partial (`vuln.partial`), including a partial card with no targets | `partial_card` |
+| A target does not resolve in this version's graph | `unresolved_targets` |
+| No target resolved at all | `no_target_resolved` |
+| A target resolved only leniently (name-level) | `lenient_target_resolution` |
+| The affected range could not be decided (GIT range, unparseable version) | `affected_range_unknown` |
+| The dependency has no graph | `dependency_without_graph` |
+| The application reaches a target only through a dependency without a graph | `dependency_without_graph` |
+| Only through an interface call with several implementations | `ambiguous_dispatch` |
+| Only through a call linked by name | `unresolved_dispatch` |
+| The route search hit a cap | `search_capped` |
+
+With a chain, a condition decided not met ends `unreachable` only on a card
+with none of the first five weaknesses; otherwise it is `conditional` with
+reason `conditions_not_met_partial_card`. A lenient or partial card can still
+prove a chain: `reachable` and `conditional` are not weakened by it.
+
+## Using it
+
+```go
+set, err := vulnreach.LoadDir(cardsDir)           // set.Invalid lists unusable cards
+report, err := vulnreach.Analyze(ctx, vulnreach.Input{
+	Dependencies: deps,       // []appreach.Dependency, pinned closure
+	Fragments:    fragments,  // keyed as appreach.Pins.Keys names them; absent = no graph
+	CallSites:    callSites,  // the application's graph-fragment document
+	Cards:        set,
+})
+```
+
+The stitch runs once per call, whatever the number of advisories. Fragments
+are not modified: annotations go on copies.
+
+## Open questions
+
+Choices made fail-closed that the owner may want to revisit.
+
+1. **Chain with conditions decided not met.** The plan's verdict list has no
+   slot for it. It is served as `unreachable` with reason `conditions_not_met`
+   (VEX `not_affected`), and as `conditional` when the card is weakened. If a
+   not-met condition from a wrongly resolved argument must never clear an
+   advisory, serve `conditional` for it too.
+2. **Undecidable ranges are analyzed, not skipped.** A GIT-only range or an
+   unparseable version is analyzed like an in-range card and can never end
+   `unreachable`. The alternative, `not_analyzed`, hides advisories whose OSV
+   record only has commit ranges.
+3. **`if_absent`, `nonconstant` default to undetermined.** The card's
+   author must say what a missing or unreadable argument means; a default the
+   callee applies is not visible to the graph.
+4. **`arg_value` with `keyword` only** cannot see positional calls; they read
+   as absent. Cards that can be called both ways must give `index` too. The
+   generator should fill both from the target's signature.
+5. **Lenient matching is by name, not signature.** Overloads with the same
+   name all become targets. A card written from a diff may name an overload
+   that is not the vulnerable one; the verdict can then only be `reachable`
+   (over-reporting), never `unreachable`.
+6. **One rule id per advisory and package.** Rule ids are unique across a
+   ruleset (cardmatch enforces it), so an advisory in several packages needs a
+   `#qualifier`.
+7. **`call_present` on a symbol outside the closure** is undetermined unless
+   the application calls it directly; the closure holds no graph to say who
+   else does.
+8. **Wire names.** Annotations are `CryptoOperation` / `crypto_annotations`
+   (R5 of the plan); a generic alias is not part of this change.
+9. **Cards are not matched against call sites.** The hand cards a file may
+   hold (`cards:`) are validated by cardmatch and available as
+   `CardSet.Matcher`, but conditions are evaluated over the stitch, not by
+   running those cards.

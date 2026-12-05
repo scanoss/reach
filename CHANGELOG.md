@@ -9,6 +9,17 @@ pull requests.
 
 ### Added
 
+- `vulnreach` (with `vulnreach/affected`): the vulnerability domain over `appreach`.
+  Loads `scanoss-cards/3` cards with the `vuln` metadata key and the `affected`,
+  `targets` and `conditions` rule keys, attaches their targets to the library
+  fragments whose version is in range, evaluates `any`/`all`/`not`,
+  `call_present` and `arg_value` conditions three-valued over the stitch, and
+  `Analyze` serves `reachable`, `conditional`, `unreachable`, `unknown` or
+  `not_analyzed` per dependency and advisory. A partial card or a name-level
+  target match never ends as unreachable. See docs/VULNREACH.md.
+- `cardmatch`: `Assets.Rules` returns the rules entries of v3 card files, with
+  the metadata block and `Options.ExtraRuleKeys` values as plain values, for
+  domains that keep data on their rules the matcher does not read.
 - `cardmatch`: `Options.SkipBadCards` leaves out a card `Load` cannot read
   (unknown keys, a card kind or formula this matcher does not support, a rule
   the file does not define, a malformed value) instead of failing the whole
