@@ -106,6 +106,9 @@ pull requests.
 
 ### Fixed
 
+- `appreach.StitchWithContext` fails at once with the context's error when the
+  context is already done. Before, a stitch that finished first could win the
+  race and the canceled run succeeded, which made `TestRunCancelled` flaky.
 - `cardmatch`: `string: true` accepts a whole string literal only (adjacent
   literals included), and a constant's value only for a name, or a name read at
   a literal index, bound to it; `"a" if v else "b"` and a call holding a
