@@ -1,0 +1,170 @@
+// Copyright (C) 2026 SCANOSS.COM
+// SPDX-License-Identifier: MIT
+
+package vulnreach
+
+import (
+	"regexp"
+	"strings"
+
+	"github.com/scanoss/reach/appreach"
+	"github.com/scanoss/reach/vulnreach/affected"
+)
+
+// Targets are annotations on a library's fragment. The stitcher reads an
+// annotation as "a target in this function" whatever the domain, so a card's
+// target functions go on the fragment as CryptoOperation values (the stored
+// format's name, kept on the wire) and the stitch answers which of them the
+// application reaches.
+
+// CardsAffecting splits cards by whether the version of the package they name
+// is inside their affected ranges. Unknown cards could not be decided (an
+// unorderable version, a GIT-only range): callers analyze them and never let
+// them end as unreachable.
+func CardsAffecting(cards []*Card, eco affected.Ecosystem, version string) (in, unknown, out []*Card) {
+	for _, c := range cards {
+		switch c.Affected.Contains(eco, version) {
+		case affected.InRange:
+			in = append(in, c)
+		case affected.Unknown:
+			unknown = append(unknown, c)
+		default:
+			out = append(out, c)
+		}
+	}
+	return in, unknown, out
+}
+
+// ResolvedTarget is a card target found in a fragment.
+type ResolvedTarget struct {
+	Card   *Card
+	Target Target
+	// Function is the fragment's key of the function the target resolved to.
+	Function string
+	// Lenient says the key matched without its arity or receiver parentheses
+	// (a name-level match) instead of exactly. A lenient match may be an
+	// overload other than the one the advisory means, so a card resolved
+	// only leniently never proves a function unreachable.
+	Lenient bool
+	// FindingID is the id of the annotation the target became on the
+	// fragment (the stitch derives the served finding id from it).
+	FindingID string
+}
+
+// UnresolvedTarget is a card target the fragment has no function for.
+type UnresolvedTarget struct {
+	Card   *Card
+	Target Target
+}
+
+// Annotated is a library fragment with its card targets attached.
+type Annotated struct {
+	Fragment Fragment
+	Resolved []ResolvedTarget
+	// Unresolved targets mark their card partial for this version: the flaw
+	// may live in a function the graph does not hold.
+	Unresolved []UnresolvedTarget
+}
+
+// Annotate returns frag with one annotation per function each card target
+// resolves to; frag itself is not changed. The cards are the ones whose
+// ranges hold the fragment's version (CardsAffecting).
+func Annotate(frag Fragment, cards []*Card) Annotated {
+	out := Annotated{Fragment: frag}
+	// The annotations are appended to a copy, so a fragment stored in a cache
+	// keeps its own.
+	out.Fragment.CryptoOperations = append([]CryptoOperation(nil), frag.CryptoOperations...)
+	if out.Fragment.Module == "" {
+		out.Fragment.Module = appreach.PurlToModule(frag.Component.Purl)
+	}
+	index := newFunctionIndex(frag)
+	for _, card := range cards {
+		for _, target := range card.Targets {
+			keys, lenient := index.resolve(target.Function)
+			if len(keys) == 0 {
+				out.Unresolved = append(out.Unresolved, UnresolvedTarget{Card: card, Target: target})
+				continue
+			}
+			for _, key := range keys {
+				fn := index.byKey[key]
+				id := annotationID(card, key)
+				out.Fragment.CryptoOperations = append(out.Fragment.CryptoOperations, CryptoOperation{
+					Function:  key,
+					FindingID: id,
+					RuleID:    annotationRule(card, key),
+					Symbol:    key,
+					FilePath:  fn.FilePath,
+					StartLine: fn.StartLine,
+					EndLine:   fn.EndLine,
+					Match:     target.Role,
+				})
+				out.Resolved = append(out.Resolved, ResolvedTarget{Card: card, Target: target, Function: key, Lenient: lenient, FindingID: id})
+			}
+		}
+	}
+	return out
+}
+
+// annotationRule is the rule id of an annotation. The stitch derives a
+// finding's served id from the file, line and rule, so the rule carries the
+// function: two targets of one card, or one function targeted by two cards,
+// never share an id even when the fragment records no source positions.
+func annotationRule(card *Card, function string) string {
+	return card.RuleID + "@" + function
+}
+
+func annotationID(card *Card, function string) string {
+	return appreach.ComputeFindingID(function, 0, card.RuleID)
+}
+
+// ServedFindingID is the id the stitch gives the annotation of op in the
+// component key, as FindingVerdicts and the call graph export name it.
+func ServedFindingID(module, version string, op CryptoOperation) string {
+	return appreach.ComputeFindingID(appreach.DepPrefixedPath(op.FilePath, module, version), op.StartLine, op.RuleID)
+}
+
+type functionIndex struct {
+	byKey     map[string]Function
+	canonical map[string][]string // canonical name -> function keys, in fragment order
+}
+
+func newFunctionIndex(frag Fragment) *functionIndex {
+	idx := &functionIndex{byKey: make(map[string]Function, len(frag.Functions)), canonical: make(map[string][]string)}
+	for _, fn := range frag.Functions {
+		if fn.Signature == "" {
+			continue
+		}
+		if _, dup := idx.byKey[fn.Signature]; dup {
+			continue
+		}
+		idx.byKey[fn.Signature] = fn
+		names := map[string]bool{canonicalName(fn.Signature): true}
+		if fn.FunctionName != "" {
+			names[canonicalName(fn.FunctionName)] = true
+		}
+		for name := range names {
+			idx.canonical[name] = append(idx.canonical[name], fn.Signature)
+		}
+	}
+	return idx
+}
+
+// resolve finds the functions a target key names: the function with that
+// exact key, else every function with the same canonical name.
+func (idx *functionIndex) resolve(key string) (keys []string, lenient bool) {
+	if _, ok := idx.byKey[key]; ok {
+		return []string{key}, false
+	}
+	return idx.canonical[canonicalName(key)], true
+}
+
+var arityRe = regexp.MustCompile(`#\d+$`)
+
+// canonicalName reduces a function key to package, receiver and method:
+// "yaml.constructor.(FullConstructor).make#2" and
+// "yaml.constructor.FullConstructor.make" are one name. Arity is dropped
+// because a card written from a diff may not know the graph's overloads.
+func canonicalName(key string) string {
+	key = arityRe.ReplaceAllString(strings.TrimSpace(key), "")
+	return strings.NewReplacer("(", "", ")", "").Replace(key)
+}

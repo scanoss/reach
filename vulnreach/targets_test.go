@@ -1,0 +1,124 @@
+// Copyright (C) 2026 SCANOSS.COM
+// SPDX-License-Identifier: MIT
+
+package vulnreach
+
+import (
+	"testing"
+
+	"github.com/scanoss/reach/vulnreach/affected"
+)
+
+func cardWith(advisory string, targets ...Target) *Card {
+	return &Card{RuleID: RuleIDPrefix + advisory, Advisory: advisory, PURL: "pkg:pypi/pyyaml", Targets: targets}
+}
+
+func TestAnnotateExactAndLenient(t *testing.T) {
+	lib := ComponentKey{Purl: "pkg:pypi/pyyaml", Version: "5.3.1"}
+	frag := Fragment{Component: lib, Functions: []Function{
+		{Signature: "yaml.load", FilePath: "yaml/__init__.py", StartLine: 10},
+		{Signature: "yaml.constructor.(FullConstructor).make_python_instance#2", FilePath: "yaml/constructor.py", StartLine: 40, EndLine: 60},
+		{Signature: "yaml.dump", FilePath: "yaml/__init__.py", StartLine: 90},
+		{Signature: "yaml.(Dumper).emit#1"},
+		{Signature: "yaml.(Dumper).emit#2"},
+	}}
+	card := cardWith("GHSA-1",
+		Target{"yaml.constructor.(FullConstructor).make_python_instance#2", RoleRootCause}, // exact
+		Target{"yaml.(load)#2", RoleTrigger},                                               // graph has no arity or parentheses: lenient
+		Target{"yaml.(Dumper).emit#9", RoleTrigger},                                        // two overloads: both, lenient
+		Target{"yaml.gone#1", RoleTrigger},                                                 // not in the graph
+	)
+	got := Annotate(frag, []*Card{card})
+
+	byFunction := map[string]ResolvedTarget{}
+	for _, r := range got.Resolved {
+		byFunction[r.Function] = r
+	}
+	if len(got.Resolved) != 4 {
+		t.Fatalf("resolved = %+v", got.Resolved)
+	}
+	if r := byFunction["yaml.constructor.(FullConstructor).make_python_instance#2"]; r.Lenient || r.Target.Role != RoleRootCause {
+		t.Errorf("exact = %+v", r)
+	}
+	for _, key := range []string{"yaml.load", "yaml.(Dumper).emit#1", "yaml.(Dumper).emit#2"} {
+		if r, ok := byFunction[key]; !ok || !r.Lenient {
+			t.Errorf("%s = %+v, want a lenient match", key, r)
+		}
+	}
+	if len(got.Unresolved) != 1 || got.Unresolved[0].Target.Function != "yaml.gone#1" || got.Unresolved[0].Card != card {
+		t.Errorf("unresolved = %+v", got.Unresolved)
+	}
+
+	// The annotations are on the copy, positioned on the function, with ids
+	// that differ per function even when no position is recorded.
+	if len(frag.CryptoOperations) != 0 {
+		t.Error("Annotate changed the fragment it was given")
+	}
+	ops := got.Fragment.CryptoOperations
+	if len(ops) != 4 {
+		t.Fatalf("operations = %+v", ops)
+	}
+	ids := map[string]bool{}
+	served := map[string]bool{}
+	for _, op := range ops {
+		if op.FindingID == "" || ids[op.FindingID] {
+			t.Errorf("annotation id %q is empty or repeated", op.FindingID)
+		}
+		ids[op.FindingID] = true
+		s := ServedFindingID(got.Fragment.Module, lib.Version, op)
+		if s == "" || served[s] {
+			t.Errorf("served id %q is empty or repeated for %+v", s, op)
+		}
+		served[s] = true
+		if op.Symbol != op.Function {
+			t.Errorf("symbol %q != function %q", op.Symbol, op.Function)
+		}
+	}
+	if op := ops[1]; op.Function != "yaml.load" || op.FilePath != "yaml/__init__.py" || op.StartLine != 10 {
+		t.Errorf("load annotation = %+v", op)
+	}
+	if got.Fragment.Module != "pyyaml" {
+		t.Errorf("module = %q", got.Fragment.Module)
+	}
+}
+
+func TestAnnotateTwoCardsOneFunction(t *testing.T) {
+	frag := Fragment{Component: ComponentKey{Purl: "pkg:pypi/pyyaml", Version: "5.3.1"}, Functions: []Function{{Signature: "yaml.load"}}}
+	a := cardWith("GHSA-1", Target{"yaml.load", RoleTrigger})
+	b := cardWith("GHSA-2", Target{"yaml.load", RoleRootCause})
+	got := Annotate(frag, []*Card{a, b})
+	if len(got.Resolved) != 2 || got.Resolved[0].FindingID == got.Resolved[1].FindingID {
+		t.Fatalf("resolved = %+v", got.Resolved)
+	}
+	if s0, s1 := ServedFindingID(got.Fragment.Module, "5.3.1", got.Fragment.CryptoOperations[0]), ServedFindingID(got.Fragment.Module, "5.3.1", got.Fragment.CryptoOperations[1]); s0 == s1 {
+		t.Errorf("served ids collide: %s", s0)
+	}
+}
+
+func TestCardsAffecting(t *testing.T) {
+	mk := func(adv string, a affected.Affected) *Card { return &Card{Advisory: adv, Affected: a} }
+	rng := affected.Range{Type: affected.TypeEcosystem, Events: []affected.Event{{Introduced: "0"}, {Fixed: "5.4"}}}
+	git := affected.Range{Type: affected.TypeGit, Events: []affected.Event{{Introduced: "0"}}}
+	in, unknown, out := CardsAffecting([]*Card{
+		mk("old", affected.Affected{Ranges: []affected.Range{rng}}),
+		mk("fixed", affected.Affected{Ranges: []affected.Range{{Type: affected.TypeEcosystem, Events: []affected.Event{{Introduced: "0"}, {Fixed: "5.0"}}}}}),
+		mk("git", affected.Affected{Ranges: []affected.Range{git}}),
+	}, affected.PyPI, "5.3.1")
+	if len(in) != 1 || in[0].Advisory != "old" || len(unknown) != 1 || unknown[0].Advisory != "git" || len(out) != 1 || out[0].Advisory != "fixed" {
+		t.Errorf("in=%v unknown=%v out=%v", in, unknown, out)
+	}
+}
+
+func TestCanonicalName(t *testing.T) {
+	for in, want := range map[string]string{
+		"yaml.(load)#2":                "yaml.load",
+		"a.b.(C).m#0":                  "a.b.C.m",
+		"a.b.C.m":                      "a.b.C.m",
+		"org.example.(Codec).decode#1": "org.example.Codec.decode",
+		" jwt.algorithms.(RSA).sign ":  "jwt.algorithms.RSA.sign",
+	} {
+		if got := canonicalName(in); got != want {
+			t.Errorf("canonicalName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

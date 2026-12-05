@@ -106,7 +106,7 @@ func TestCardErrors(t *testing.T) {
 		{"pending", "vuln.X-1", validBody + "    pending: later\n", "pending"},
 		{"bad condition", "vuln.X-1", validBody + "    conditions: {maybe: 1}\n", `conditions: unknown condition "maybe"`},
 		{"nested condition path", "vuln.X-1", validBody + "    conditions: {all: [{call_present: a.b}, {not: {call_present: 3}}]}\n", "conditions.all[1].not.call_present: want a symbol"},
-		{"arg index and keyword", "vuln.X-1", validBody + "    conditions: {arg_value: {target: t, index: 0, keyword: k, in: [a]}}\n", "exactly one of index and keyword"},
+		{"arg no position", "vuln.X-1", validBody + "    conditions: {arg_value: {target: t, in: [a]}}\n", "at least one of index and keyword"},
 		{"arg no values", "vuln.X-1", validBody + "    conditions: {arg_value: {target: t, index: 0}}\n", "at least one of in and not_in"},
 		{"arg bad outcome", "vuln.X-1", validBody + "    conditions: {arg_value: {target: t, index: 0, in: [a], if_absent: maybe}}\n", "conditions.arg_value.if_absent"},
 		{"arg unknown key", "vuln.X-1", validBody + "    conditions: {arg_value: {target: t, index: 0, in: [a], regex: x}}\n", "conditions.arg_value.regex: unknown key"},

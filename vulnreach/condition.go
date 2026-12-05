@@ -40,9 +40,12 @@ type Condition struct {
 type ArgValue struct {
 	// Target is the function key of the called function.
 	Target string
-	// Index is the 0-based position of a positional argument; nil with a Keyword.
+	// Index is the 0-based position of the argument; nil when only the
+	// Keyword is known.
 	Index *int
-	// Keyword is the name of a keyword argument.
+	// Keyword is the parameter's name, the name a keyword argument is passed
+	// under. A card that gives both matches a call that passes the argument
+	// either way; with the keyword alone a positional call cannot be matched.
 	Keyword string
 	// In lists the values that make the condition met; NotIn lists values
 	// that make it not met. A value in neither list decides the other way
@@ -178,8 +181,8 @@ func parseArgValue(path string, v any) (*ArgValue, error) {
 	a.Target = target
 	idx, hasIndex := m["index"]
 	kw, hasKeyword := m["keyword"]
-	if hasIndex == hasKeyword {
-		return nil, errAt(path, "exactly one of index and keyword")
+	if !hasIndex && !hasKeyword {
+		return nil, errAt(path, "at least one of index and keyword")
 	}
 	if hasIndex {
 		n, ok := idx.(int64)
@@ -188,7 +191,8 @@ func parseArgValue(path string, v any) (*ArgValue, error) {
 		}
 		i := int(n)
 		a.Index = &i
-	} else {
+	}
+	if hasKeyword {
 		s, ok := kw.(string)
 		if !ok || s == "" {
 			return nil, errAt(path+".keyword", "want an argument name")
