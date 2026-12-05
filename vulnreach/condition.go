@@ -6,6 +6,7 @@ package vulnreach
 import (
 	"fmt"
 	"sort"
+	"strconv"
 )
 
 // Outcome is the value of a condition, three-valued: a condition that cannot
@@ -271,3 +272,5 @@ func describe(v any) string {
 	}
 	return fmt.Sprintf("%T", v)
 }
+
+func itoa(n int) string { return strconv.Itoa(n) }
