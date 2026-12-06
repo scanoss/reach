@@ -141,6 +141,23 @@ func TestAnalyzeFailClosed(t *testing.T) {
 			t.Errorf("verdict = %+v", v)
 		}
 	})
+	t.Run("a target the generator left unresolved that this graph has", func(t *testing.T) {
+		c := yamlCard(nil)
+		c.Targets[0].Unresolved, c.Provenance.Partial = true, true
+		v := only(t, mustAnalyze(t, yamlInput([]*Card{c}, dumpOnly())))
+		if v.Verdict != Unreachable || v.Partial {
+			t.Errorf("verdict = %+v", v)
+		}
+	})
+	t.Run("a target the generator left unresolved that this graph lacks too", func(t *testing.T) {
+		c := yamlCard(nil)
+		c.Targets = append(c.Targets, Target{Function: "yaml.gone", Role: RoleTrigger, Unresolved: true})
+		c.Provenance.Partial = true
+		v := only(t, mustAnalyze(t, yamlInput([]*Card{c}, dumpOnly())))
+		if v.Verdict != Unknown || v.Reason != ReasonPartialCard || !v.Partial {
+			t.Errorf("verdict = %+v", v)
+		}
+	})
 	t.Run("a target the graph lacks", func(t *testing.T) {
 		c := yamlCard(nil)
 		c.Targets = append(c.Targets, Target{Function: "yaml.gone", Role: RoleTrigger})

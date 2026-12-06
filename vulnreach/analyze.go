@@ -367,8 +367,14 @@ func decide(a *analysis, closure *appreach.Closure, out *appreach.Outcome, facts
 	card := a.card
 	v := AdvisoryVerdict{
 		Purl: a.key.Purl, Version: a.key.Version, Direct: a.dep.Direct, Advisory: card.Advisory, Aliases: card.Aliases,
-		Severity: card.Severity, Partial: card.Provenance.Partial || hasUnresolved(a),
 	}
+	// The generator marks a card partial when it could not place some targets on
+	// the graph it validated against (another version, often a thinner one). When
+	// every target resolves on this version's graph, that mark says nothing about
+	// this version. A card marked partial for any other reason (by hand, or with
+	// no target left unplaced) stays partial.
+	cardPartial := card.Provenance.Partial && !(placedLater(card) && !hasUnresolved(a))
+	v.Severity, v.Partial = card.Severity, cardPartial || hasUnresolved(a)
 	frag := closure.Fragments[a.key]
 	statuses := map[string]*TargetStatus{}
 	for _, t := range card.Targets {
@@ -416,7 +422,7 @@ func decide(a *analysis, closure *appreach.Closure, out *appreach.Outcome, facts
 	// What stands between "no chain" and "unreachable".
 	caveat := ""
 	switch {
-	case card.Provenance.Partial:
+	case cardPartial:
 		caveat = ReasonPartialCard
 	case hasUnresolved(a):
 		caveat = ReasonUnresolvedTargets
@@ -457,6 +463,17 @@ func decide(a *analysis, closure *appreach.Closure, out *appreach.Outcome, facts
 		}
 	}
 	return v
+}
+
+// placedLater reports whether the card's partial mark comes from targets the
+// generator left unresolved.
+func placedLater(c *Card) bool {
+	for _, t := range c.Targets {
+		if t.Unresolved {
+			return true
+		}
+	}
+	return false
 }
 
 func hasUnresolved(a *analysis) bool {

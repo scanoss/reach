@@ -122,3 +122,27 @@ func TestCanonicalName(t *testing.T) {
 		}
 	}
 }
+
+func TestResolveNormalizedIsNotLenient(t *testing.T) {
+	idx := newFunctionIndex(Fragment{Functions: []Function{
+		{Signature: "gopkg.in/yaml.v3.(*parser).peek"},
+		{Signature: "gopkg.in/yaml.v3.(*Decoder).Decode"},
+		{Signature: "a.(T).run#1"},
+	}})
+	for _, tc := range []struct {
+		key     string
+		want    string
+		lenient bool
+	}{
+		{"gopkg.in/yaml.v3.parser.peek", "gopkg.in/yaml.v3.(*parser).peek", false},
+		{"gopkg.in/yaml.v3.Decoder.Decode", "gopkg.in/yaml.v3.(*Decoder).Decode", false},
+		{"a.T.run#1", "a.(T).run#1", false},
+		{"a.T.run#2", "a.(T).run#1", true}, // another arity may be another overload
+		{"a.T.run", "a.(T).run#1", true},
+	} {
+		keys, lenient := idx.resolve(tc.key)
+		if len(keys) != 1 || keys[0] != tc.want || lenient != tc.lenient {
+			t.Errorf("resolve(%q) = %v lenient=%v, want %s lenient=%v", tc.key, keys, lenient, tc.want, tc.lenient)
+		}
+	}
+}

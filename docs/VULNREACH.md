@@ -126,11 +126,20 @@ Each resolved target is attached to the library fragment as an annotation
 (`CryptoOperation`, the stored format's name) whose rule id is
 `<card rule>@<function>`, so served finding ids never collide.
 
-Resolution: an exact key match first. Failing that, a lenient match: the same
-key ignoring `#arity` and the parentheses around the receiver
+Resolution: an exact key match first. Failing that, a normalized match: the
+same key without the parentheses around the receiver and a Go pointer
+receiver's `*`, with the same arity (`gopkg.in/yaml.v3.parser.peek` resolves
+`gopkg.in/yaml.v3.(*parser).peek`). It names the same function, so it is not
+lenient. Failing that, a lenient match: the same key ignoring `#arity` as well
 (`yaml.(load)#2` resolves `yaml.load`), which may name every overload. A
 lenient match is recorded (`TargetStatus.Lenient`). A target with no match is
 unresolved, which makes the card partial for that version.
+
+A card the generator marked partial because some targets carry
+`resolved: false` (it validated them on another version's graph, often a
+thinner one) is not partial for a version where every target resolves: that
+version's graph is the evidence. A card marked partial for any other reason
+(by hand, or with no unresolved target) stays partial.
 
 ### `conditions`
 
@@ -205,7 +214,7 @@ exhaustive. Without a chain, each of these makes the verdict `unknown` instead:
 
 | Cause | Reason |
 |---|---|
-| The card is partial (`vuln.partial`), including a partial card with no targets | `partial_card` |
+| The card is partial (`vuln.partial`), including a partial card with no targets, unless every `resolved: false` target resolves in this version's graph | `partial_card` |
 | A target does not resolve in this version's graph | `unresolved_targets` |
 | No target resolved at all | `no_target_resolved` |
 | A target resolved only leniently (name-level) | `lenient_target_resolution` |

@@ -124,12 +124,14 @@ func ServedFindingID(module, version string, op CryptoOperation) string {
 }
 
 type functionIndex struct {
-	byKey     map[string]Function
-	canonical map[string][]string // canonical name -> function keys, in fragment order
+	byKey      map[string]Function
+	normalized map[string][]string // key without punctuation -> function keys, in fragment order
+	canonical  map[string][]string // canonical name -> function keys, in fragment order
 }
 
 func newFunctionIndex(frag Fragment) *functionIndex {
-	idx := &functionIndex{byKey: make(map[string]Function, len(frag.Functions)), canonical: make(map[string][]string)}
+	idx := &functionIndex{byKey: make(map[string]Function, len(frag.Functions)),
+		normalized: make(map[string][]string), canonical: make(map[string][]string)}
 	for _, fn := range frag.Functions {
 		if fn.Signature == "" {
 			continue
@@ -138,6 +140,7 @@ func newFunctionIndex(frag Fragment) *functionIndex {
 			continue
 		}
 		idx.byKey[fn.Signature] = fn
+		idx.normalized[normalizedKey(fn.Signature)] = append(idx.normalized[normalizedKey(fn.Signature)], fn.Signature)
 		names := map[string]bool{canonicalName(fn.Signature): true}
 		if fn.FunctionName != "" {
 			names[canonicalName(fn.FunctionName)] = true
@@ -150,12 +153,26 @@ func newFunctionIndex(frag Fragment) *functionIndex {
 }
 
 // resolve finds the functions a target key names: the function with that
-// exact key, else every function with the same canonical name.
+// exact key, else the functions whose key differs only in punctuation (the same
+// name), else every function with the same canonical name (lenient).
 func (idx *functionIndex) resolve(key string) (keys []string, lenient bool) {
 	if _, ok := idx.byKey[key]; ok {
 		return []string{key}, false
 	}
+	if keys := idx.normalized[normalizedKey(key)]; len(keys) > 0 {
+		return keys, false
+	}
 	return idx.canonical[canonicalName(key)], true
+}
+
+// normalizedKey drops the punctuation a generator and a graph spell
+// differently for one function: the parentheses around a receiver and a Go
+// pointer receiver's "*". "gopkg.in/yaml.v3.parser.peek" and
+// "gopkg.in/yaml.v3.(*parser).peek" are one function. The arity stays: two keys
+// that disagree on it may name different overloads, which only the lenient
+// canonical name joins.
+func normalizedKey(key string) string {
+	return strings.NewReplacer("(", "", ")", "", "*", "").Replace(strings.TrimSpace(key))
 }
 
 var arityRe = regexp.MustCompile(`#\d+$`)
