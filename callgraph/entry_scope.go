@@ -146,7 +146,7 @@ func (t *Tracer) buildRootScope(userPackages map[string]bool) *rootScope {
 		declared[BaseFunctionName(decl.ID.Name)]++
 		mark, isEntry := t.entryMark(decl, isUserType)
 		switch {
-		case isEntry && establishesEntry(decl, mark):
+		case isEntry && establishesEntry(decl, mark, stop):
 			scope.entryModules[module] = true
 		case !isEntry && droppableShape(decl) && decl.FilePath != "":
 			candidates[decl.FilePath] = append(candidates[decl.FilePath], decl)
@@ -232,12 +232,12 @@ func (s *rootScope) entryModuleDirs() []string {
 // program: a program entry, or a framework entry the catalog names that is no
 // hook (a validator, a template filter: libraries declare those too). Implicit
 // roots and the callback heuristics (an @Override of a library method, a
-// library's exports) occur in libraries too.
-func establishesEntry(decl *FunctionDecl, mark EntryMark) bool {
+// library's exports) occur in libraries too. root is the scanned tree.
+func establishesEntry(decl *FunctionDecl, mark EntryMark, root string) bool {
 	if implicitRoot(decl) && decl.ID.Name != moduleInitMethodName {
 		return false
 	}
-	if goTestdata(decl.FilePath) {
+	if goTestdata(decl.FilePath, root) {
 		return false
 	}
 	switch mark.Kind {
@@ -255,9 +255,18 @@ func establishesEntry(decl *FunctionDecl, mark EntryMark) bool {
 
 // goTestdata reports a Go file under a testdata directory. The go tool never
 // builds one: it is a fixture, and a main there does not make its module a
-// program.
-func goTestdata(path string) bool {
-	return strings.HasSuffix(path, ".go") && strings.Contains(filepath.ToSlash(path), "/testdata/")
+// program. Only directories inside root count: a project checked out under
+// some testdata directory is still a program.
+func goTestdata(path, root string) bool {
+	if !strings.HasSuffix(path, ".go") {
+		return false
+	}
+	if root != "" {
+		if rel, err := filepath.Rel(root, absPath(path)); err == nil && !strings.HasPrefix(rel, "..") {
+			path = rel
+		}
+	}
+	return strings.Contains("/"+filepath.ToSlash(path), "/testdata/")
 }
 
 // implicitRoot reports a declaration the runtime runs without a call: the
