@@ -16,10 +16,7 @@ import (
 //	yaml.safe_load(stream)           -> yaml.load(stream, SafeLoader)
 //	yaml.dump(data)                  -> (nothing)
 
-var (
-	yamlKey = ComponentKey{Purl: "pkg:pypi/pyyaml", Version: "5.3.1"}
-	appKey  = ComponentKey{Purl: "pkg:generic/project"}
-)
+var yamlKey = ComponentKey{Purl: "pkg:pypi/pyyaml", Version: "5.3.1"}
 
 const (
 	fnLoad     = "yaml.load"

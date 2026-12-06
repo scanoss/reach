@@ -202,7 +202,7 @@ version, plus `NotAnalyzed` entries for advisories the caller names
 | `reachable` | A chain from an entry point reaches a target and the conditions are met, or there are none. | `affected` |
 | `conditional` | A chain reaches a target but a condition is undetermined. | `under_investigation` |
 | `unreachable` | No chain reaches any target, every target resolved exactly, and nothing was suppressed or ambiguous; or a chain exists and the conditions are decided not met (reason `conditions_not_met`). | `not_affected` |
-| `unknown` | Ambiguous dispatch, a capped search, a dependency without a graph, an undecidable range, a weakened card with no chain, or chains only from code the entry points never call (reason `only_from_uncalled_code`). | `under_investigation` |
+| `unknown` | Ambiguous dispatch, a capped search, a dependency without a graph, an undecidable range, a weakened card with no chain, or chains only from dead code (reason `only_from_uncalled_code`). | `under_investigation` |
 | `not_analyzed` | The advisory is known to affect the dependency and no card covers it (reason `no_card`), or its card says the fix has no function-level sink, such as a dependency bump (reason `no_sink`, from `vuln.no_sink`). | no statement |
 
 Advisories whose card ranges exclude the pinned version are no finding at
@@ -236,18 +236,22 @@ exhaustive. Without a chain, each of these makes the verdict `unknown` instead:
 ### Code nothing calls
 
 The stitch roots every application function that calls into a dependency,
-so a function nothing calls (dead code) proves a chain too. When the
-application has recognized entry points (`main`, a framework entry, as the
-producer records them with `scan_metadata.entry_kinds`) and every chain into
-the advisory starts at an application function those entry points do not
-reach over the application's own calls, the verdict is `unknown` with reason
-`only_from_uncalled_code` instead of `reachable` or `conditional`; the chains
-stay for triage. It is not `unreachable`: a decorator, reflection or a
-callback the graph does not see may still call that code. Module and class
-initializers (`<module>`, `<clinit>`, Go `init`) and functions a call passes
-by name (a callback, a thread target) count as called. An application with no
-recognized entry point (a library), a capped chain search, or conditions
-decided not met keep the usual verdict.
+so a function nothing calls (dead code) proves a chain too. Liveness is
+`graphfrag.LiveFunctions`, the same the crypto export uses: entry points
+(`main`, a framework entry), every uncalled function the producer did not
+judge dead code, every method not judged dead (a base type may dispatch to
+it), module and class initializers, and everything they call. The producer
+judges a function dead (`dead_if_uncalled`, graph-fragment-1.41) only when
+nothing calls or names it, it sits in a module with an entry point, and it is
+a shape no framework calls by itself (a free function, a static method), so a
+callback, a decorated handler or a function a setting names stays live. When
+every chain into the advisory starts at a function outside that live set, the
+verdict is `unknown` with reason `only_from_uncalled_code` instead of
+`reachable` or `conditional`; the chains stay for triage. It is not
+`unreachable`: reflection or a call the graph does not see may still run that
+code. A fragment without entry kinds or without the dead-code judgement, an
+application with no recognized entry point (a library), a capped chain
+search, or conditions decided not met keep the usual verdict.
 
 With a chain, a condition decided not met ends `unreachable` only on a card
 with none of the first five weaknesses; otherwise it is `conditional` with
