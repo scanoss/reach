@@ -3305,6 +3305,10 @@ func resolveGoAssignedVarCallees(graph *CallGraph, kb *contracts.KnowledgeBase, 
 	if kb == nil || ecosystem != ecosystemGo {
 		return
 	}
+	corpus := make(map[string]bool)
+	for _, fn := range graph.Functions {
+		corpus[fn.ID.Package] = true
+	}
 	resolved := 0
 	// To a fixed point: typing one receiver can reveal the producer of the
 	// next — `id, _ := age.GenerateX25519Identity(); r := id.Recipient();
@@ -3313,6 +3317,7 @@ func resolveGoAssignedVarCallees(graph *CallGraph, kb *contracts.KnowledgeBase, 
 	for range 4 {
 		pass := 0
 		for callerKey, fn := range graph.Functions {
+			pass += resolveGoChainLinkCallees(graph, callerKey, fn, kb, corpus)
 			pass += resolveGoAssignedVarCalleesInFunction(graph, callerKey, fn, kb)
 		}
 		resolved += pass
@@ -3414,26 +3419,7 @@ func goAssignedVarContractTypes(graph *CallGraph, fn *FunctionDecl, kb *contract
 		if call.AssignedVar == "" || conflicted[call.AssignedVar] {
 			continue
 		}
-		fqn, arity := splitMethodArity(&call.Callee)
-		if arity < 0 {
-			arity = len(call.Arguments)
-		}
-		if call.Callee.Type != "" {
-			fqn = FunctionID{Package: call.Callee.Package, Type: call.Callee.Type, Name: BaseFunctionName(call.Callee.Name)}.String()
-		}
-		ret := unconditionalContractReturn(kb.ContractsForTolerant(fqn, arity))
-		if ret == "" {
-			// In-corpus producer: use its declared return type. `s := newServer()`
-			// has no contract — the type only exists on the declaration, which the
-			// per-file pass could not see and this builder pass can.
-			if decl, ok := graph.Functions[call.Callee.String()]; ok {
-				ret = goReceiverTypeFromReturn(decl)
-			}
-		}
-		if ret == "" {
-			// A producer in a package the resolver reads: its declared result.
-			ret = goReceiverTypeOf(graph.goSourceTypes.resultType(call.Callee))
-		}
+		ret := goCallResultType(graph, call, kb)
 		if ret == "" {
 			continue
 		}
@@ -3445,6 +3431,112 @@ func goAssignedVarContractTypes(graph *CallGraph, fn *FunctionDecl, kb *contract
 		types[call.AssignedVar] = ret
 	}
 	return types
+}
+
+// goCallResultType is the type of the value a Go call returns, as
+// `[*]<import path>.<Type>`: the KB return type of its callee, else the
+// declared result of an in-corpus callee, else the declared result the source
+// resolver reads from the callee's package. "" when none of them knows it.
+func goCallResultType(graph *CallGraph, call *FunctionCall, kb *contracts.KnowledgeBase) string {
+	fqn, arity := splitMethodArity(&call.Callee)
+	if arity < 0 {
+		arity = len(call.Arguments)
+	}
+	if call.Callee.Type != "" {
+		fqn = FunctionID{Package: call.Callee.Package, Type: call.Callee.Type, Name: BaseFunctionName(call.Callee.Name)}.String()
+	}
+	ret := unconditionalContractReturn(kb.ContractsForTolerant(fqn, arity))
+	if ret == "" {
+		// In-corpus producer: use its declared return type. `s := newServer()`
+		// has no contract — the type only exists on the declaration, which the
+		// per-file pass could not see and this builder pass can.
+		if decl, ok := graph.Functions[call.Callee.String()]; ok {
+			ret = goReceiverTypeFromReturn(decl)
+		}
+	}
+	if ret == "" {
+		// A producer in a package the resolver reads: its declared result.
+		ret = goReceiverTypeOf(graph.goSourceTypes.resultType(call.Callee))
+	}
+	return ret
+}
+
+// resolveGoChainLinkCallees types the links of a Go method chain from the
+// result of the link before it, the way resolveGoAssignedVarCalleesInFunction
+// types a call on a local bound from that result:
+//
+//	jwt.NewParser().ParseUnverified(tok, claims)  // was ParseUnverified, untyped
+//	p := jwt.NewParser(); p.ParseUnverified(...)  // already (*jwt.Parser).ParseUnverified
+//
+// The parser emits every link after the first with an empty callee, since
+// its receiver is the previous link's result, and the KB chain pass types it
+// only when contracts describe both. Here the previous link's result type
+// comes from the same sources as a bound local's (goCallResultType): the
+// KB, an in-corpus declaration, or the source resolver. A link whose
+// receiver type is unknown stops the walk; a type of a package the graph
+// declares types a link only when that package declares the method, so a
+// type parameter or a promoted method keeps the link untyped.
+func resolveGoChainLinkCallees(graph *CallGraph, callerKey string, fn *FunctionDecl, kb *contracts.KnowledgeBase, corpus map[string]bool) int {
+	chains := make(map[string][]int)
+	for i := range fn.Calls {
+		if cid := fn.Calls[i].ChainID; cid != "" {
+			chains[cid] = append(chains[cid], i)
+		}
+	}
+	resolved := 0
+	oldKeys := make(map[string]bool)
+	for _, idxs := range chains {
+		if len(idxs) < 2 {
+			continue
+		}
+		// Innermost first: an outer link's Raw contains the inner link's.
+		sort.SliceStable(idxs, func(a, b int) bool {
+			return len(fn.Calls[idxs[a]].Raw) < len(fn.Calls[idxs[b]].Raw)
+		})
+		// A root with no callee identity (`s.c.F()`, a selector this pass
+		// cannot type) returns nothing known; a bare call (`newServer()`) in
+		// a package with no import path has an empty package too.
+		receiver := ""
+		if root := &fn.Calls[idxs[0]]; root.Callee.Package != "" || root.Callee.Type != "" || root.Raw == root.Callee.Name {
+			receiver = goCallResultType(graph, root, kb)
+		}
+		for _, i := range idxs[1:] {
+			call := &fn.Calls[i]
+			if call.Callee.Package == "" && call.Callee.Type == "" && call.ReceiverVar == "" &&
+				call.FieldReceiver == nil && call.GoPackageValue == "" {
+				id, ok := goChainLinkCallee(graph, receiver, call.Callee.Name, corpus)
+				if !ok {
+					break
+				}
+				oldKeys[call.Callee.String()] = true
+				dropCallEdgeResolution(graph, callerKey, call.Callee.String(), call)
+				call.Callee = id
+				addCaller(graph.Callers, call.Callee.String(), callerKey)
+				recordCallEdgeResolution(graph, callerKey, call.Callee.String(), EdgeKindExact, "", call)
+				resolved++
+			}
+			receiver = goCallResultType(graph, call, kb)
+		}
+	}
+	reconcileRewrittenCallers(graph, callerKey, fn, oldKeys)
+	return resolved
+}
+
+// goChainLinkCallee is the identity of method name on a value of receiver,
+// spelled as goMethodOn spells it. Not ok when receiver is unknown or names a
+// type of a package the graph declares (corpus) that has no such method.
+func goChainLinkCallee(graph *CallGraph, receiver, name string, corpus map[string]bool) (FunctionID, bool) {
+	if receiver == "" || name == "" {
+		return FunctionID{}, false
+	}
+	if pkg, typ := splitQualifiedTypeName(strings.TrimLeft(receiver, "*")); pkg == "" || typ == "" {
+		return FunctionID{}, false
+	}
+	id := goMethodOn(graph, receiver, name)
+	if corpus[id.Package] && graph.Functions[id.String()] == nil {
+		return FunctionID{}, false
+	}
+	return id, true
 }
 
 // goReceiverTypeFromReturn derives the receiver type a producer's declared
