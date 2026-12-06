@@ -29,8 +29,8 @@ func TestLoadGoldenCard(t *testing.T) {
 	if p.Generator != "1.0.0" || p.Model != "qwen/qwen4-35b-a3b" || p.ValidatedAgainst != "pkg:pypi/pyyaml@5.3.1" || p.Partial {
 		t.Errorf("provenance = %+v", p)
 	}
-	if len(c.Targets) != 2 || c.Targets[0] != (Target{"yaml.constructor.(FullConstructor).make_python_instance#2", RoleRootCause}) ||
-		c.Targets[1] != (Target{"yaml.(load)#2", RoleTrigger}) {
+	if len(c.Targets) != 2 || c.Targets[0] != (Target{Function: "yaml.constructor.(FullConstructor).make_python_instance#2", Role: RoleRootCause}) ||
+		c.Targets[1] != (Target{Function: "yaml.(load)#2", Role: RoleTrigger}) {
 		t.Errorf("targets = %+v", c.Targets)
 	}
 	if got := c.Affected.Contains(affected.PyPI, "5.3.1"); got != affected.InRange {
@@ -133,6 +133,34 @@ func TestPartialCardMayHaveNoTargets(t *testing.T) {
 	body = strings.Replace(body, "vuln: {id: X-1}", "vuln: {id: X-1, partial: true}", 1)
 	set, err := loadOne(t, "vuln.X-1", body)
 	if err != nil || len(set.Cards) != 1 || !set.Cards[0].Provenance.Partial {
+		t.Fatalf("set = %+v, err = %v", set, err)
+	}
+}
+
+func TestGeneratorValidationRecordOnTargets(t *testing.T) {
+	old := `    targets: [{function: "acme.(run)#1", role: trigger}]`
+	resolved := `    targets: [{function: "acme.(run)#1", role: trigger, as_generated: acme.run, resolution: normalized, resolved: true}]`
+	set, err := loadOne(t, "vuln.X-1", strings.Replace(validBody, old, resolved, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := set.Cards[0]
+	if c.Provenance.Partial || c.Targets[0].Unresolved || c.Targets[0].AsGenerated != "acme.run" || c.Targets[0].Resolution != "normalized" {
+		t.Fatalf("resolved card = %+v", c)
+	}
+
+	unresolved := `    targets: [{function: "acme.(run)#1", role: trigger, resolved: false, reason: ambiguous, candidates: ["acme.(run)#1", "acme.(run)#2"]}]`
+	set, err = loadOne(t, "vuln.X-1", strings.Replace(validBody, old, unresolved, 1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c = set.Cards[0]
+	if !c.Provenance.Partial || !c.Targets[0].Unresolved || c.Targets[0].Reason != "ambiguous" {
+		t.Fatalf("an unresolved target must make the card partial: %+v", c)
+	}
+
+	set, err = loadOne(t, "vuln.X-1", strings.Replace(validBody, old, `    targets: [{function: "acme.(run)#1", role: trigger, resolved: maybe}]`, 1))
+	if err != nil || len(set.Invalid) != 1 || !strings.Contains(set.Invalid[0].Error(), "targets[0].resolved") {
 		t.Fatalf("set = %+v, err = %v", set, err)
 	}
 }

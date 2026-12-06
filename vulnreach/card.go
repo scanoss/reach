@@ -33,6 +33,22 @@ const (
 type Target struct {
 	Function string
 	Role     string
+	// The fields below are the generator's validation record (vuln_rules
+	// internal/validate). They are optional; a target without them was not
+	// checked against a graph.
+
+	// AsGenerated is the symbol the model wrote before it was rewritten to
+	// a graph key.
+	AsGenerated string
+	// Resolution is how the key was found: exact, normalized, lenient or
+	// overloads.
+	Resolution string
+	// Unresolved marks a target the generator could not find in the graph
+	// it validated against; its card is partial (fail-closed).
+	Unresolved bool
+	// Reason says why a target is unresolved: package_not_in_graph,
+	// symbol_not_found, ambiguous or resolved_in_other_package.
+	Reason string
 }
 
 // Provenance records where a card came from and how far it was checked.
@@ -136,6 +152,13 @@ func parseCard(rec cardmatch.RuleRecord) (*Card, error) {
 	}
 	if c.Targets, err = parseTargets("targets", rec.Extra["targets"]); err != nil {
 		return nil, err
+	}
+	for _, t := range c.Targets {
+		if t.Unresolved {
+			// A target the generator could not place in the graph may be
+			// the one that reaches; never let the card prove unreachable.
+			c.Provenance.Partial = true
+		}
 	}
 	if len(c.Targets) == 0 && !c.Provenance.Partial {
 		return nil, errAt("targets", "at least one target, or %s.partial: true", MetadataKey)
@@ -333,8 +356,8 @@ func parseTargets(path string, v any) ([]Target, error) {
 			return nil, errAt(p, "want a mapping with function and role, got %s", describe(item))
 		}
 		for key := range m {
-			if key != "function" && key != "role" {
-				return nil, errAt(p+"."+key, "unknown key: want function or role")
+			if !targetKeys[key] {
+				return nil, errAt(p+"."+key, "unknown key: want function, role, as_generated, resolution, resolved, reason or candidates")
 			}
 		}
 		fn, _ := m["function"].(string)
@@ -349,9 +372,26 @@ func parseTargets(path string, v any) ([]Target, error) {
 			return nil, errAt(p+".function", "%q is listed twice", fn)
 		}
 		seen[fn] = true
-		out = append(out, Target{Function: fn, Role: role})
+		t := Target{Function: fn, Role: role}
+		t.AsGenerated, _ = m["as_generated"].(string)
+		t.Resolution, _ = m["resolution"].(string)
+		t.Reason, _ = m["reason"].(string)
+		if r, present := m["resolved"]; present {
+			b, ok := r.(bool)
+			if !ok {
+				return nil, errAt(p+".resolved", "want true or false, got %s", describe(r))
+			}
+			t.Unresolved = !b
+		}
+		out = append(out, t)
 	}
 	return out, nil
+}
+
+// targetKeys are the keys a target mapping may carry.
+var targetKeys = map[string]bool{
+	"function": true, "role": true, "as_generated": true, "resolution": true,
+	"resolved": true, "reason": true, "candidates": true,
 }
 
 // CardmatchOptions are the cardmatch options vulnerability cards load with.

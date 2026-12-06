@@ -118,7 +118,7 @@ func yamlCard(conditions *Condition) *Card {
 		RuleID: "vuln.GHSA-8q59-q68h-6hv4", Advisory: "GHSA-8q59-q68h-6hv4", Aliases: []string{"CVE-2020-14343"},
 		PURL: yamlKey.Purl, Severity: "HIGH",
 		Affected:   affected.Affected{Ranges: []affected.Range{{Type: affected.TypeEcosystem, Events: []affected.Event{{Introduced: "0"}, {Fixed: "5.4"}}}}},
-		Targets:    []Target{{fnMake, RoleRootCause}, {fnLoad, RoleTrigger}},
+		Targets:    []Target{{Function: fnMake, Role: RoleRootCause}, {Function: fnLoad, Role: RoleTrigger}},
 		Conditions: conditions,
 	}
 }

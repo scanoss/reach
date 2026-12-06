@@ -23,10 +23,10 @@ func TestAnnotateExactAndLenient(t *testing.T) {
 		{Signature: "yaml.(Dumper).emit#2"},
 	}}
 	card := cardWith("GHSA-1",
-		Target{"yaml.constructor.(FullConstructor).make_python_instance#2", RoleRootCause}, // exact
-		Target{"yaml.(load)#2", RoleTrigger},                                               // graph has no arity or parentheses: lenient
-		Target{"yaml.(Dumper).emit#9", RoleTrigger},                                        // two overloads: both, lenient
-		Target{"yaml.gone#1", RoleTrigger},                                                 // not in the graph
+		Target{Function: "yaml.constructor.(FullConstructor).make_python_instance#2", Role: RoleRootCause}, // exact
+		Target{Function: "yaml.(load)#2", Role: RoleTrigger},                                               // graph has no arity or parentheses: lenient
+		Target{Function: "yaml.(Dumper).emit#9", Role: RoleTrigger},                                        // two overloads: both, lenient
+		Target{Function: "yaml.gone#1", Role: RoleTrigger},                                                 // not in the graph
 	)
 	got := Annotate(frag, []*Card{card})
 
@@ -84,8 +84,8 @@ func TestAnnotateExactAndLenient(t *testing.T) {
 
 func TestAnnotateTwoCardsOneFunction(t *testing.T) {
 	frag := Fragment{Component: ComponentKey{Purl: "pkg:pypi/pyyaml", Version: "5.3.1"}, Functions: []Function{{Signature: "yaml.load"}}}
-	a := cardWith("GHSA-1", Target{"yaml.load", RoleTrigger})
-	b := cardWith("GHSA-2", Target{"yaml.load", RoleRootCause})
+	a := cardWith("GHSA-1", Target{Function: "yaml.load", Role: RoleTrigger})
+	b := cardWith("GHSA-2", Target{Function: "yaml.load", Role: RoleRootCause})
 	got := Annotate(frag, []*Card{a, b})
 	if len(got.Resolved) != 2 || got.Resolved[0].FindingID == got.Resolved[1].FindingID {
 		t.Fatalf("resolved = %+v", got.Resolved)

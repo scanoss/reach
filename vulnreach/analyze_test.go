@@ -143,7 +143,7 @@ func TestAnalyzeFailClosed(t *testing.T) {
 	})
 	t.Run("a target the graph lacks", func(t *testing.T) {
 		c := yamlCard(nil)
-		c.Targets = append(c.Targets, Target{"yaml.gone", RoleTrigger})
+		c.Targets = append(c.Targets, Target{Function: "yaml.gone", Role: RoleTrigger})
 		v := only(t, mustAnalyze(t, yamlInput([]*Card{c}, dumpOnly())))
 		if v.Verdict != Unknown || v.Reason != ReasonUnresolvedTargets || !v.Partial {
 			t.Errorf("verdict = %+v", v)
@@ -151,7 +151,7 @@ func TestAnalyzeFailClosed(t *testing.T) {
 	})
 	t.Run("a target the graph lacks, with a chain on the others", func(t *testing.T) {
 		c := yamlCard(nil)
-		c.Targets = append(c.Targets, Target{"yaml.gone", RoleTrigger})
+		c.Targets = append(c.Targets, Target{Function: "yaml.gone", Role: RoleTrigger})
 		v := only(t, mustAnalyze(t, yamlInput([]*Card{c}, loadCall(opaque(0, "f")))))
 		if v.Verdict != Reachable || !v.Partial {
 			t.Errorf("verdict = %+v", v)
@@ -159,7 +159,7 @@ func TestAnalyzeFailClosed(t *testing.T) {
 	})
 	t.Run("lenient resolution with no chain", func(t *testing.T) {
 		c := yamlCard(nil)
-		c.Targets = []Target{{"yaml.(load)#2", RoleTrigger}} // the graph key is yaml.load
+		c.Targets = []Target{{Function: "yaml.(load)#2", Role: RoleTrigger}} // the graph key is yaml.load
 		v := only(t, mustAnalyze(t, yamlInput([]*Card{c}, dumpOnly())))
 		if v.Verdict != Unknown || v.Reason != ReasonLenientTargetResolution || !v.Targets[0].Lenient {
 			t.Errorf("verdict = %+v", v)
@@ -167,7 +167,7 @@ func TestAnalyzeFailClosed(t *testing.T) {
 	})
 	t.Run("lenient resolution with a chain is still reachable", func(t *testing.T) {
 		c := yamlCard(nil)
-		c.Targets = []Target{{"yaml.(load)#2", RoleTrigger}}
+		c.Targets = []Target{{Function: "yaml.(load)#2", Role: RoleTrigger}}
 		v := only(t, mustAnalyze(t, yamlInput([]*Card{c}, loadCall(opaque(0, "f")))))
 		if v.Verdict != Reachable {
 			t.Errorf("verdict = %+v", v)
@@ -175,7 +175,7 @@ func TestAnalyzeFailClosed(t *testing.T) {
 	})
 	t.Run("no target resolves", func(t *testing.T) {
 		c := yamlCard(nil)
-		c.Targets = []Target{{"yaml.gone", RoleTrigger}}
+		c.Targets = []Target{{Function: "yaml.gone", Role: RoleTrigger}}
 		v := only(t, mustAnalyze(t, yamlInput([]*Card{c}, dumpOnly())))
 		if v.Verdict != Unknown || v.Reason != ReasonUnresolvedTargets {
 			t.Errorf("verdict = %+v", v)
@@ -284,7 +284,7 @@ func TestAnalyzeRejectsBadInput(t *testing.T) {
 func TestAnalyzeSeveralCards(t *testing.T) {
 	other := yamlCard(nil)
 	other.RuleID, other.Advisory, other.Aliases = "vuln.GHSA-other", "GHSA-other", nil
-	other.Targets = []Target{{fnDump, RoleTrigger}}
+	other.Targets = []Target{{Function: fnDump, Role: RoleTrigger}}
 	r := mustAnalyze(t, yamlInput([]*Card{yamlCard(nil), other}, loadCall(opaque(0, "f"))))
 	if len(r.Verdicts) != 2 || r.Verdicts[0].Advisory != "GHSA-8q59-q68h-6hv4" || r.Verdicts[0].Verdict != Reachable ||
 		r.Verdicts[1].Advisory != "GHSA-other" || r.Verdicts[1].Verdict != Unreachable {

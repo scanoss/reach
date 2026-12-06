@@ -111,6 +111,17 @@ arity: use the keys of the graph the card is validated against). `role`:
 - `root_cause`: the function that holds the flaw.
 - `trigger`: a function callers use to reach it (the public API).
 
+The generator (scanoss/vuln_rules) also writes its validation record on each
+target. These keys are optional and informational, except `resolved`:
+
+| Key | Meaning |
+|---|---|
+| `as_generated` | The symbol the model wrote, before it was rewritten to a graph key. |
+| `resolution` | How the key was found: `exact`, `normalized`, `lenient`, `overloads`. |
+| `resolved` | `false` when the generator could not place the target in the graph it validated against. Such a card is partial: it can be reachable or conditional, never unreachable. |
+| `reason` | Why a target is unresolved: `package_not_in_graph`, `symbol_not_found`, `ambiguous`, `resolved_in_other_package`. |
+| `candidates` | The keys an ambiguous symbol matched. |
+
 Each resolved target is attached to the library fragment as an annotation
 (`CryptoOperation`, the stored format's name) whose rule id is
 `<card rule>@<function>`, so served finding ids never collide.
