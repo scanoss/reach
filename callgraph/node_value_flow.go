@@ -216,6 +216,8 @@ func (b *Builder) linkNodeValueFlow(graph *CallGraph) *NodeShapes {
 		if len(graph.Functions[key].ImplicitCalls) == 0 {
 			delete(graph.Functions, key)
 			delete(graph.Callers, key)
+		} else if mark, ok := graph.lateModuleMarks[key]; ok {
+			markEntry(graph.Functions[key], mark)
 		}
 	}
 	// The exports read with these shapes see every call site recorded.

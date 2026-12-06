@@ -67,6 +67,7 @@ func applyPythonEntryRules(root *sitter.Node, src []byte, filePath, packagePath 
 	// tree, which the package path spells; the absolute path would also match
 	// a directory above the scan root.
 	treePath := strings.ReplaceAll(packagePath, ".", "/") + "/" + filepath.Base(filePath)
+	lambdaHandlers := lambdaHandlerMarks(filePath)
 	for i := range analysis.Functions {
 		decl := &analysis.Functions[i]
 		if decl.FilePath != filePath {
@@ -83,6 +84,8 @@ func applyPythonEntryRules(root *sitter.Node, src []byte, filePath, packagePath 
 			}
 		default:
 			if mark, ok := scope.fileConventionMark(decl.ID.Name, treePath); ok {
+				markEntry(decl, mark)
+			} else if mark, ok := lambdaHandlers[decl.ID.Name]; ok {
 				markEntry(decl, mark)
 			}
 		}

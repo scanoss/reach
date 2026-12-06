@@ -49,6 +49,13 @@ func nodeEntryRefs(root *sitter.Node, src []byte, filePath, modulePath string, b
 	refs := nodeRegisteredHandlers(root, src, modulePath, bindings)
 	exports, defaultExport := nodeModuleExports(root, src, modulePath)
 	refs = append(refs, nodeFileConventionEntries(filePath, exports, defaultExport)...)
+	for name, mark := range lambdaHandlerMarks(filePath) {
+		if name == moduleInitMethodName {
+			refs = append(refs, EntryRef{Function: FunctionID{Package: modulePath, Name: moduleInitMethodName}, Mark: mark})
+		} else if id, ok := exports[name]; ok {
+			refs = append(refs, EntryRef{Function: id, Mark: mark})
+		}
+	}
 	role := nodePackageEntryRole(filePath)
 	if role == nodeLibraryEntry {
 		for _, id := range exports {

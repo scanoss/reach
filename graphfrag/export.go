@@ -508,7 +508,10 @@ const SchemaVersion = "graph-fragment-1.41"
 // graph-algo-41: the entry catalog marks Netflix DGS and Spring for GraphQL
 // data fetchers and Android component lifecycle callbacks as framework
 // entries.
-const GraphAlgoVersion = "graph-algo-41"
+//
+// graph-algo-42: the entry catalog marks handleRequest of an AWS Lambda
+// RequestHandler or RequestStreamHandler as a framework entry.
+const GraphAlgoVersion = "graph-algo-42"
 
 // GraphFragmentExport is the on-the-wire JSON shape emitted by
 // `crypto-finder scan --export-graph-fragment` for a single component. It is a

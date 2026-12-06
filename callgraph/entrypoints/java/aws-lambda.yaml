@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: aws-lambda
+  description: "AWS Lambda Java handlers: handleRequest of a class implementing RequestHandler or RequestStreamHandler (aws-lambda-java-core), which the Lambda runtime calls."
+entries:
+  - shape: supertype
+    from: [com.amazonaws.services.lambda.runtime]
+    types: [RequestHandler, RequestStreamHandler]
+    names: [handleRequest]
+    root_kind: framework_entry

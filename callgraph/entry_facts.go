@@ -58,7 +58,8 @@ type EntryRef struct {
 
 // resolveEntryRefs marks the declarations the collected EntryRefs name. A
 // reference to a function the graph does not declare, such as a handler
-// imported from a dependency, is dropped. A declaration keeps the kind a rule
+// imported from a dependency, is dropped, except a <module> one, which waits
+// in lateModuleMarks for a pass that declares the module later. A declaration keeps the kind a rule
 // gave it first. pythonRoots are the root modules the build's project-local
 // Python modules are keyed under.
 func resolveEntryRefs(graph *CallGraph, pythonRoots []string) {
@@ -76,6 +77,14 @@ func resolveEntryRefs(graph *CallGraph, pythonRoots []string) {
 			continue
 		}
 		if !ref.AllExported && !ref.Module && !ref.Overloads {
+			if ref.Function.Name == moduleInitMethodName {
+				if graph.lateModuleMarks == nil {
+					graph.lateModuleMarks = make(map[string]EntryMark)
+				}
+				if _, ok := graph.lateModuleMarks[ref.Function.String()]; !ok {
+					graph.lateModuleMarks[ref.Function.String()] = ref.Mark
+				}
+			}
 			continue
 		}
 		if byPackage == nil {

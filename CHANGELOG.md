@@ -7,6 +7,28 @@ pull requests.
 
 ## [Unreleased]
 
+### Added
+
+- AWS Lambda handlers are entry points:
+  - A function that a `serverless.yml` (`functions.<name>.handler`) or an AWS SAM
+    `template.yaml` (`Handler` under `CodeUri`, or from `Globals.Function`) names
+    as a handler is a framework entry. This covers Node and Python, including
+    dotted Python modules. The module body of that file is an entry too, since
+    Lambda loads it before the first call.
+  - Java: `handleRequest` of a `RequestHandler` or `RequestStreamHandler`.
+  - Go: the function passed to aws-lambda-go's `lambda.Start` and its variants.
+  - Python: routes and handlers that Powertools for AWS Lambda decorates
+    (`@app.get`, `@logger.inject_lambda_context`, ...).
+- The graph algorithm ids are now `graph-algo-42` (Java), `graph-algo-py-45`,
+  `graph-algo-node-16` and `graph-algo-go-17`.
+
+### Fixed
+
+- A Node module whose top level only imports keeps the entry mark of its
+  `<module>`, such as a package.json `main` or a Lambda handler file. Before,
+  the mark was dropped because the module body was declared only later in the
+  build.
+
 ### Changed
 
 - `vulnreach`: `only_from_uncalled_code` uses `graphfrag.LiveFunctions`, the
