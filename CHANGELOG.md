@@ -7,6 +7,18 @@ pull requests.
 
 ## [Unreleased]
 
+### Fixed
+
+- A Python argument naming a class that only a `from m import *` binds now
+  passes the module's public name for it. An example is
+  `load(stream, SafeLoader)` in pyyaml's `yaml/__init__.py`, which passes
+  `yaml.SafeLoader`. The name passes only when the module's exports resolve it
+  to a class of the project; a builtin, a function, a lower-case variable or a
+  name that no starred module defines passes nothing. In vulnreach, an
+  `arg_value` condition on such a call is no longer `nonconstant`, so
+  `yaml.safe_load` → `yaml.load` is `conditions_not_met` instead of
+  `conditional`. The Python graph algorithm id is now `graph-algo-py-46`.
+
 ### Added
 
 - AWS Lambda handlers are entry points:

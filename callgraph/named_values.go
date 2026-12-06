@@ -59,6 +59,9 @@ type nameRef struct {
 	// (yaml.FullLoader); an argument whose ref resolves to no recorded value
 	// passes that symbol itself, see symbolSource.
 	symbol string
+	// starred marks a symbol only a `from m import *` binds: it passes only
+	// when the module's exports resolve it to a class (confirmStarredSymbols).
+	starred bool
 }
 
 func newNameRef(expr string, tiers [][]string) *nameRef {
@@ -188,11 +191,29 @@ func foldNamedValues(graph *CallGraph) {
 		fn.ReturnSources = foldNamedValueNodes(fn.ReturnSources, graph.NamedValues)
 		for i := range fn.Calls {
 			for j, sources := range fn.Calls[i].ArgumentSources {
+				confirmStarredSymbols(sources, graph.PythonExports)
 				fn.Calls[i].ArgumentSources[j] = foldNamedValueNodesWith(sources, graph.NamedValues, true)
 			}
 		}
 		if fn.InferredReturn != nil {
 			fn.InferredReturn.Provenance = foldNamedValueNodes(fn.InferredReturn.Provenance, graph.NamedValues)
+		}
+	}
+}
+
+// confirmStarredSymbols keeps the symbol of a name only a `from m import *`
+// binds when the module's exports resolve that name to a class of the
+// project (yaml.SafeLoader -> yaml.loader.(SafeLoader)); anything else, a
+// builtin, a function or a name no starred module defines, passes nothing.
+func confirmStarredSymbols(nodes []SourceNode, exports map[string]string) {
+	for i := range nodes {
+		confirmStarredSymbols(nodes[i].SourceNodes, exports)
+		ref := nodes[i].nameRef
+		if ref == nil || !ref.starred {
+			continue
+		}
+		if target := exports[ref.symbol]; !strings.HasSuffix(target, ")") || !strings.Contains(target, ".(") {
+			ref.symbol = ""
 		}
 	}
 }
