@@ -146,3 +146,58 @@ func TestResolveNormalizedIsNotLenient(t *testing.T) {
 		}
 	}
 }
+
+// A target naming a method a class inherits resolves to the method of the
+// nearest base that defines it (requests' Session.rebuild_proxies is
+// SessionRedirectMixin's), as an exact match. An unresolved base, recorded
+// with its candidates joined by "|", resolves leniently; a cycle ends.
+func TestAnnotateInheritedMethod(t *testing.T) {
+	lib := ComponentKey{Purl: "pkg:pypi/requests", Version: "2.30.0"}
+	frag := Fragment{
+		Component: lib,
+		Functions: []Function{
+			{Signature: "requests.sessions.(SessionRedirectMixin).rebuild_proxies"},
+			{Signature: "requests.sessions.(Base).send"},
+			{Signature: "requests.sessions.(Session).send"},
+			{Signature: "requests.adapters.(HTTPAdapter).close"},
+		},
+		Supertypes: map[string][]string{
+			"requests.sessions.SessionRedirectMixin": {},
+			"requests.sessions.Session":              {"requests.sessions.SessionRedirectMixin", "requests.sessions.Base"},
+			"requests.sessions.Child":                {"requests.sessions.Session"},
+			"requests.sessions.Guess":                {"requests.adapters.HTTPAdapter|other.HTTPAdapter"},
+			"requests.sessions.Loop":                 {"requests.sessions.Loop2"},
+			"requests.sessions.Loop2":                {"requests.sessions.Loop"},
+		},
+	}
+	card := cardWith("GHSA-j8r2-6x86-q33q",
+		Target{Function: "requests.sessions.Session.rebuild_proxies", Role: RoleRootCause},
+		Target{Function: "requests.sessions.(Child).rebuild_proxies", Role: RoleTrigger},
+		Target{Function: "requests.sessions.Session.send", Role: RoleTrigger},
+		Target{Function: "requests.sessions.Guess.close", Role: RoleTrigger},
+		Target{Function: "requests.sessions.Session.gone", Role: RoleTrigger},
+		Target{Function: "requests.sessions.Loop.spin", Role: RoleTrigger},
+	)
+	got := Annotate(frag, []*Card{card})
+	resolved := map[string]ResolvedTarget{}
+	for _, r := range got.Resolved {
+		resolved[r.Target.Function] = r
+	}
+	for target, want := range map[string]struct {
+		function string
+		lenient  bool
+	}{
+		"requests.sessions.Session.rebuild_proxies": {"requests.sessions.(SessionRedirectMixin).rebuild_proxies", false},
+		"requests.sessions.(Child).rebuild_proxies": {"requests.sessions.(SessionRedirectMixin).rebuild_proxies", false},
+		"requests.sessions.Session.send":            {"requests.sessions.(Session).send", false},
+		"requests.sessions.Guess.close":             {"requests.adapters.(HTTPAdapter).close", true},
+	} {
+		r, ok := resolved[target]
+		if !ok || r.Function != want.function || r.Lenient != want.lenient {
+			t.Errorf("%s resolved to %+v, want %s (lenient %v)", target, r, want.function, want.lenient)
+		}
+	}
+	if len(got.Resolved) != 4 || len(got.Unresolved) != 2 {
+		t.Errorf("resolved %d, unresolved %+v", len(got.Resolved), got.Unresolved)
+	}
+}
