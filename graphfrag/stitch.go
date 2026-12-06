@@ -138,6 +138,10 @@ type StitchOptions struct {
 	// ambiguities are read from the records.
 	SuppressedSummaryOnly bool
 
+	// EnteredComponents computes which components any code of the root
+	// enters, read with Result.Entered. One forward walk of the closure.
+	EnteredComponents bool
+
 	// MaxChains is the per-operation emit budget for condensed call_chains.
 	// Zero uses DefaultMaxChainsPerOp (128). Local CLI defaults to 8 and may
 	// explicitly request 128. Depth remains stitchMaxDepth (32).
@@ -291,6 +295,13 @@ func StitchWithOptions(root ComponentKey, deps DependencyGraph, fragments map[Co
 		unresolvedDispatchOps: unresolvedDispatchOps(root, rootFragment, opsByNode,
 			adjacency, ambiguousCandidates, nameOnly),
 		ambiguousOnlyNodes: ambiguousOnly,
+	}
+	if opts.EnteredComponents {
+		walk := []map[graphNode][]adjacencyEdge{adjacency, ambiguousCandidates, nameOnly}
+		if classpath != nil {
+			walk = append(walk, classpath.adjacency, classpath.ambiguous)
+		}
+		out.enteredComponents = enteredComponents(root, closure, fragments, functionsBySignature, functionsByCanonicalSignature, walk...)
 	}
 	if len(opts.SelectorCalls) > 0 {
 		dispatch := ambiguousCandidates

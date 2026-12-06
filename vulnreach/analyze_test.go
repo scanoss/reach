@@ -319,3 +319,50 @@ func TestNoSinkCardIsNotAnalyzed(t *testing.T) {
 		t.Fatalf("verdict = %+v, summary = %v", v, r.Summary)
 	}
 }
+
+// A dependency the application never enters runs none of its code, so a card
+// on it is unreachable even when targets are missing from the graph, as long
+// as every component of the closure has a graph: one without could call it.
+func TestAnalyzeDependencyNotEntered(t *testing.T) {
+	jsonOnly := appCall{caller: "app.main.run", target: "json.dumps", line: 3}
+	t.Run("partial card", func(t *testing.T) {
+		c := yamlCard(nil)
+		c.Provenance.Partial = true
+		v := only(t, mustAnalyze(t, yamlInput([]*Card{c}, jsonOnly)))
+		if v.Verdict != Unreachable || v.Reason != ReasonDependencyNotEntered || !v.Partial {
+			t.Errorf("verdict = %+v", v)
+		}
+	})
+	t.Run("a target the graph lacks", func(t *testing.T) {
+		c := yamlCard(nil)
+		c.Targets = append(c.Targets, Target{Function: "yaml.gone", Role: RoleTrigger})
+		v := only(t, mustAnalyze(t, yamlInput([]*Card{c}, jsonOnly)))
+		if v.Verdict != Unreachable || v.Reason != ReasonDependencyNotEntered {
+			t.Errorf("verdict = %+v", v)
+		}
+	})
+	t.Run("a partial card the application enters stays unknown", func(t *testing.T) {
+		c := yamlCard(nil)
+		c.Provenance.Partial = true
+		v := only(t, mustAnalyze(t, yamlInput([]*Card{c}, dumpOnly())))
+		if v.Verdict != Unknown || v.Reason != ReasonPartialCard {
+			t.Errorf("verdict = %+v", v)
+		}
+	})
+	t.Run("a closure component without a graph could enter it", func(t *testing.T) {
+		c := yamlCard(nil)
+		c.Provenance.Partial = true
+		in := yamlInput([]*Card{c}, jsonOnly)
+		in.Dependencies = append(in.Dependencies, appreach.Dependency{Purl: "pkg:pypi/native-ext", Version: "1.0.0", Direct: true})
+		v := only(t, mustAnalyze(t, in))
+		if v.Verdict != Unknown || v.Reason != ReasonPartialCard {
+			t.Errorf("verdict = %+v", v)
+		}
+	})
+	t.Run("a complete card keeps its plain unreachable", func(t *testing.T) {
+		v := only(t, mustAnalyze(t, yamlInput([]*Card{yamlCard(nil)}, jsonOnly)))
+		if v.Verdict != Unreachable || v.Reason != "" {
+			t.Errorf("verdict = %+v", v)
+		}
+	})
+}

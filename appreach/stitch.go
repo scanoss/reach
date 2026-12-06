@@ -160,6 +160,9 @@ type RunConfig struct {
 	// MaxChains is how many chains a finding keeps: the first ones whose
 	// frames all have identity. Zero or less keeps every one.
 	MaxChains int
+	// EnteredComponents has the stitch record which components the
+	// application's code enters, read with Outcome.Result.Entered.
+	EnteredComponents bool
 }
 
 // Outcome is a run's result.
@@ -211,6 +214,7 @@ func (c *Closure) Run(ctx context.Context, cfg RunConfig) (*Outcome, error) {
 		AmbiguousDispatchUnknown: true,
 		SelectorCalls:            cfg.SelectorCalls,
 		SuppressedSummaryOnly:    true,
+		EnteredComponents:        cfg.EnteredComponents,
 	})
 	if err != nil {
 		return nil, &RunError{Stage: "stitch", Err: err}

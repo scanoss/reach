@@ -204,7 +204,7 @@ version, plus `NotAnalyzed` entries for advisories the caller names
 |---|---|---|
 | `reachable` | A chain from an entry point reaches a target and the conditions are met, or there are none. | `affected` |
 | `conditional` | A chain reaches a target but a condition is undetermined. | `under_investigation` |
-| `unreachable` | No chain reaches any target, every target resolved exactly, and nothing was suppressed or ambiguous; or a chain exists and the conditions are decided not met (reason `conditions_not_met`). | `not_affected` |
+| `unreachable` | No chain reaches any target, every target resolved exactly, and nothing was suppressed or ambiguous; or a chain exists and the conditions are decided not met (reason `conditions_not_met`); or no code of the closure calls into the dependency at all (reason `dependency_not_entered`). | `not_affected` |
 | `unknown` | Ambiguous dispatch, a capped search, a dependency without a graph, an undecidable range, a weakened card with no chain, or chains only from dead code (reason `only_from_uncalled_code`). | `under_investigation` |
 | `not_analyzed` | The advisory is known to affect the dependency and no card covers it (reason `no_card`), or its card says the fix has no function-level sink, such as a dependency bump (reason `no_sink`, from `vuln.no_sink`). | no statement |
 
@@ -235,6 +235,23 @@ exhaustive. Without a chain, each of these makes the verdict `unknown` instead:
 | Only through an interface call with several implementations | `ambiguous_dispatch` |
 | Only through a call linked by name | `unresolved_dispatch` |
 | The route search hit a cap | `search_capped` |
+
+### Dependencies nothing enters
+
+The first five weaknesses above are about the card and the graph of the
+dependency: a flaw may sit in code the graph does not hold. None of that code
+runs when nothing calls into the dependency. With
+`RunConfig.EnteredComponents`, the stitch walks forward from every
+application function, used or not, over every edge it builds (typed,
+ambiguous dispatch, name-linked, classpath), and also counts a dependency as
+entered when any call in the closure names one of its functions, even a call
+it refuses to traverse. A dependency outside that set is not entered: its
+cards are `unreachable` with reason `dependency_not_entered`, partial or not.
+The rule is off when the application's call sites are missing or any
+component of the closure has no graph, since such a component could call
+anything. Code loaded by name at run time (a Python module named only in a
+settings string, `importlib`, a Node `require` of a computed path, Java
+reflection) is not seen, the same blind spot that a plain `unreachable` has.
 
 ### Code nothing calls
 
