@@ -38,7 +38,8 @@ const (
 	// Unknown: the analysis could not decide.
 	Unknown Verdict = "unknown"
 	// NotAnalyzed: the advisory is known to affect the dependency but no
-	// card covers it.
+	// card covers it (ReasonNoCard), or its card records that the fix has no
+	// function-level sink (ReasonNoSink).
 	NotAnalyzed Verdict = "not_analyzed"
 )
 
@@ -46,6 +47,7 @@ const (
 // search_capped, dependency_without_graph, ...).
 const (
 	ReasonNoCard                  = "no_card"
+	ReasonNoSink                  = "no_sink"
 	ReasonConditionsNotMet        = "conditions_not_met"
 	ReasonConditionsNotMetPartial = "conditions_not_met_partial_card"
 	ReasonPartialCard             = "partial_card"
@@ -237,6 +239,20 @@ func Analyze(ctx context.Context, in Input) (*Report, error) {
 				report.add(AdvisoryVerdict{Purl: key.Purl, Version: key.Version, Direct: dep.Direct, Advisory: id, Verdict: NotAnalyzed, Reason: ReasonNoCard})
 			}
 		}
+		// An advisory analysed as having no function-level sink: nothing to
+		// look for in the graph.
+		withSink := cards[:0]
+		for _, a := range cards {
+			if a.card.Provenance.NoSink == "" {
+				withSink = append(withSink, a)
+				continue
+			}
+			report.add(AdvisoryVerdict{
+				Purl: key.Purl, Version: key.Version, Direct: dep.Direct, Advisory: a.card.Advisory, Aliases: a.card.Aliases,
+				Severity: a.card.Severity, Verdict: NotAnalyzed, Reason: ReasonNoSink,
+			})
+		}
+		cards = withSink
 		if len(cards) == 0 {
 			continue
 		}

@@ -165,6 +165,21 @@ func TestGeneratorValidationRecordOnTargets(t *testing.T) {
 	}
 }
 
+func TestNoSinkCard(t *testing.T) {
+	old := `    targets: [{function: "acme.(run)#1", role: trigger}]`
+	body := strings.Replace(validBody, old, "    targets: []", 1)
+	body = strings.Replace(body, "vuln: {id: X-1}", "vuln: {id: X-1, no_sink: dependency bump}", 1)
+	set, err := loadOne(t, "vuln.X-1", body)
+	if err != nil || len(set.Cards) != 1 || set.Cards[0].Provenance.NoSink != "dependency bump" {
+		t.Fatalf("set = %+v, err = %v", set, err)
+	}
+	withTargets := strings.Replace(validBody, "vuln: {id: X-1}", "vuln: {id: X-1, no_sink: dependency bump}", 1)
+	set, err = loadOne(t, "vuln.X-1", withTargets)
+	if err != nil || len(set.Invalid) != 1 || !strings.Contains(set.Invalid[0].Error(), "no_sink") {
+		t.Fatalf("set = %+v, err = %v", set, err)
+	}
+}
+
 func TestAffectedForms(t *testing.T) {
 	body := strings.Replace(validBody, `[{introduced: "0", fixed: "1.0"}]`,
 		`[{introduced: "0", last_affected: "0.5"}, {type: SEMVER, events: [{introduced: "2.0.0"}, {fixed: "2.1.0"}]}, {versions: ["3.0", "3.1"]}]`, 1)

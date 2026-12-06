@@ -291,3 +291,14 @@ func TestAnalyzeSeveralCards(t *testing.T) {
 		t.Errorf("verdicts = %+v", r.Verdicts)
 	}
 }
+
+func TestNoSinkCardIsNotAnalyzed(t *testing.T) {
+	c := yamlCard(nil)
+	c.Targets = nil
+	c.Provenance.NoSink = "the fix only bumps the bundled libyaml"
+	r := mustAnalyze(t, yamlInput([]*Card{c}, loadCall(opaque(0, "f"), keyword(1, "Loader", "yaml.UnsafeLoader"))))
+	v := only(t, r)
+	if v.Verdict != NotAnalyzed || v.Reason != ReasonNoSink || v.Advisory != "GHSA-8q59-q68h-6hv4" || r.Summary[NotAnalyzed] != 1 {
+		t.Fatalf("verdict = %+v, summary = %v", v, r.Summary)
+	}
+}

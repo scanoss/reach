@@ -186,7 +186,7 @@ version, plus `NotAnalyzed` entries for advisories the caller names
 | `conditional` | A chain reaches a target but a condition is undetermined. | `under_investigation` |
 | `unreachable` | No chain reaches any target, every target resolved exactly, and nothing was suppressed or ambiguous; or a chain exists and the conditions are decided not met (reason `conditions_not_met`). | `not_affected` |
 | `unknown` | Ambiguous dispatch, a capped search, a dependency without a graph, an undecidable range, or a weakened card with no chain. | `under_investigation` |
-| `not_analyzed` | The advisory is known to affect the dependency and no card covers it (reason `no_card`). | no statement |
+| `not_analyzed` | The advisory is known to affect the dependency and no card covers it (reason `no_card`), or its card says the fix has no function-level sink, such as a dependency bump (reason `no_sink`, from `vuln.no_sink`). | no statement |
 
 Advisories whose card ranges exclude the pinned version are no finding at
 all: they are listed in `Report.NotAffectedVersion`, apart from the verdicts.

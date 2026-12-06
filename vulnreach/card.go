@@ -67,6 +67,11 @@ type Provenance struct {
 	Partial bool
 	// Unvalidated says no graph was available to check the targets.
 	Unvalidated bool
+	// NoSink, when set, says the advisory was analysed and has no
+	// function-level sink (a dependency bump, a build or configuration
+	// change), and why. Such a card has no targets and is reported
+	// NotAnalyzed with ReasonNoSink.
+	NoSink string
 }
 
 // Card is one advisory.
@@ -160,8 +165,11 @@ func parseCard(rec cardmatch.RuleRecord) (*Card, error) {
 			c.Provenance.Partial = true
 		}
 	}
-	if len(c.Targets) == 0 && !c.Provenance.Partial {
-		return nil, errAt("targets", "at least one target, or %s.partial: true", MetadataKey)
+	if c.Provenance.NoSink != "" && len(c.Targets) > 0 {
+		return nil, errAt(MetadataKey+".no_sink", "a card with no sink has no targets")
+	}
+	if len(c.Targets) == 0 && !c.Provenance.Partial && c.Provenance.NoSink == "" {
+		return nil, errAt("targets", "at least one target, or %s.partial: true, or %s.no_sink", MetadataKey, MetadataKey)
 	}
 	if v, ok := rec.Extra["conditions"]; ok && v != nil {
 		cond, err := parseCondition("conditions", v)
@@ -205,7 +213,7 @@ func parseProvenance(meta map[string]any) (Provenance, error) {
 	var err error
 	for key, dst := range map[string]*string{
 		"generator": &p.Generator, "model": &p.Model, "advisory_modified": &p.AdvisoryModified,
-		"validated_against": &p.ValidatedAgainst, "confidence": &p.Confidence,
+		"validated_against": &p.ValidatedAgainst, "confidence": &p.Confidence, "no_sink": &p.NoSink,
 	} {
 		if *dst, err = str(key); err != nil {
 			return p, err
