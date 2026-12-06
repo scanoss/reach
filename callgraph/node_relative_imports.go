@@ -36,10 +36,15 @@ func isNodeRelativeSpecifier(specifier string) bool {
 }
 
 // resolveNodeRelativeModule maps a relative specifier written in filePath, a
-// file of the package at packagePath, to a module path. It reports false for a
-// bare specifier (a package such as 'crypto') and for one that climbs above the
-// scanned tree, which keep their written form.
+// file of the package at packagePath, to a module path. A bare specifier a
+// tsconfig or jsconfig alias maps to a project file ('@/lib/a') resolves as
+// the relative specifier naming that file. It reports false for any other
+// bare specifier (a package such as 'crypto') and for one that climbs above
+// the scanned tree, which keep their written form.
 func resolveNodeRelativeModule(filePath, packagePath, specifier string) (string, bool) {
+	if aliased, ok := resolveNodeAliasSpecifier(filePath, specifier); ok {
+		specifier = aliased
+	}
 	if !isNodeRelativeSpecifier(specifier) {
 		return "", false
 	}

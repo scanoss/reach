@@ -139,7 +139,13 @@ import "strings"
 // graph-algo-py-43: an argument naming an imported class passes its qualified
 // name as its value (`Loader=FullLoader` after `from yaml import FullLoader`
 // passes yaml.FullLoader).
-const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "43"
+// graph-algo-py-44: the entry catalog marks Django commands, template tags,
+// checks, admin and form hooks and AppConfig.ready, aiohttp routes (also on an
+// app passed in as a parameter), graphene resolvers, pydantic validators,
+// SQLAlchemy events and alembic migrations as framework entries; a flat
+// project nested below the scan root that imports its own package by name is
+// keyed from its own directory.
+const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "44"
 
 // pythonGraphAlgoPrefix starts every Python graph algorithm id: a fragment
 // stamped with one is a Python graph.
@@ -512,7 +518,13 @@ const rustGraphAlgoPrefix = "graph-algo-rs-"
 // graph-algo-node-14: a relative import naming no file at the root of the
 // tree (`./crypto` with no crypto.ts) keeps its written specifier instead of
 // the joined path, which spelled a package's name.
-const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "14"
+//
+// graph-algo-node-15: a bare specifier a tsconfig.json or jsconfig.json alias
+// maps to a project file (`@/components/x` under paths `@/*`, or under
+// baseUrl) resolves to that file, as a relative specifier does; the entry
+// catalog marks Remix and React Router route module exports as framework
+// entries.
+const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "15"
 
 // nodeGraphAlgoPrefix starts every Node graph algorithm id: a fragment
 // stamped with one is a Node graph.
