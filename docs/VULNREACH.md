@@ -176,8 +176,11 @@ Values are compared as the call graph wrote them: quotes are ignored, and a
 qualified name matches its last segment (`yaml.FullLoader` matches
 `FullLoader`). A Python argument that names an imported class passes its
 qualified name, whatever alias the file used (`FullLoader` after `from yaml
-import FullLoader`, `y.UnsafeLoader` after `import yaml as y`); a parameter or
-local of the same name keeps its own value. A value missing from `in` is not
+import FullLoader`, `y.UnsafeLoader` after `import yaml as y`). A class that
+only a `from m import *` binds passes the binding module's public name
+(`SafeLoader` in pyyaml's `yaml/__init__.py` passes `yaml.SafeLoader`) when the
+module's exports resolve it to a class of the project. A parameter or local of
+the same name keeps its own value. A value missing from `in` is not
 met only when it is provably none of the listed values: a literal, an
 all-caps constant (`Cipher.ENCRYPT_MODE`), or a name of the target's own
 package (`yaml.SafeLoader` for `yaml.load`). A bare name or another

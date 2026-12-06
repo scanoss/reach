@@ -195,9 +195,10 @@ func pythonNamedValueSource(argNode *sitter.Node, src []byte, filePath string, a
 
 // pythonNamedValueRef keys expr by the module its first name binds: a
 // from-import names `<module>.<original>`, a module import names the module,
-// and a class of this module names `<this module>.<class>`. A first name the
-// module binds more than once, or the enclosing function binds at all,
-// resolves to nothing.
+// a class of this module names `<this module>.<class>`, and a bare name
+// only a `from m import *` can bind names `<this module>.<name>`. A first
+// name the module binds more than once, or the enclosing function binds at
+// all, resolves to nothing.
 func pythonNamedValueRef(expr string, analysis *FileAnalysis, bindings pythonBindings, fw *pythonFileWalk) *nameRef {
 	for _, segment := range strings.Split(expr, ".") {
 		if !isSimplePythonIdentifier(segment) {
@@ -209,6 +210,7 @@ func pythonNamedValueRef(expr string, analysis *FileAnalysis, bindings pythonBin
 		return nil
 	}
 	key, imported := pythonImportKey(first, analysis)
+	starred := false
 	switch {
 	case imported && fw.moduleSources.boundOnlyBy(first, pythonBoundImport):
 		if !dotted && !analysis.FromImports[first] {
@@ -216,6 +218,10 @@ func pythonNamedValueRef(expr string, analysis *FileAnalysis, bindings pythonBin
 		}
 	case !imported && dotted && fw.moduleSources.boundOnlyBy(first, pythonBoundClass):
 		key = analysis.PackagePath + "." + first
+	case !imported && !dotted && len(analysis.WildcardImports) > 0 && fw.moduleSources.unbound(first):
+		// Only `from m import *` can bind it: the module's own name for it,
+		// which the fold keeps when the module's exports confirm a class.
+		key, starred = analysis.PackagePath+"."+first, true
 	default:
 		return nil
 	}
@@ -223,8 +229,8 @@ func pythonNamedValueRef(expr string, analysis *FileAnalysis, bindings pythonBin
 		key += "." + rest
 	}
 	ref := &nameRef{expr: expr, tiers: [][]string{{key}}, placeholder: true}
-	if imported && pythonSymbolName(key) {
-		ref.symbol = key
+	if (imported || starred) && pythonSymbolName(key) {
+		ref.symbol, ref.starred = key, starred
 	}
 	return ref
 }

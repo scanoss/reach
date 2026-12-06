@@ -121,6 +121,11 @@ func (s *pythonLocalSources) boundOnlyBy(name string, kind pythonBindingKind) bo
 	return e != nil && e.bindings == 1 && e.kind == kind
 }
 
+// unbound reports whether no statement of the index binds name.
+func (s *pythonLocalSources) unbound(name string) bool {
+	return !s.all && s.byName[name] == nil
+}
+
 func (s *pythonLocalSources) entry(name string) *pythonLocalSource {
 	s.tick()
 	if s.byName == nil {

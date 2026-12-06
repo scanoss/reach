@@ -148,7 +148,11 @@ import "strings"
 // graph-algo-py-45: a function a serverless.yml or AWS SAM template names as
 // a Lambda handler, and a route or handler Powertools for AWS Lambda
 // decorates, is a framework entry.
-const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "45"
+// graph-algo-py-46: an argument naming a class only a `from m import *`
+// binds (`load(stream, SafeLoader)` in pyyaml's yaml/__init__.py) passes the
+// module's public name for it (yaml.SafeLoader) when the module's exports
+// resolve it to a class of the project.
+const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "46"
 
 // pythonGraphAlgoPrefix starts every Python graph algorithm id: a fragment
 // stamped with one is a Python graph.
