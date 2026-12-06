@@ -188,9 +188,11 @@ func strongestEvidence(walks []tierWalk) RouteEvidence {
 }
 
 // noCallersOnly reports whether every root of the routes that support the
-// verdict is an application function nothing calls (RootKindNoCallers). The
-// supporting routes are those free of name_only edges when there are any, and
-// every route otherwise.
+// verdict is an application function nothing calls (RootKindNoCallers) and
+// whose liveness nobody judged: a root in a module with an entry point
+// survived the dead-code judgement, so something may run it. The supporting
+// routes are those free of name_only edges when there are any, and every
+// route otherwise.
 func noCallersOnly(walks []tierWalk) bool {
 	supporting := walks[len(walks)-1].walk
 	for _, tw := range walks {
@@ -203,7 +205,7 @@ func noCallersOnly(walks []tierWalk) bool {
 		return false
 	}
 	for key := range supporting.reach.Terminal {
-		if supporting.rootKinds[key] != RootKindNoCallers {
+		if supporting.rootKinds[key] != RootKindNoCallers || supporting.liveRoots[key] {
 			return false
 		}
 	}

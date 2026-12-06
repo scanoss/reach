@@ -61,6 +61,11 @@ type Fragment struct {
 	// function nothing calls.
 	EntryKinds map[string]string
 
+	// DeadIfUncalled holds the functions the producer judged dead code when
+	// nothing calls them (graph-fragment-1.41+). Nil when the producer did not
+	// record the judgement, non-nil, even if empty, when it did.
+	DeadIfUncalled map[string]bool
+
 	// AbstractMethods is true when the producer marked every function
 	// declared without a body Abstract (graph-fragment-1.24+, Java): a
 	// function not marked then has a body of its own. False for older
@@ -736,6 +741,10 @@ type Result struct {
 	// rootKinds is the root_kind of each chain root (entry-rooted stitch only);
 	// a root absent from it has no kind to claim (see classifyRootKinds).
 	rootKinds map[graphNode]string
+
+	// liveRoots are the no_callers roots the root fragment's dead-code
+	// judgement keeps live; they never make a finding no_callers_only.
+	liveRoots map[graphNode]bool
 
 	// unresolvedDispatchOps are the crypto-op nodes the root reaches only
 	// through a name_only edge. Such a finding reads unknown with

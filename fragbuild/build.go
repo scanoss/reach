@@ -57,6 +57,7 @@ func NewScanMetadata(ecosystem, rootModule string, hasGraph bool) graphfrag.Grap
 		GraphAlgoVersion: graphfrag.GraphAlgoVersionFor(ecosystem),
 		ExportedAt:       time.Now().UTC().Format(time.RFC3339),
 		EntryKinds:       hasGraph,
+		DeadIfUncalled:   hasGraph,
 		AbstractMethods:  hasGraph && (ecosystem == EcosystemJava || ecosystem == EcosystemPython || ecosystem == EcosystemRust),
 	}
 }

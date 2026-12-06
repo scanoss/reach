@@ -21,22 +21,38 @@ const (
 // all. A root of a fragment without entry-kind data (graph-fragment-1.13 and
 // older) gets no kind: the function may well be a framework entry the
 // producer could not mark, so reading it as no_callers would understate it.
-func classifyRootKinds(rootFragment *Fragment, roots []graphNode) map[graphNode]string {
-	kinds := make(map[graphNode]string, len(roots))
+//
+// live holds the no_callers roots the fragment's dead-code judgement keeps
+// live (LiveFunctions): a method a base type may dispatch to, a decorated
+// function, a callback. They keep root_kind no_callers, since nothing in the
+// graph calls them, but they are not evidence that only dead code reaches a
+// finding.
+func classifyRootKinds(rootFragment *Fragment, roots []graphNode) (kinds map[graphNode]string, live map[graphNode]bool) {
+	kinds = make(map[graphNode]string, len(roots))
+	liveFns, judged := LiveFunctions(rootFragment)
 	for _, node := range roots {
 		switch kind := rootFragment.EntryKinds[node.Function]; {
 		case kind == RootKindMain || kind == RootKindFrameworkEntry:
 			kinds[node] = kind
 		case kind == "" && rootFragment.EntryKinds != nil:
 			kinds[node] = RootKindNoCallers
+			if judged && liveFns[node.Function] {
+				if live == nil {
+					live = make(map[graphNode]bool)
+				}
+				live[node] = true
+			}
 		}
 	}
-	return kinds
+	return kinds, live
 }
 
 // noCallersOnly reports whether every root that reaches the anchor is a
 // no_callers root, which is the live export's analysis.no_callers_only: the
-// crypto is reached only from application code nothing calls. The stitched
+// crypto is reached only from application code nothing calls. When the root
+// fragment judged its dead code (graph-fragment-1.41), a no_callers root it
+// keeps live (see classifyRootKinds) makes the answer false: code a framework
+// or a base type may run is not dead code. The stitched
 // graph holds no name_only edge, so its roots are the live "supporting" ones.
 //
 // The anchor itself is not a root when nothing calls it and it is no entry
@@ -58,7 +74,7 @@ func (r *Result) noCallersOnly(anchor graphNode) bool {
 		if node == anchor && kind == RootKindNoCallers {
 			continue
 		}
-		if kind != RootKindNoCallers {
+		if kind != RootKindNoCallers || r.liveRoots[node] {
 			return false
 		}
 		roots++

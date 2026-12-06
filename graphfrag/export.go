@@ -305,7 +305,12 @@ import (
 // dependency is keyed on the caller's own namespace, which no dependency
 // graph holds. A fragment before 1.40 carries none, and such a call resolves
 // only when the caller's own graph declares the type.
-const SchemaVersion = "graph-fragment-1.40"
+//
+// 1.41 adds dead_if_uncalled on a function and scan_metadata.dead_if_uncalled:
+// the producer's judgement that an application function nothing calls is
+// dead code rather than a root (callgraph.Tracer.DeadIfUncalled). A fragment
+// before 1.41 carries none, and every function nothing calls may be a root.
+const SchemaVersion = "graph-fragment-1.41"
 
 // GraphAlgoVersion identifies the callgraph-CONSTRUCTION algorithm version. It
 // is independent of the binary version (cf_version) and the wire schema
@@ -1391,6 +1396,11 @@ type GraphFragmentScanMetadata struct {
 	// functions it recognized as entry points. False means the fragment has no
 	// entry-kind data, which differs from data that names no entry point.
 	EntryKinds bool `json:"entry_kinds,omitempty"`
+	// DeadIfUncalled (1.41+) is true when the producer recorded
+	// dead_if_uncalled on the functions it judged dead code when nothing calls
+	// them. False means the fragment has no such data: every function nothing
+	// calls may then be a root.
+	DeadIfUncalled bool `json:"dead_if_uncalled,omitempty"`
 	// SharedEntryCalls, ImplicitSourceFiles, DerivedFunctionNames and
 	// DerivedTargetNames (1.22)
 	// say what the document left out for readers to restore (elide.go).
@@ -1437,6 +1447,12 @@ type GraphFragmentFunction struct {
 	// producing scan recognized as an entry point: a program entry, or a method
 	// a framework or the runtime calls, which no call edge leads to.
 	EntryKind string `json:"entry_kind,omitempty"`
+	// DeadIfUncalled (1.41+) marks a function the producing scan judged dead
+	// code when no application code calls it: its module has an entry point,
+	// and nothing refers to it, decorates it or may dispatch to it. A function
+	// nothing calls without the mark may be invoked by code the graph has no
+	// edge for and is read as a root.
+	DeadIfUncalled bool `json:"dead_if_uncalled,omitempty"`
 	// Abstract (1.24+) marks a function declared without a body, read with
 	// scan_metadata.abstract_methods.
 	Abstract bool `json:"abstract,omitempty"`

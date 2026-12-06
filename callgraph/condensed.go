@@ -141,6 +141,11 @@ type reverseWalk struct {
 	reach     graphwalk.Reachable[string]
 	condensed graphwalk.Condensed[string]
 	rootKinds map[string]RootKind
+	// liveRoots are the no_callers roots in a module with an entry point. The
+	// root scope drops the uncalled functions it judges dead there, so these
+	// are the ones a framework, a base type or a callback may still run, and
+	// they never make a finding no_callers_only.
+	liveRoots map[string]bool
 	// truncated reports that the depth limit stopped the walk at a function
 	// that is not a chain root, so routes through it were never seen.
 	truncated bool
@@ -198,6 +203,12 @@ func (t *Tracer) walk(target FunctionID, userPackages map[string]bool, maxDepth 
 		mark, ok := t.entryMark(t.graph.Functions[key], isUserType)
 		if !ok {
 			mark.Kind = RootKindNoCallers
+			if t.uncalledJudged(key, userPackages) {
+				if out.liveRoots == nil {
+					out.liveRoots = map[string]bool{}
+				}
+				out.liveRoots[key] = true
+			}
 		}
 		out.rootKinds[key] = mark.Kind
 	}
@@ -285,10 +296,12 @@ type CondensedTrace struct {
 	// name_only edge. Chains holds the strongest routes first.
 	Evidence RouteEvidence
 	// NoCallersOnly reports that every root of the routes supporting the
-	// verdict is an application function nothing calls (RootKindNoCallers):
-	// the crypto is reached only from code with no known callers. The
-	// supporting routes are those free of name_only edges, or every route when
-	// none is.
+	// verdict is an application function nothing calls (RootKindNoCallers)
+	// in a module without an entry point: the crypto is reached only from
+	// code with no known callers. A no_callers root in a module with an entry
+	// point survived the dead-code judgement (a callback, a method a base type
+	// dispatches to) and turns it off. The supporting routes are those free of
+	// name_only edges, or every route when none is.
 	NoCallersOnly bool
 }
 

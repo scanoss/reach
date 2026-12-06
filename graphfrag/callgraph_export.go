@@ -193,7 +193,11 @@ type ExportFindingAnalysis struct {
 	// application function nothing in the application calls (root_kind
 	// no_callers): the crypto is reached only from code with no known callers.
 	// The stitched export sets it only when the root fragment recorded entry
-	// kinds (graph-fragment-1.14+); it never claims it otherwise.
+	// kinds (graph-fragment-1.14+); it never claims it otherwise. A root the
+	// dead-code judgement kept live (a callback, a decorated function, a
+	// method a base type may dispatch to) turns it off: on the live export
+	// any no_callers root in a module with an entry point, on the stitched
+	// one any root LiveFunctions keeps (graph-fragment-1.41+).
 	NoCallersOnly bool `json:"no_callers_only,omitempty"`
 }
 
