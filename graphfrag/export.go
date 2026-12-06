@@ -504,7 +504,11 @@ const SchemaVersion = "graph-fragment-1.41"
 // factory's result by it only, so a stored graph of a component whose
 // factories build one class must be mined again for the narrowing (one
 // without it keeps every candidate, as before).
-const GraphAlgoVersion = "graph-algo-40"
+//
+// graph-algo-41: the entry catalog marks Netflix DGS and Spring for GraphQL
+// data fetchers and Android component lifecycle callbacks as framework
+// entries.
+const GraphAlgoVersion = "graph-algo-41"
 
 // GraphFragmentExport is the on-the-wire JSON shape emitted by
 // `crypto-finder scan --export-graph-fragment` for a single component. It is a

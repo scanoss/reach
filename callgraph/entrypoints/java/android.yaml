@@ -1,0 +1,21 @@
+schema_version: "1"
+language: java
+framework:
+  name: android
+  description: "Android component lifecycle callbacks the system calls on activities, fragments, services, broadcast receivers, content providers and the application, often written without @Override."
+entries:
+  - shape: supertype
+    from: [android.app, androidx.appcompat.app, androidx.activity, androidx.core.app, androidx.fragment.app]
+    types: [Activity, AppCompatActivity, ComponentActivity, FragmentActivity, ListActivity, Fragment, DialogFragment,
+            Service, IntentService, Application]
+    names: [onCreate, onStart, onRestart, onResume, onPause, onStop, onDestroy, onNewIntent, onActivityResult,
+            onRequestPermissionsResult, onSaveInstanceState, onRestoreInstanceState, onConfigurationChanged,
+            onCreateOptionsMenu, onOptionsItemSelected, onBackPressed,
+            onCreateView, onViewCreated, onAttach, onDetach, onDestroyView, onCreateDialog,
+            onStartCommand, onBind, onUnbind, onHandleIntent, onTerminate, onLowMemory, onTrimMemory]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [android.content]
+    types: [BroadcastReceiver, ContentProvider]
+    names: [onReceive, onCreate, query, insert, update, delete, getType]
+    root_kind: framework_entry
