@@ -25,4 +25,5 @@ var AllowedModules = []string{
 	"github.com/scanoss/crypto-pqc-dataset",
 	"github.com/smacker/go-tree-sitter",
 	"go.yaml.in/yaml/v3",
+	"golang.org/x/mod",
 }
