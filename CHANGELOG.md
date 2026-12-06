@@ -115,6 +115,15 @@ pull requests.
 
 ### Fixed
 
+- Go: a method called directly on the result of a call
+  (`jwt.NewParser().ParseUnverified(tok, claims)`, `x.F().M()`, longer chains)
+  is typed from that call's result type, from the contracts, an in-corpus
+  declaration or a read dependency package, as a call on a local bound from it
+  already was. Before, the link stayed untyped and a stitched verdict through
+  it ended `unknown` (`unresolved_dispatch`). A result type that is unknown
+  (a generic result, an unread producer) or names an in-corpus type without
+  that method keeps the link untyped. The Go graph algorithm id is now
+  `graph-algo-go-16`.
 - `appreach.StitchWithContext` fails at once with the context's error when the
   context is already done. Before, a stitch that finished first could win the
   race and the canceled run succeeded, which made `TestRunCancelled` flaky.

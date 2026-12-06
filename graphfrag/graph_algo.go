@@ -561,7 +561,11 @@ const nodeGraphAlgoPrefix = "graph-algo-node-"
 // and case clauses (GoBlocks) and its assignments to plain names (GoValues of
 // kind assign, graph-fragment-1.36); a function returning a composite literal
 // (`&T{...}`, `T{}`) gets an EXPRESSION return source holding it as written.
-const GraphAlgoVersionGo = goGraphAlgoPrefix + "15"
+// graph-algo-go-16: a method called directly on a call's result
+// (`jwt.NewParser().ParseUnverified(...)`, longer chains too) is typed from
+// that call's result type like one on a local bound from it, so it no longer
+// leaves the call untyped.
+const GraphAlgoVersionGo = goGraphAlgoPrefix + "16"
 
 // goGraphAlgoPrefix starts every Go graph algorithm id: a fragment stamped
 // with one is a Go graph.

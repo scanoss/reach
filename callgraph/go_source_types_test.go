@@ -141,3 +141,117 @@ func TestGoSourcePackage_TypeParamsAndStrayFiles(t *testing.T) {
 		t.Errorf("Open result %q, want the package's own *Box", got)
 	}
 }
+
+const goChainedDep = `package dep
+
+type Parser struct{}
+
+func NewParser() *Parser { return &Parser{} }
+
+func (p *Parser) Parse(s string) (string, error) { return s, nil }
+
+func (p *Parser) Strict() *Parser { return p }
+
+type Sealer interface{ Seal([]byte) []byte }
+
+func NewSealer() Sealer { return nil }
+
+func Make[T any]() *T { return new(T) }
+`
+
+const goChainedApp = `package app
+
+import "example.com/dep"
+
+type Local struct{}
+
+func newLocal() *Local { return &Local{} }
+
+func (l *Local) Run() {}
+
+type Inner struct{}
+
+func (i Inner) Hidden() {}
+
+type Outer struct{ Inner }
+
+func newOuter() *Outer { return &Outer{} }
+
+func newGeneric[T any]() *T { return new(T) }
+
+func chained(tok string) {
+	dep.NewParser().Parse(tok)
+	dep.NewParser().Strict().Strict().Parse(tok)
+	p := dep.NewParser()
+	p.Strict().Parse(tok)
+	dep.NewSealer().Seal(nil)
+	newLocal().Run()
+	newOuter().Hidden()
+	newGeneric[Local]().Run()
+	dep.Make[int]().Run()
+	dep.Missing().Run()
+}
+`
+
+// TestGoSourceTypeResolver_ChainedReceivers: a method called directly on a
+// call's result is typed like one on a local bound from that result
+// (`dep.NewParser().Parse(tok)` like `p := dep.NewParser(); p.Parse(tok)`),
+// through longer chains, from a dependency's declarations or an in-corpus
+// producer. A link whose receiver type is unknown (a generic result, a
+// producer nothing declares) or whose method the in-corpus type does not
+// declare (promoted from an embedded field) keeps its untyped callee.
+func TestGoSourceTypeResolver_ChainedReceivers(t *testing.T) {
+	root := t.TempDir()
+	depDir, appDir := filepath.Join(root, "dep"), filepath.Join(root, "app")
+	writeGoTree(t, depDir, map[string]string{"dep.go": goChainedDep})
+	writeGoTree(t, appDir, map[string]string{"app.go": goChainedApp})
+	builder := NewBuilderForEcosystem("go", NewGoParser())
+	builder.SetTypeResolver(NewGoSourceTypeResolver([]GoSourceRoot{{Dir: depDir, Module: "example.com/dep"}}))
+	graph, err := builder.BuildFromDirectories([]PackageDir{{Dir: appDir, ImportPath: "example.com/app"}}, nil)
+	if err != nil {
+		t.Fatalf("BuildFromDirectories: %v", err)
+	}
+	const caller = "example.com/app.chained"
+	fn := graph.Functions[caller]
+	if fn == nil {
+		t.Fatalf("no %s in the graph", caller)
+	}
+	got := map[string]string{}
+	for i := range fn.Calls {
+		c := &fn.Calls[i]
+		got[c.Raw] = c.Callee.String()
+		if iface := graph.GoInterfaceCall(c); iface != (c.Raw == "dep.NewSealer().Seal") {
+			t.Errorf("%s: GoInterfaceCall = %v, want it only for the call on the interface value", c.Raw, iface)
+		}
+	}
+	for raw, want := range map[string]string{
+		"dep.NewParser().Parse":                   "example.com/dep.(*Parser).Parse",
+		"dep.NewParser().Strict":                  "example.com/dep.(*Parser).Strict",
+		"dep.NewParser().Strict().Strict":         "example.com/dep.(*Parser).Strict",
+		"dep.NewParser().Strict().Strict().Parse": "example.com/dep.(*Parser).Parse",
+		"p.Strict().Parse":                        "example.com/dep.(*Parser).Parse",
+		"dep.NewSealer().Seal":                    "example.com/dep.(Sealer).Seal",
+		"newLocal().Run":                          "example.com/app.(*Local).Run",
+	} {
+		if got[raw] != want {
+			t.Errorf("%s -> %q, want %q (all: %v)", raw, got[raw], want, got)
+		}
+		if got[raw] == want && !goHasCaller(graph, want, caller) {
+			t.Errorf("%s: %s has no caller %s", raw, want, caller)
+		}
+		// An edge with no resolution entry reads as exact.
+		if kind, ok := goEdgeKind(graph, caller, want); ok && kind != EdgeKindExact {
+			t.Errorf("%s: edge kind %q, want exact", raw, kind)
+		}
+	}
+	for _, raw := range []string{
+		"newOuter().Hidden",
+		"newGeneric[Local]().Run",
+		"dep.Make[int]().Run",
+		"dep.Missing().Run",
+	} {
+		if callee, ok := got[raw]; !ok || callee != "Run" && callee != "Hidden" {
+			t.Errorf("%s -> %q (found %v), want the untyped callee kept", raw, callee, ok)
+		}
+	}
+}
