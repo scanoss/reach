@@ -218,6 +218,22 @@ func TestBuilder_PythonMarkerDirectoryKeepsPrefixUnlessItIsAProjectRoot(t *testi
 			t.Fatalf("kept prefix broke: %v callers=%v", sortedFunctionKeys(g.Functions), g.Callers[key])
 		}
 	})
+	t.Run("flat project whose files import its own package", func(t *testing.T) {
+		t.Parallel()
+		// backend/app of a full-stack template: hatchling finds app by the
+		// project name, and the code spells it as app.
+		g := buildPythonTree(t, map[string]string{
+			"backend/pyproject.toml":  "[project]\nname = \"app\"\n",
+			"backend/app/__init__.py": "",
+			"backend/app/scanner.py":  nestedScannerSrc,
+			"backend/app/cli.py":      "from app.scanner import Scanner\n\n\ndef go(p):\n    return Scanner().scan(p)\n",
+			"backend/tests/test_x.py": "def test_x():\n    return 1\n",
+		}, "")
+		key := "app.scanner.(Scanner).scan"
+		if !graphHasKey(g, key) || !slices.Contains(g.Callers[key], "app.cli.go") {
+			t.Fatalf("not re-rooted: %v callers=%v", sortedFunctionKeys(g.Functions), g.Callers[key])
+		}
+	})
 	t.Run("manifest packages declaration is enough", func(t *testing.T) {
 		t.Parallel()
 		g := buildPythonTree(t, map[string]string{

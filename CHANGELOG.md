@@ -7,6 +7,14 @@ pull requests.
 
 ## [Unreleased]
 
+### Fixed
+
+- A Python project nested below the scan root with a flat layout and a
+  manifest that declares no packages (`backend/pyproject.toml` beside
+  `backend/app/`) is re-rooted when its own files import its package by name
+  (`from app import crud`). Before, its modules kept the `backend.` prefix and
+  every cross-module call in it linked to nothing.
+
 ### Added
 
 - `cardmatch`: `Options.SkipBadCards` leaves out a card `Load` cannot read
