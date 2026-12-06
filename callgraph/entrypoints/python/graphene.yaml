@@ -1,0 +1,11 @@
+schema_version: "1"
+language: python
+framework:
+  name: graphene
+  description: "Graphene field resolvers (resolve_<field>) and mutations (mutate), which the schema calls by name."
+entries:
+  - shape: supertype
+    from: [graphene]
+    names: ["resolve_*", mutate]
+    hook: true
+    root_kind: framework_entry

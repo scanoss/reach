@@ -1,0 +1,11 @@
+schema_version: "1"
+language: python
+framework:
+  name: sqlalchemy
+  description: "SQLAlchemy event listeners (@event.listens_for) and attribute validators (@validates)."
+entries:
+  - shape: decorator
+    from: [sqlalchemy]
+    names: [listens_for, validates]
+    hook: true
+    root_kind: framework_entry

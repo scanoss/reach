@@ -51,6 +51,21 @@ pull requests.
   a run may execute, over-approximated: entry points, uncalled functions not
   judged dead, methods not judged dead, and everything they call. It is the
   liveness vulnreach and the crypto export share.
+- Python entry points:
+  - Django management commands (`handle`, `add_arguments`), template tags and
+    filters a `template.Library` registers, system checks, admin actions,
+    `display` methods and list filters, form `clean` and `clean_<field>`, and
+    `AppConfig.ready`.
+  - aiohttp: `router.add_get("/x", h)` and its siblings, also on a router or
+    app passed in as a parameter (`def setup_routes(app)`), `web.get("/x", h)`
+    route definitions, `RouteTableDef` decorators and `web.View` methods.
+  - graphene `resolve_<field>` and `mutate`, pydantic validators and
+    serializers, SQLAlchemy `@event.listens_for` and `@validates`.
+- Entry-point catalog fields: `receiver: any` lets a registration call match
+  by name alone when its receiver has no known origin (only for names no other
+  framework uses), `hook: true` marks a callback (a validator, a template
+  filter) that is an entry point but does not make its module a program, and
+  a supertype's names may be patterns that keep a prefix (`resolve_*`).
 - `vulnreach` (with `vulnreach/affected`): the vulnerability domain over `appreach`.
   Loads `scanoss-cards/3` cards with the `vuln` metadata key and the `affected`,
   `targets` and `conditions` rule keys, attaches their targets to the library

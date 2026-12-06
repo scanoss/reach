@@ -2,7 +2,7 @@ schema_version: "1"
 language: python
 framework:
   name: django
-  description: "Django views a URL pattern names (path, re_path, url), the HTTP methods of class-based views, and signal receivers, and the class body of a migration under a migrations directory."
+  description: "Django views a URL pattern names (path, re_path, url), the HTTP methods of class-based views, signal receivers, the class body of a migration under a migrations directory, management commands, template tags and filters, system checks, admin actions and list filters, form clean methods and AppConfig.ready."
 entries:
   - shape: registration_call
     from: [django.urls, django.conf.urls]
@@ -22,4 +22,42 @@ entries:
     names: ["<clinit>"]
     types: [Migration]
     directory: migrations
+    root_kind: framework_entry
+  - shape: supertype
+    from: [django.core.management]
+    types: [BaseCommand, AppCommand, LabelCommand]
+    names: [handle, add_arguments, handle_app_config, handle_label]
+    root_kind: framework_entry
+  - shape: decorator
+    from: [django.template]
+    names: [filter, simple_tag, inclusion_tag, tag, simple_block_tag]
+    hook: true
+    root_kind: framework_entry
+  - shape: decorator
+    from: [django.core.checks]
+    names: [register]
+    hook: true
+    root_kind: framework_entry
+  - shape: decorator
+    from: [django.contrib.admin]
+    names: [display, action]
+    hook: true
+    root_kind: framework_entry
+  - shape: supertype
+    from: [django.contrib.admin]
+    types: [SimpleListFilter, ListFilter, FieldListFilter]
+    names: [lookups, queryset, choices, expected_parameters]
+    hook: true
+    root_kind: framework_entry
+  - shape: supertype
+    from: [django.forms]
+    types: [Form, ModelForm, BaseForm, BaseModelForm]
+    names: [clean, "clean_*"]
+    hook: true
+    root_kind: framework_entry
+  - shape: supertype
+    from: [django.apps]
+    types: [AppConfig]
+    names: [ready]
+    hook: true
     root_kind: framework_entry

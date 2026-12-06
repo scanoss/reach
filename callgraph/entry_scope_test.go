@@ -553,3 +553,48 @@ Card.Title = function CardTitle() { return digest("x"); };
 module.exports = { Card };
 `)}.trace(t), "CardTitle")
 }
+
+// TestUncalledRoots_HooksLeaveALibraryALibrary: a pydantic validator is an
+// entry point, but libraries declare validators too, so a module whose only
+// entries are hooks keeps its uncalled public functions as roots. A route in
+// the same module makes it a program, and the uncalled helper is dead again.
+func TestUncalledRoots_HooksLeaveALibraryALibrary(t *testing.T) {
+	t.Parallel()
+	files := func(extra string) map[string]string {
+		return map[string]string{
+			"pyproject.toml":  "[project]\nname = \"lib\"\n",
+			"lib/__init__.py": "",
+			"lib/models.py": `from pydantic import BaseModel, field_validator
+
+
+class User(BaseModel):
+    name: str
+
+    @field_validator("name")
+    def check_name(cls, v):
+        return v
+`,
+			"lib/crypto.py": `import hashlib
+
+
+def fingerprint(data):
+    return digest(data)
+
+
+def digest(data):
+    return hashlib.sha256(data).digest()
+`,
+			"lib/web.py": extra,
+		}
+	}
+	wantNoCallersRoot(t, scopeCase{ecosystem: ecosystemPython, parser: pythonParser, target: "digest", files: files("")}.trace(t), "fingerprint")
+	wantUnreachable(t, scopeCase{ecosystem: ecosystemPython, parser: pythonParser, target: "digest", files: files(`from flask import Flask
+
+app = Flask(__name__)
+
+
+@app.get("/")
+def index():
+    return "ok"
+`)}.trace(t))
+}

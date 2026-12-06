@@ -1,0 +1,11 @@
+schema_version: "1"
+language: python
+framework:
+  name: pydantic
+  description: "pydantic validators and serializers a model runs: @field_validator, @model_validator, @field_serializer, @model_serializer, and v1 @validator and @root_validator."
+entries:
+  - shape: decorator
+    from: [pydantic]
+    names: [field_validator, model_validator, field_serializer, model_serializer, validator, root_validator]
+    hook: true
+    root_kind: framework_entry
