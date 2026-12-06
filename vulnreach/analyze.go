@@ -51,6 +51,11 @@ const (
 	ReasonConditionsNotMet        = "conditions_not_met"
 	ReasonConditionsNotMetPartial = "conditions_not_met_partial_card"
 	ReasonPartialCard             = "partial_card"
+	// ReasonDependencyNotEntered is an unreachable verdict that holds although
+	// the card is partial or some targets are missing from the graph: no code
+	// of the closure calls into the dependency at all, so none of its code
+	// runs, wherever the flaw sits in it.
+	ReasonDependencyNotEntered    = "dependency_not_entered"
 	ReasonUnresolvedTargets       = "unresolved_targets"
 	ReasonNoTargetResolved        = "no_target_resolved"
 	ReasonLenientTargetResolution = "lenient_target_resolution"
@@ -342,15 +347,16 @@ func (r *Report) analyze(ctx context.Context, in Input, pins appreach.Pins, frag
 	closure := appreach.NewClosure(appreach.Input{
 		Keys: pins.Keys(), Direct: pins.Direct(), Edges: edges, Fragments: probed, CallSites: in.CallSites,
 	})
-	out, err := closure.Run(ctx, appreach.RunConfig{SelectorCalls: plan.Calls})
+	out, err := closure.Run(ctx, appreach.RunConfig{SelectorCalls: plan.Calls, EnteredComponents: true})
 	if err != nil {
 		return err
 	}
+	notEntered := notEnteredDependencies(in, pins, out)
 	facts := plan.Facts(closure, out)
 	chains := chainsByID(out)
 	uncalled := uncalledCode(in.CallSites)
 	for _, a := range work {
-		r.add(decide(a, closure, out, facts, chains, uncalled, maxChains))
+		r.add(decide(a, closure, out, facts, chains, uncalled, notEntered, maxChains))
 	}
 	return nil
 }
@@ -364,7 +370,7 @@ func chainsByID(out *appreach.Outcome) map[string][]gf.FindingChain {
 }
 
 // decide applies the verdict rules to one card.
-func decide(a *analysis, closure *appreach.Closure, out *appreach.Outcome, facts *StitchFacts, chains map[string][]gf.FindingChain, uncalled map[string]bool, maxChains int) AdvisoryVerdict {
+func decide(a *analysis, closure *appreach.Closure, out *appreach.Outcome, facts *StitchFacts, chains map[string][]gf.FindingChain, uncalled map[string]bool, notEntered map[ComponentKey]bool, maxChains int) AdvisoryVerdict {
 	card := a.card
 	v := AdvisoryVerdict{
 		Purl: a.key.Purl, Version: a.key.Version, Direct: a.dep.Direct, Advisory: card.Advisory, Aliases: card.Aliases,
@@ -465,13 +471,39 @@ func decide(a *analysis, closure *appreach.Closure, out *appreach.Outcome, facts
 	case appreach.VerdictUnknown:
 		v.Verdict, v.Reason = Unknown, reason
 	default:
-		if caveat != "" {
-			v.Verdict, v.Reason = Unknown, caveat
-		} else {
+		switch {
+		case caveat == "":
 			v.Verdict = Unreachable
+		case notEntered[a.key]:
+			v.Verdict, v.Reason = Unreachable, ReasonDependencyNotEntered
+		default:
+			v.Verdict, v.Reason = Unknown, caveat
 		}
 	}
 	return v
+}
+
+// notEnteredDependencies returns the closure's dependencies no code of the
+// closure calls into (graphfrag Result.Entered). Nil unless the application's
+// call sites are known and every component of the closure has a graph: a
+// component without one could call anything.
+func notEnteredDependencies(in Input, pins appreach.Pins, out *appreach.Outcome) map[ComponentKey]bool {
+	if in.CallSites == nil {
+		return nil
+	}
+	keys := pins.Keys()
+	for _, k := range keys {
+		if _, ok := in.Fragments[k]; !ok {
+			return nil
+		}
+	}
+	notEntered := map[ComponentKey]bool{}
+	for _, k := range keys {
+		if !out.Result.Entered(k) {
+			notEntered[k] = true
+		}
+	}
+	return notEntered
 }
 
 // placedLater reports whether the card's partial mark comes from targets the

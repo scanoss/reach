@@ -7,6 +7,16 @@ pull requests.
 
 ## [Unreleased]
 
+### Added
+
+- vulnreach: a card on a dependency that no code of the closure calls into
+  is `unreachable` with reason `dependency_not_entered`, also when the card is
+  partial or some targets are missing from the graph. Before, it was
+  `unknown/partial_card` even for a package the application never imports.
+  The rule is off when any component of the closure has no graph.
+  graphfrag gains `StitchOptions.EnteredComponents` and `Result.Entered`,
+  and appreach gains `RunConfig.EnteredComponents`.
+
 ### Fixed
 
 - A Go program whose own directory sits below a `testdata` directory, such as

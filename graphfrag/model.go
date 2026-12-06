@@ -686,6 +686,9 @@ type Result struct {
 	// suppressedAny is whether the policy refused any edge, recorded or not
 	// (StitchOptions.SuppressedSummaryOnly).
 	suppressedAny bool
+	// enteredComponents holds the components the root's code enters, nil
+	// when StitchOptions.EnteredComponents was unset (stitch_entered.go).
+	enteredComponents map[ComponentKey]bool
 
 	// composedEntryPoints are root-component functions proven (via the stitched
 	// adjacency) to reach a dependency's mine-time entry points; served as
