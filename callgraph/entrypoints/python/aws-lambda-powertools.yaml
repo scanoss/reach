@@ -1,0 +1,14 @@
+schema_version: "1"
+language: python
+framework:
+  name: aws-lambda-powertools
+  description: "Powertools for AWS Lambda (Python): routes of an event handler resolver (@app.get(\"/todos\"), @app.resolver(field_name=...)), and a Lambda handler decorated with @logger.inject_lambda_context, @tracer.capture_lambda_handler, @metrics.log_metrics or @event_source."
+entries:
+  - shape: decorator
+    from: [aws_lambda_powertools.event_handler]
+    names: [route, get, post, put, delete, patch, head, resolver, exception_handler, not_found]
+    root_kind: framework_entry
+  - shape: decorator
+    from: [aws_lambda_powertools]
+    names: [inject_lambda_context, capture_lambda_handler, log_metrics, event_source]
+    root_kind: framework_entry

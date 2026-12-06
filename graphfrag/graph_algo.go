@@ -145,7 +145,10 @@ import "strings"
 // SQLAlchemy events and alembic migrations as framework entries; a flat
 // project nested below the scan root that imports its own package by name is
 // keyed from its own directory.
-const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "44"
+// graph-algo-py-45: a function a serverless.yml or AWS SAM template names as
+// a Lambda handler, and a route or handler Powertools for AWS Lambda
+// decorates, is a framework entry.
+const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "45"
 
 // pythonGraphAlgoPrefix starts every Python graph algorithm id: a fragment
 // stamped with one is a Python graph.
@@ -524,7 +527,12 @@ const rustGraphAlgoPrefix = "graph-algo-rs-"
 // baseUrl) resolves to that file, as a relative specifier does; the entry
 // catalog marks Remix and React Router route module exports as framework
 // entries.
-const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "15"
+//
+// graph-algo-node-16: an export a serverless.yml or AWS SAM template names as
+// a Lambda handler is a framework entry, and so is the module body of its
+// file; a module whose top level only imports keeps the entry mark of its
+// <module> (a package.json main, a Lambda handler file), which it lost.
+const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "16"
 
 // nodeGraphAlgoPrefix starts every Node graph algorithm id: a fragment
 // stamped with one is a Node graph.
@@ -580,7 +588,9 @@ const nodeGraphAlgoPrefix = "graph-algo-node-"
 // (`jwt.NewParser().ParseUnverified(...)`, longer chains too) is typed from
 // that call's result type like one on a local bound from it, so it no longer
 // leaves the call untyped.
-const GraphAlgoVersionGo = goGraphAlgoPrefix + "16"
+// graph-algo-go-17: the function a program passes to aws-lambda-go's
+// lambda.Start (and its variants) is a framework entry.
+const GraphAlgoVersionGo = goGraphAlgoPrefix + "17"
 
 // goGraphAlgoPrefix starts every Go graph algorithm id: a fragment stamped
 // with one is a Go graph.

@@ -961,6 +961,11 @@ type CallGraph struct {
 	// entryRefs collects FileAnalysis.EntryRefs while files are merged;
 	// resolveEntryRefs consumes it.
 	entryRefs []EntryRef
+	// lateModuleMarks holds the marks resolveEntryRefs found no <module>
+	// declaration for, keyed by the function key: the Node value flow pass
+	// gives a module whose top level only imports its <module> later, and
+	// marks it then.
+	lateModuleMarks map[string]EntryMark
 	// goStructFields merges FileAnalysis.GoStructFields keyed by
 	// `package.Struct`; a field two declarations disagree on (build-tag
 	// variants) is stored with an empty Type and never resolves.

@@ -1,0 +1,11 @@
+schema_version: "1"
+language: go
+framework:
+  name: aws-lambda
+  description: "AWS Lambda Go handlers: the function passed to lambda.Start and its variants (github.com/aws/aws-lambda-go/lambda), which the Lambda runtime calls."
+entries:
+  - shape: registration_call
+    from: [github.com/aws/aws-lambda-go/lambda]
+    names: [Start, StartWithOptions, StartWithContext, StartHandler, StartHandlerFunc, StartHandlerWithContext]
+    path: optional
+    root_kind: framework_entry
