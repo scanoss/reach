@@ -82,6 +82,7 @@ func (s *settings) readCardFiles(cardsDir string) ([]cardFile, bool, error) {
 func (s *settings) loadV3(files []cardFile) (*Index, *CardSet, error) { //nolint:gocognit,gocyclo // mirrors the reference matcher's control flow branch for branch; the equivalence suites pin it, so a split is a separate change
 	table := map[string]ruleInfo{}
 	pending := map[string]bool{}
+	var records []RuleRecord
 	for _, f := range files {
 		for _, k := range f.doc.Keys {
 			if ks, ok := k.(string); !ok || (!v3FileKeys[ks] && !strings.HasPrefix(ks, "x-")) {
@@ -114,12 +115,13 @@ func (s *settings) loadV3(files []cardFile) (*Index, *CardSet, error) { //nolint
 			// is Rust when its file is under cards/rust/.
 			lang := s.languageOf(f.path)
 			table[id] = ruleInfo{Meta: meta, Family: languageFamily(lang), Lang: lang}
+			records = append(records, s.ruleRecord(id, f.rel, r))
 			if pyTruthy(r.GetOr("pending")) {
 				pending[id] = true
 			}
 		}
 	}
-	set := &CardSet{RuleIDs: map[string]bool{}}
+	set := &CardSet{RuleIDs: map[string]bool{}, Rules: records}
 	var entries []*OMap
 	for _, f := range files {
 		for _, cAny := range listOf(f.doc.GetOr("cards")) {

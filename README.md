@@ -43,6 +43,7 @@ and [docs/NEW_DOMAIN.md](docs/NEW_DOMAIN.md).
 | Start chains at real entry points | `callgraph/entrypoints` | One embedded YAML file per framework (web, task queues, CLI, containers) |
 | Decide what an application reaches in its dependencies | `appreach` | Stitches an application's call sites over its pinned closure's fragments and serves one verdict per finding |
 | Serve crypto findings of an application's dependencies | `cryptoreach` | The SCANOSS API's application reachability response over `appreach`: request validation, findings, conditioned rules, PQC classification |
+| Decide whether an application reaches an advisory's vulnerable function | `vulnreach` | Vulnerability cards (affected ranges, targets, conditions) over `appreach`: one fail-closed verdict per dependency and advisory; see [docs/VULNREACH.md](docs/VULNREACH.md) |
 | Match a ruleset against call sites | `cardmatch` | Card files and rules supplied by the application; see [docs/CARDMATCH.md](docs/CARDMATCH.md) |
 
 ## Packages
@@ -66,6 +67,7 @@ and [docs/NEW_DOMAIN.md](docs/NEW_DOMAIN.md).
 | `appreach` | Application reachability: closure parsing (purls, PyPI spelling), stitch policy, verdicts and reasons, served chains |
 | `cryptoreach` | Crypto layer over `appreach`: request and response DTOs, info codes, findings envelope, stored findings, `ComponentBlock`, migration annotation |
 | `cryptoreach/conditioned`, `cryptoreach/pqc`, `cryptoreach/schema` | Conditioned crypto rules and their expansion; PQC classification; the findings report schema |
+| `vulnreach`, `vulnreach/affected` | Vulnerability layer over `appreach`: cards, target annotation, condition evaluation, verdicts; the OSV affected-range evaluator |
 | `fragbuild` | Builds the graph fragment of a call graph, the input `cardmatch` reads |
 | `cpreproc` | Statically false C preprocessor regions of a C or C++ file |
 
@@ -87,7 +89,7 @@ Details and a worked example: [docs/NEW_DOMAIN.md](docs/NEW_DOMAIN.md).
 | Domain | Status |
 |---|---|
 | Cryptography: [crypto-finder](https://github.com/scanoss/crypto-finder) | In production. Installs its crypto KB from `internal/cryptokb`. |
-| Vulnerability reachability (does the application reach a dependency's vulnerable function) | Possible with the current API; not built |
+| Vulnerability reachability (does the application reach a dependency's vulnerable function): [`vulnreach`](docs/VULNREACH.md) | Engine layer built (cards, verdicts); card generation, serving and a client are separate work |
 | AI usage detection (does it reach a model or provider SDK call) | Possible with the current API; not built |
 
 Some names still carry the crypto origin: the graph-fragment JSON keys
