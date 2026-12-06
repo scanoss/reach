@@ -24,6 +24,14 @@ pull requests.
 
 ### Fixed
 
+- A Go module whose go.mod quotes its path, such as gopkg.in/yaml.v3
+  (`module "gopkg.in/yaml.v3"`), or puts a comment after it, now names its
+  packages by the unquoted path. Before, its keys carried the quotes
+  (`"gopkg.in/yaml.v3".(*Decoder).Decode`), so card targets and callers'
+  imports, which spell `gopkg.in/yaml.v3.(*Decoder).Decode`, matched nothing
+  in its graph. The module line is read with golang.org/x/mod's modfile, now
+  a direct dependency and in the import guard's allowed modules. The Go graph
+  algorithm id is now `graph-algo-go-18`.
 - vulnreach: a card target naming a method that the class inherits now
   resolves to the nearest base that defines it, read from the fragment's
   supertypes. For example, requests' `Session.rebuild_proxies` resolves to

@@ -594,7 +594,10 @@ const nodeGraphAlgoPrefix = "graph-algo-node-"
 // leaves the call untyped.
 // graph-algo-go-17: the function a program passes to aws-lambda-go's
 // lambda.Start (and its variants) is a framework entry.
-const GraphAlgoVersionGo = goGraphAlgoPrefix + "17"
+// graph-algo-go-18: a module whose go.mod quotes its path (`module
+// "gopkg.in/yaml.v3"`) or comments its module line names its packages by the
+// unquoted path, so its keys no longer carry the quotes.
+const GraphAlgoVersionGo = goGraphAlgoPrefix + "18"
 
 // goGraphAlgoPrefix starts every Go graph algorithm id: a fragment stamped
 // with one is a Go graph.

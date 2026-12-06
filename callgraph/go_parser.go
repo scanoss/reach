@@ -4,7 +4,6 @@
 package callgraph
 
 import (
-	"bufio"
 	"context"
 	"fmt"
 	"os"
@@ -15,6 +14,7 @@ import (
 	"github.com/rs/zerolog/log"
 	sitter "github.com/smacker/go-tree-sitter"
 	"github.com/smacker/go-tree-sitter/golang"
+	"golang.org/x/mod/modfile"
 )
 
 // GoParser extracts function declarations, calls, and imports from Go source files
@@ -205,25 +205,13 @@ func (p *GoParser) SubPackagePath(parentPath, dirName string) string {
 // gets github.com/owner/repo identities that its own cross-package call sites
 // resolve to.
 func (p *GoParser) NestedModulePath(dir string) string {
-	file, err := os.Open(filepath.Join(dir, "go.mod"))
+	data, err := os.ReadFile(filepath.Join(dir, "go.mod"))
 	if err != nil {
 		return ""
 	}
-	defer func() {
-		if closeErr := file.Close(); closeErr != nil {
-			log.Debug().Err(closeErr).Msg("Failed to close go.mod")
-		}
-	}()
-
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if strings.HasPrefix(line, "module ") {
-			return strings.TrimSpace(strings.TrimPrefix(line, "module "))
-		}
-	}
-
-	return ""
+	// modfile unquotes a quoted path (`module "gopkg.in/yaml.v3"`) and drops a
+	// trailing comment, so the packages are named the way importers spell them.
+	return modfile.ModulePath(data)
 }
 
 // PackageSeparator returns "/" — Go uses forward slashes in import paths.
