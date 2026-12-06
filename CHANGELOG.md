@@ -30,6 +30,14 @@ pull requests.
   - A Go `main` under `testdata/` no longer makes its module a program: the go
     tool never builds it.
 
+### Fixed
+
+- A Python project nested below the scan root with a flat layout and a
+  manifest that declares no packages (`backend/pyproject.toml` beside
+  `backend/app/`) is re-rooted when its own files import its package by name
+  (`from app import crud`). Before, its modules kept the `backend.` prefix and
+  every cross-module call in it linked to nothing.
+
 ### Added
 
 - `graph-fragment-1.41`: a function carries `dead_if_uncalled` when the
@@ -58,7 +66,17 @@ pull requests.
   framework uses), `hook: true` marks a callback (a validator, a template
   filter) that is an entry point but does not make its module a program, and
   a supertype's names may be patterns that keep a prefix (`resolve_*`).
-
+- `vulnreach` (with `vulnreach/affected`): the vulnerability domain over `appreach`.
+  Loads `scanoss-cards/3` cards with the `vuln` metadata key and the `affected`,
+  `targets` and `conditions` rule keys, attaches their targets to the library
+  fragments whose version is in range, evaluates `any`/`all`/`not`,
+  `call_present` and `arg_value` conditions three-valued over the stitch, and
+  `Analyze` serves `reachable`, `conditional`, `unreachable`, `unknown` or
+  `not_analyzed` per dependency and advisory. A partial card or a name-level
+  target match never ends as unreachable. See docs/VULNREACH.md.
+- `cardmatch`: `Assets.Rules` returns the rules entries of v3 card files, with
+  the metadata block and `Options.ExtraRuleKeys` values as plain values, for
+  domains that keep data on their rules the matcher does not read.
 - `cardmatch`: `Options.SkipBadCards` leaves out a card `Load` cannot read
   (unknown keys, a card kind or formula this matcher does not support, a rule
   the file does not define, a malformed value) instead of failing the whole
@@ -164,6 +182,20 @@ pull requests.
   recorded fragments pin.
 
 ### Fixed
+
+- `vulnreach`: an advisory reached only from application functions the entry points never call
+  (dead code) is `unknown` with reason `only_from_uncalled_code` instead of `reachable`, when the
+  application has recognized entry points; the chains are kept.
+
+- `callgraph` (Python): an argument naming an imported class (`yaml.FullLoader`,
+  `y.UnsafeLoader` after `import yaml as y`, `FullLoader` after `from yaml import
+  FullLoader`) passes its qualified name as its value instead of no value, so
+  `arg_value` conditions read it. All-caps constants and lower-case names still
+  need a recorded value. Python graph algorithm `graph-algo-py-43`.
+- `vulnreach`: a value missing from an `arg_value` `in` list is `not_met` only when
+  it is provably none of them (a literal, an all-caps constant or a name of the
+  target's own package); another package's class or a bare name may extend a
+  listed one and is undetermined.
 
 - Go: a method called directly on the result of a call
   (`jwt.NewParser().ParseUnverified(tok, claims)`, `x.F().M()`, longer chains)

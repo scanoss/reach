@@ -1,0 +1,19 @@
+# rulesetguard: invented
+# An unconditional sink: decoding untrusted input is the flaw.
+format: scanoss-cards/3
+rules:
+  vuln.GHSA-codec-0001-xxxx:
+    severity: CRITICAL
+    message: "example codec 2.0 to 2.3.x: unsafe decode"
+    purl: pkg:maven/org.example/codec
+    affected:
+      - {introduced: "2.0", fixed: "2.4.0"}
+    targets:
+      - {function: "org.example.codec.(Codec).decode#1", role: root_cause}
+    vuln:
+      id: GHSA-codec-0001-xxxx
+      aliases: [CVE-2026-0001]
+      generator: "1.0.0"
+      validated_against: "pkg:maven/org.example/codec@2.3.1"
+      partial: false
+cards: []

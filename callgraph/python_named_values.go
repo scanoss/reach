@@ -222,7 +222,21 @@ func pythonNamedValueRef(expr string, analysis *FileAnalysis, bindings pythonBin
 	if dotted {
 		key += "." + rest
 	}
-	return &nameRef{expr: expr, tiers: [][]string{{key}}, placeholder: true}
+	ref := &nameRef{expr: expr, tiers: [][]string{{key}}, placeholder: true}
+	if imported && pythonSymbolName(key) {
+		ref.symbol = key
+	}
+	return ref
+}
+
+// pythonSymbolName reports whether a qualified name reads as a class
+// (yaml.FullLoader): its last name starts with an upper-case letter and has a
+// lower-case one. An all-caps name (ssl.PROTOCOL_TLS) is a constant whose
+// value the scan may have left unresolved on purpose, and a lower-case one
+// (yaml.default_loader) a variable; neither passes its name as its value.
+func pythonSymbolName(key string) bool {
+	last := key[strings.LastIndexByte(key, '.')+1:]
+	return last != "" && last[0] >= 'A' && last[0] <= 'Z' && strings.ContainsAny(last, "abcdefghijklmnopqrstuvwxyz")
 }
 
 // pythonImportKey is the key of what an imported name binds: a from-import
