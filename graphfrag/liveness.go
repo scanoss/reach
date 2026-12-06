@@ -3,13 +3,16 @@
 
 package graphfrag
 
+import "strings"
+
 // LiveFunctions returns the functions of an application fragment a run may
 // execute, over-approximated: its entry points, every function nothing in
 // the fragment calls that the producer did not judge dead code (one invoked
 // through a decorator, a callback or a name the graph has no edge for), every
 // method the producer did not judge dead (an interface or a base type may
-// dispatch to it whoever its recorded callers are), and every function they
-// call. What stays out is dead code and the free functions only dead code
+// dispatch to it whoever its recorded callers are), every implicit root (a
+// module body the runtime runs on import, even when modules import each
+// other), and every function they call. What stays out is dead code and the free functions only dead code
 // calls.
 //
 // ok is false when the fragment cannot tell: it records no entry kinds or no
@@ -45,8 +48,8 @@ func LiveFunctions(frag *Fragment) (live map[string]bool, ok bool) {
 	}
 	for i := range frag.Functions {
 		fn := frag.Functions[i].Signature
-		method := frag.Functions[i].DeclaringType != ""
-		if frag.EntryKinds[fn] != "" || (!frag.DeadIfUncalled[fn] && (!called[fn] || method)) {
+		dispatched := frag.Functions[i].DeclaringType != "" || implicitRoot(fn)
+		if frag.EntryKinds[fn] != "" || (!frag.DeadIfUncalled[fn] && (!called[fn] || dispatched)) {
 			mark(fn)
 		}
 	}
@@ -58,4 +61,10 @@ func LiveFunctions(frag *Fragment) (live map[string]bool, ok bool) {
 		}
 	}
 	return live, true
+}
+
+// implicitRoot reports a synthetic declaration the runtime runs without a
+// call: <module>, <clinit>, <init:...>, <varinit:...>.
+func implicitRoot(signature string) bool {
+	return strings.HasPrefix(signature, "<") || strings.Contains(signature, ".<")
 }
