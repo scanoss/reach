@@ -19,6 +19,13 @@ pull requests.
 
 ### Fixed
 
+- vulnreach: a card target naming a method that the class inherits now
+  resolves to the nearest base that defines it, read from the fragment's
+  supertypes. For example, requests' `Session.rebuild_proxies` resolves to
+  `SessionRedirectMixin.rebuild_proxies`. Before, the target stayed unresolved
+  and the card partial, so a dependency with no chain was `unknown` instead
+  of `unreachable`.
+
 - A Go program whose own directory sits below a `testdata` directory, such as
   a fixture of another repository or a checkout under `~/testdata`, keeps its
   `main` as an entry point. Only `testdata` directories inside the scanned

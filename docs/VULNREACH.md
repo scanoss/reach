@@ -132,7 +132,13 @@ receiver's `*`, with the same arity (`gopkg.in/yaml.v3.parser.peek` resolves
 `gopkg.in/yaml.v3.(*parser).peek`). It names the same function, so it is not
 lenient. Failing that, a lenient match: the same key ignoring `#arity` as well
 (`yaml.(load)#2` resolves `yaml.load`), which may name every overload. A
-lenient match is recorded (`TargetStatus.Lenient`). A target with no match is
+lenient match is recorded (`TargetStatus.Lenient`). Failing all three, a
+method the class inherits: the class's bases (the fragment's `supertypes`)
+are walked breadth first and the nearest one defining the method resolves it
+(`requests.sessions.Session.rebuild_proxies` resolves
+`requests.sessions.(SessionRedirectMixin).rebuild_proxies`). A match on a
+resolved base is exact. A base recorded as `|`-joined candidates, or a
+method found only by its canonical name, is lenient. A target with no match is
 unresolved, which makes the card partial for that version.
 
 A card the generator marked partial because some targets carry

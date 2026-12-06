@@ -82,6 +82,9 @@ func Annotate(frag Fragment, cards []*Card) Annotated {
 		for _, target := range card.Targets {
 			keys, lenient := index.resolve(target.Function)
 			if len(keys) == 0 {
+				keys, lenient = index.resolveInherited(target.Function, frag.Supertypes)
+			}
+			if len(keys) == 0 {
 				out.Unresolved = append(out.Unresolved, UnresolvedTarget{Card: card, Target: target})
 				continue
 			}
@@ -163,6 +166,76 @@ func (idx *functionIndex) resolve(key string) (keys []string, lenient bool) {
 		return keys, false
 	}
 	return idx.canonical[canonicalName(key)], true
+}
+
+// resolveInherited finds the method a class inherits when the target names
+// it on the class (requests' Session.rebuild_proxies, which
+// SessionRedirectMixin defines): the method of the nearest base that has one,
+// bases walked breadth first, as a Python MRO reads simple hierarchies. A
+// method found exactly on a resolved base is an exact match; a base recorded
+// as candidates joined by "|", or a method found only by canonical name, is
+// lenient.
+func (idx *functionIndex) resolveInherited(key string, supertypes map[string][]string) (keys []string, lenient bool) {
+	owner, method, ok := splitMethodKey(key)
+	if !ok || len(supertypes) == 0 {
+		return nil, false
+	}
+	type base struct {
+		name    string
+		lenient bool
+	}
+	var order []base
+	seen := map[string]bool{owner: true}
+	queue := []base{{name: owner}}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		for _, recorded := range supertypes[cur.name] {
+			candidates := strings.Split(recorded, "|")
+			for _, name := range candidates {
+				name = strings.TrimSpace(name)
+				if name == "" || seen[name] {
+					continue
+				}
+				seen[name] = true
+				b := base{name: name, lenient: cur.lenient || len(candidates) > 1}
+				order = append(order, b)
+				queue = append(queue, b)
+			}
+		}
+	}
+	for _, b := range order {
+		inherited := b.name + "." + method
+		if _, ok := idx.byKey[inherited]; ok {
+			return []string{inherited}, b.lenient
+		}
+		if found := idx.normalized[normalizedKey(inherited)]; len(found) > 0 {
+			return found, b.lenient
+		}
+	}
+	for _, b := range order {
+		if found := idx.canonical[canonicalName(b.name+"."+method)]; len(found) > 0 {
+			return found, true
+		}
+	}
+	return nil, false
+}
+
+// splitMethodKey splits a method key into its class, as a supertypes map
+// names it (no parentheses), and the method with its arity or overload
+// suffix: "pkg.(C).m#2" is "pkg.C" and "m#2".
+func splitMethodKey(key string) (owner, method string, ok bool) {
+	key = strings.TrimSpace(key)
+	head, suffix := key, ""
+	if i := strings.Index(key, "#"); i >= 0 {
+		head, suffix = key[:i], key[i:]
+	}
+	cut := strings.LastIndex(head, ".")
+	if cut <= 0 || cut == len(head)-1 {
+		return "", "", false
+	}
+	owner = strings.NewReplacer("(", "", ")", "", "*", "").Replace(head[:cut])
+	return owner, head[cut+1:] + suffix, true
 }
 
 // normalizedKey drops the punctuation a generator and a graph spell
