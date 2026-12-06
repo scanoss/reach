@@ -46,6 +46,11 @@ pull requests.
 
 ### Added
 
+- Java entry points: Netflix DGS (`@DgsQuery`, `@DgsMutation`, `@DgsData`, ...)
+  and Spring for GraphQL (`@QueryMapping`, `@SchemaMapping`, ...) data
+  fetchers, and Android lifecycle callbacks (`onCreate`, `onReceive`,
+  `onStartCommand`, ...) on activities, fragments, services, receivers,
+  providers and the application (graph-algo-41).
 - `graph-fragment-1.41`: a function carries `dead_if_uncalled` when the
   producing scan judged it dead code (uncalled, in a module with an entry
   point, droppable, never mentioned), and `scan_metadata.dead_if_uncalled`
