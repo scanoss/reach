@@ -64,6 +64,7 @@ func CardsDirLanguage(path string) string {
 type settings struct {
 	metaKey     string
 	ruleKeys    map[string]bool
+	extraKeys   map[string]bool // Options.ExtraRuleKeys
 	languageOf  func(string) string
 	comparisons ComparisonPolicy
 	membership  ComparisonPolicy
@@ -83,6 +84,7 @@ func (o Options) settings() *settings {
 	if s.languageOf == nil {
 		s.languageOf = CardsDirLanguage
 	}
+	s.extraKeys = setOf(o.ExtraRuleKeys...)
 	s.ruleKeys = setOf(append([]string{"severity", "message", "purl", s.metaKey, "conditioned", "pending"}, o.ExtraRuleKeys...)...)
 	return s
 }

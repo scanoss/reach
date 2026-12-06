@@ -136,7 +136,10 @@ import "strings"
 // (`Client().c.send()`).
 // graph-algo-py-42: the entry catalog marks LangChain, MCP, OpenAI Agents and
 // CrewAI tools as framework entries.
-const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "42"
+// graph-algo-py-43: an argument naming an imported class passes its qualified
+// name as its value (`Loader=FullLoader` after `from yaml import FullLoader`
+// passes yaml.FullLoader).
+const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "43"
 
 // pythonGraphAlgoPrefix starts every Python graph algorithm id: a fragment
 // stamped with one is a Python graph.
