@@ -4,8 +4,6 @@
 package vulnreach
 
 import (
-	"strings"
-
 	"github.com/scanoss/reach/appreach"
 	gf "github.com/scanoss/reach/graphfrag"
 )
@@ -16,69 +14,22 @@ import (
 // or a callback the graph does not see may still call that code.
 const ReasonOnlyFromUncalledCode = "only_from_uncalled_code"
 
-// uncalledCode returns the application's functions its entry points do not
-// reach, over the application's own calls. Nil when it cannot tell: the
-// producer recorded no entry kinds, or recognized no entry point (a library,
-// whose every public function is an entry).
-//
-// Called from the start: functions with an entry kind, module and class
-// initializers (Python <module>, Java <clinit>, Go init), which run without a
-// call, and functions some call passes by name (a callback, a thread target).
+// uncalledCode returns the application's functions no run executes: what
+// graphfrag.LiveFunctions, the liveness the crypto export shares, leaves out.
+// That is dead code (functions the producer judged dead_if_uncalled) and what
+// only dead code calls; an uncalled function the producer kept live (a
+// callback, a decorated handler, a method a base type may dispatch to) may
+// run. Nil when it cannot tell: the fragment records no entry kinds or no
+// dead-code judgement (before graph-fragment-1.41), or names no entry point
+// (a library, whose every public function is an entry).
 func uncalledCode(doc *gf.GraphFragmentExport) map[string]bool {
-	if doc == nil || !doc.ScanMetadata.EntryKinds {
+	if doc == nil {
 		return nil
 	}
-	byName := map[string][]string{}
-	for _, f := range doc.Functions {
-		byName[shortName(f.Key)] = append(byName[shortName(f.Key)], f.Key)
-	}
-	live := map[string]bool{}
-	var queue []string
-	mark := func(key string) {
-		if !live[key] {
-			live[key] = true
-			queue = append(queue, key)
-		}
-	}
-	entries := 0
-	for _, f := range doc.Functions {
-		switch {
-		case f.EntryKind == gf.RootKindMain || f.EntryKind == gf.RootKindFrameworkEntry:
-			entries++
-			mark(f.Key)
-		case isInitializer(f.Key):
-			mark(f.Key)
-		}
-	}
-	if entries == 0 {
+	frag := doc.ToFragment(gf.ComponentKey{})
+	live, ok := gf.LiveFunctions(&frag)
+	if !ok {
 		return nil
-	}
-	referenced := func(call *gf.GraphFragmentCallSite) {
-		if call == nil {
-			return
-		}
-		for _, p := range call.Parameters {
-			expr := strings.TrimSpace(p.ArgumentExpression)
-			for _, key := range byName[expr[strings.LastIndexByte(expr, '.')+1:]] {
-				mark(key)
-			}
-		}
-	}
-	for i := range doc.ExternalCalls {
-		referenced(doc.ExternalCalls[i].EntryCall)
-	}
-	callees := map[string][]string{}
-	for i := range doc.InternalEdges {
-		e := &doc.InternalEdges[i]
-		callees[e.CallerKey] = append(callees[e.CallerKey], e.CalleeKey)
-		referenced(e.EntryCall)
-	}
-	for len(queue) > 0 {
-		key := queue[0]
-		queue = queue[1:]
-		for _, c := range callees[key] {
-			mark(c)
-		}
 	}
 	uncalled := map[string]bool{}
 	for _, f := range doc.Functions {
@@ -87,23 +38,6 @@ func uncalledCode(doc *gf.GraphFragmentExport) map[string]bool {
 		}
 	}
 	return uncalled
-}
-
-// shortName is a function key's own name: deadVerify for
-// example.com/app.deadVerify, login for com.example.(App).login#3.
-func shortName(key string) string {
-	if i := strings.IndexByte(key, '#'); i >= 0 {
-		key = key[:i]
-	}
-	return key[strings.LastIndexByte(key, '.')+1:]
-}
-
-func isInitializer(key string) bool {
-	switch shortName(key) {
-	case "<module>", "<clinit>", "init":
-		return true
-	}
-	return false
 }
 
 // onlyFromUncalled reports whether every chain into the advisory's reachable

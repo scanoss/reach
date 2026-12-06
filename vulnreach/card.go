@@ -181,11 +181,6 @@ func parseCard(rec cardmatch.RuleRecord) (*Card, error) {
 	return c, nil
 }
 
-var provenanceKeys = map[string]bool{
-	"id": true, "aliases": true, "generator": true, "model": true, "advisory_modified": true,
-	"fix_commits": true, "validated_against": true, "confidence": true, "partial": true, "unvalidated": true,
-}
-
 func parseProvenance(meta map[string]any) (Provenance, error) {
 	var p Provenance
 	str := func(key string) (string, error) {

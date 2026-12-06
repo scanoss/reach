@@ -374,7 +374,7 @@ func decide(a *analysis, closure *appreach.Closure, out *appreach.Outcome, facts
 	// every target resolves on this version's graph, that mark says nothing about
 	// this version. A card marked partial for any other reason (by hand, or with
 	// no target left unplaced) stays partial.
-	cardPartial := card.Provenance.Partial && !(placedLater(card) && !hasUnresolved(a))
+	cardPartial := card.Provenance.Partial && (!placedLater(card) || hasUnresolved(a))
 	v.Severity, v.Partial = card.Severity, cardPartial || hasUnresolved(a)
 	frag := closure.Fragments[a.key]
 	statuses := map[string]*TargetStatus{}

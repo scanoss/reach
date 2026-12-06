@@ -9,10 +9,13 @@ import (
 	gf "github.com/scanoss/reach/graphfrag"
 )
 
-// An advisory the application reaches only from functions its entry points
-// never call is unknown (only_from_uncalled_code), not reachable; the chains
-// stay for triage. Without recognized entry points (a library) nothing is
-// uncalled, and a function passed as a value (a callback) counts as called.
+// An advisory the application reaches only from dead code (functions the
+// producer judged dead_if_uncalled, and what only they call) is unknown
+// (only_from_uncalled_code), not reachable; the chains stay for triage.
+// Liveness is graphfrag.LiveFunctions, shared with the crypto export: an
+// uncalled function the producer did not judge dead (a callback, a decorated
+// handler) may run, and without recognized entry points (a library) or
+// without the dead-code judgement nothing is uncalled.
 func TestOnlyFromUncalledCode(t *testing.T) {
 	const live, dead = "app.main.main", "app.main.never_called"
 	deadLoad := appCall{caller: dead, target: fnLoad, line: 20, args: []gf.Parameter{opaque(0, "f")}}
@@ -21,9 +24,13 @@ func TestOnlyFromUncalledCode(t *testing.T) {
 	sites := func(entries bool, calls ...appCall) *gf.GraphFragmentExport {
 		doc := appSites(calls...)
 		doc.ScanMetadata.EntryKinds = true
+		doc.ScanMetadata.DeadIfUncalled = true
 		for i := range doc.Functions {
 			if entries && doc.Functions[i].Key == live {
 				doc.Functions[i].EntryKind = gf.RootKindMain
+			}
+			if doc.Functions[i].Key == dead {
+				doc.Functions[i].DeadIfUncalled = true
 			}
 		}
 		return doc
@@ -47,9 +54,17 @@ func TestOnlyFromUncalledCode(t *testing.T) {
 			doc.ScanMetadata.EntryKinds = false
 			return doc
 		}, Reachable, ""},
-		{"passed as a callback", func() *gf.GraphFragmentExport {
-			thread := appCall{caller: live, target: "threading.Thread", line: 7, args: []gf.Parameter{{ParameterIndex: 0, Keyword: "target", ArgumentExpression: "never_called"}}}
-			return sites(true, liveDump, thread, deadLoad)
+		{"no dead-code judgement recorded", func() *gf.GraphFragmentExport {
+			doc := sites(true, liveDump, deadLoad)
+			doc.ScanMetadata.DeadIfUncalled = false
+			return doc
+		}, Reachable, ""},
+		{"uncalled but not judged dead (a callback, a decorated handler)", func() *gf.GraphFragmentExport {
+			doc := sites(true, liveDump, deadLoad)
+			for i := range doc.Functions {
+				doc.Functions[i].DeadIfUncalled = false
+			}
+			return doc
 		}, Reachable, ""},
 	}
 	for _, tt := range cases {

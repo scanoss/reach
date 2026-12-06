@@ -9,6 +9,12 @@ pull requests.
 
 ### Changed
 
+- `vulnreach`: `only_from_uncalled_code` uses `graphfrag.LiveFunctions`, the
+  liveness the crypto export shares. A chain start counts as uncalled only
+  when the producer judged it dead code (`dead_if_uncalled`) or only dead code
+  calls it; an uncalled callback, decorated handler or dispatched method may
+  run and keeps the chain's verdict. Fragments before graph-fragment-1.41 no
+  longer get the reason.
 - `no_callers_only` is set less often. A finding reached only from functions
   nothing calls keeps it only when those functions are dead code or sit in a
   module without an entry point (a library). A root the dead-code judgement
