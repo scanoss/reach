@@ -30,7 +30,9 @@ import (
 // inside a comment, or inside a string literal that holds more than the name
 // ("/fingerprint?data=hello", a log message), is not one. A string literal
 // that is exactly the name is, since that is how reflection looks a function
-// up (getattr(m, "f"), getMethod("f"), exports["f"]).
+// up (getattr(m, "f"), getMethod("f"), exports["f"]), and so is one that is
+// an import path ending in the name ("app.views.f", "app.main:f"), since that
+// is how a framework setting or a server command names it.
 //
 // A qualified reference (liba.fingerprint, liba::fingerprint) counts unless
 // its qualifier is a plain name that the file imports from a module, package
@@ -238,7 +240,7 @@ func (c *mentionCounter) walk(node *sitter.Node, src []byte, lang *mentionLangua
 		return
 	}
 	if isStringNode(kind) {
-		if name := stringLiteralValue(node.Content(src)); c.names[name] {
+		if name := stringLiteralName(stringLiteralValue(node.Content(src))); c.names[name] {
 			c.mentions[name]++
 		}
 	}
@@ -261,6 +263,21 @@ func isStringNode(kind string) bool {
 	default:
 		return false
 	}
+}
+
+// dottedPathPattern is a string that names a function by its import path:
+// a Django setting ("hc.front.context_processors.branding"), a Celery task, a
+// gunicorn or uvicorn target ("app.main:create_app"), a Spring bean method.
+var dottedPathPattern = regexp.MustCompile(`^[A-Za-z_$][A-Za-z0-9_$]*(?:[.:][A-Za-z_$][A-Za-z0-9_$]*)+$`)
+
+// stringLiteralName returns the function name a string literal refers to:
+// the whole string when it is one name, the last segment when it is an
+// import path, else "".
+func stringLiteralName(value string) string {
+	if !dottedPathPattern.MatchString(value) {
+		return value
+	}
+	return value[strings.LastIndexAny(value, ".:")+1:]
 }
 
 // stringLiteralValue strips a literal's prefix letters (r, b, f, u) and its

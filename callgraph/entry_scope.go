@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -184,12 +185,34 @@ func (t *Tracer) markDead(scope *rootScope, candidates map[string][]*FunctionDec
 		}
 		for _, decl := range decls {
 			name := BaseFunctionName(decl.ID.Name)
-			if !isTestDeclaration(decl) && (mentions[name] > declared[name] || decorated(lines, decl.StartLine)) {
+			if !isTestDeclaration(decl) && (mentions[name] > declared[name] || decorated(lines, decl.StartLine) || nodeValueFunction(lines, decl)) {
 				continue
 			}
 			scope.dead[decl.ID.String()] = true
 		}
 	}
+}
+
+// nodeStatementFunction is a JavaScript or TypeScript function declared as a
+// statement: function f() {}, const f = () => {}, with export, default or
+// async in front.
+var nodeStatementFunction = regexp.MustCompile(`^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\b|(?:const|let|var)\s+[A-Za-z_$][A-Za-z0-9_$]*\s*(?::[^=]*)?=)`)
+
+// nodeValueFunction reports a JavaScript or TypeScript function declared
+// as a value rather than a statement: an object literal method or property
+// ({ onVisitLine(node) {} }, { IconLeft: () => ... }), or a function stored
+// on a member (Card.Title = function CardTitle() {}). Its name is a property
+// the code that receives the object reads, often in a dependency, or not the
+// name the code refers to it by (<Card.Title>), so no mention count can show
+// it is dead.
+func nodeValueFunction(lines [][]byte, decl *FunctionDecl) bool {
+	if decl.ID.Type != "" || !slices.Contains(nodeSourceExtensions, strings.ToLower(filepath.Ext(decl.FilePath))) {
+		return false
+	}
+	if decl.StartLine < 1 || decl.StartLine > len(lines) {
+		return false
+	}
+	return !nodeStatementFunction.Match(bytes.TrimSpace(lines[decl.StartLine-1]))
 }
 
 // entryModuleDirs lists the manifest directories of the modules with an
@@ -213,6 +236,9 @@ func establishesEntry(decl *FunctionDecl, mark EntryMark) bool {
 	if implicitRoot(decl) && decl.ID.Name != moduleInitMethodName {
 		return false
 	}
+	if goTestdata(decl.FilePath) {
+		return false
+	}
 	switch mark.Kind {
 	case RootKindMain:
 		return true
@@ -223,6 +249,13 @@ func establishesEntry(decl *FunctionDecl, mark EntryMark) bool {
 	default:
 		return false
 	}
+}
+
+// goTestdata reports a Go file under a testdata directory. The go tool never
+// builds one: it is a fixture, and a main there does not make its module a
+// program.
+func goTestdata(path string) bool {
+	return strings.HasSuffix(path, ".go") && strings.Contains(filepath.ToSlash(path), "/testdata/")
 }
 
 // implicitRoot reports a declaration the runtime runs without a call: the
@@ -265,9 +298,24 @@ func (t *Tracer) countMentions(names, userPackages map[string]bool, modules []st
 		readable[file] = bytes.Split(src, []byte("\n"))
 		counter.countSource(file, src)
 	}
-	for _, file := range configFiles(modules) {
+	configs, sources := moduleFiles(modules)
+	for _, file := range configs {
 		if src, err := os.ReadFile(file); err == nil {
 			counter.countRaw(src)
+		}
+	}
+	// A source file that declares no function (a Django settings module, a
+	// routes table) still refers to functions.
+	read := make(map[string]bool, len(files))
+	for file := range files {
+		read[absPath(file)] = true
+	}
+	for _, file := range sources {
+		if read[absPath(file)] {
+			continue
+		}
+		if src, err := os.ReadFile(file); err == nil {
+			counter.countSource(file, src)
 		}
 	}
 	return counter.mentions, readable
@@ -290,22 +338,28 @@ var configSkipDirs = map[string]bool{
 	"out": true, "venv": true, "__pycache__": true, "site-packages": true,
 }
 
-// configFiles lists the configuration files under the module directories,
-// each once, skipping hidden, dependency and build directories and files
-// over 1 MiB.
+// configFiles lists the configuration files under the module directories.
 func configFiles(modules []string) []string {
+	configs, _ := moduleFiles(modules)
+	return configs
+}
+
+// moduleFiles lists the configuration files and the source files a mention
+// language reads under the module directories, each once, skipping hidden,
+// dependency and build directories and files over 1 MiB.
+func moduleFiles(modules []string) (configs, sources []string) {
 	seen := map[string]bool{}
-	var out []string
 	for _, root := range modules {
-		if err := filepath.WalkDir(root, configVisitor(root, seen, &out)); err != nil {
+		if err := filepath.WalkDir(root, configVisitor(root, seen, &configs, &sources)); err != nil {
 			continue // a module that cannot be walked only means fewer mentions
 		}
 	}
-	return out
+	return configs, sources
 }
 
-// configVisitor collects the configuration files of one module walk.
-func configVisitor(root string, seen map[string]bool, out *[]string) fs.WalkDirFunc {
+// configVisitor collects the configuration and source files of one module
+// walk.
+func configVisitor(root string, seen map[string]bool, out, sources *[]string) fs.WalkDirFunc {
 	const maxConfigBytes = 1 << 20
 	return func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -318,12 +372,20 @@ func configVisitor(root string, seen map[string]bool, out *[]string) fs.WalkDirF
 			}
 			return nil
 		}
-		if seen[path] || !configFile(path) {
+		if seen[path] {
+			return nil
+		}
+		target := out
+		switch {
+		case configFile(path):
+		case mentionLanguageFor(path) != nil && !isTestSourcePath(path):
+			target = sources
+		default:
 			return nil
 		}
 		seen[path] = true
 		if info, infoErr := entry.Info(); infoErr == nil && info.Size() <= maxConfigBytes {
-			*out = append(*out, path)
+			*target = append(*target, path)
 		}
 		return nil
 	}

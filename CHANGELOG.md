@@ -19,6 +19,16 @@ pull requests.
   `pages/` or `routes/` beside a `package.json`, or under its `src/`) are no
   longer skipped: they are pages, such as Next.js `app/docs/page.tsx`, not
   documentation. Documentation directories elsewhere are still skipped.
+- The dead-code judgement keeps more functions live:
+  - A string that is an import path ending in a function's name
+    (`"app.context.branding"`, `"app.main:create_app"`) counts as a reference,
+    as a framework setting or a server command names it.
+  - Source files that declare no function (a Django settings module) are read
+    for references too.
+  - A JavaScript or TypeScript function declared as a value (an object literal
+    method or property, `Card.Title = function CardTitle() {}`) is never dead.
+  - A Go `main` under `testdata/` no longer makes its module a program: the go
+    tool never builds it.
 
 ### Fixed
 
@@ -34,6 +44,9 @@ pull requests.
   producing scan judged it dead code (uncalled, in a module with an entry
   point, droppable, never mentioned), and `scan_metadata.dead_if_uncalled`
   says the judgement was recorded. `Tracer.DeadIfUncalled` exposes it.
+- Python `file_convention` entries: a module-level function a tool finds by
+  its file's directory or name, in a file that imports the tool. First user:
+  alembic `upgrade` and `downgrade` under `versions/`.
 - `graphfrag.LiveFunctions` returns the functions of an application fragment
   a run may execute, over-approximated: entry points, uncalled functions not
   judged dead, methods not judged dead, and everything they call. It is the
