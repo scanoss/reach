@@ -4,6 +4,7 @@
 package callgraph
 
 import (
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -15,6 +16,7 @@ type scopeCase struct {
 	parser    func() Parser
 	files     map[string]string
 	dirs      []string // package directories under the tree; "" is the root
+	project   string   // the scanned project's directory under the tree; "" is the root
 	target    string
 }
 
@@ -59,7 +61,7 @@ func (c scopeCase) trace(t *testing.T) CondensedTrace {
 		sep = "::"
 	}
 	tracer := NewTracer(graph, sep)
-	tracer.SetProjectRoot(root)
+	tracer.SetProjectRoot(filepath.Join(root, c.project))
 	return tracer.TraceBackCondensed(target.ID, userPackages, 0, 0)
 }
 
@@ -526,6 +528,28 @@ func digest(data []byte) []byte { s := sha256.Sum256(data); return s[:] }
 func main() {}
 `,
 	}, dirs: []string{"", "testdata/fixture"}}.trace(t), "Fingerprint")
+}
+
+// TestUncalledRoots_GoProgramScannedUnderTestdata: testdata counts inside
+// the scanned project only. A program whose own directory sits below a
+// testdata directory (a test fixture of another repository, a checkout
+// under ~/testdata) keeps its main, so what only uncalled code reaches is
+// dead code.
+func TestUncalledRoots_GoProgramScannedUnderTestdata(t *testing.T) {
+	t.Parallel()
+	wantUnreachable(t, scopeCase{ecosystem: "go", parser: goParser, target: "digest", files: map[string]string{
+		"testdata/proj/go.mod": goMod,
+		"testdata/proj/main.go": `package main
+
+import "crypto/sha256"
+
+func main() { println("hello") }
+
+func run(data []byte) []byte { return digest(data) }
+
+func digest(data []byte) []byte { s := sha256.Sum256(data); return s[:] }
+`,
+	}, dirs: []string{"testdata/proj"}, project: "testdata/proj"}.trace(t))
 }
 
 // TestUncalledRoots_NodeValueFunctions: a function stored on a member or in

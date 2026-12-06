@@ -9,6 +9,12 @@ pull requests.
 
 ### Fixed
 
+- A Go program whose own directory sits below a `testdata` directory, such as
+  a fixture of another repository or a checkout under `~/testdata`, keeps its
+  `main` as an entry point. Only `testdata` directories inside the scanned
+  project count as fixtures. Before, the check read the absolute path, so the
+  module was judged a library and a chain that only uncalled code reaches came
+  back as a `no_callers` root instead of dead code.
 - A Python argument naming a class that only a `from m import *` binds now
   passes the module's public name for it. An example is
   `load(stream, SafeLoader)` in pyyaml's `yaml/__init__.py`, which passes
