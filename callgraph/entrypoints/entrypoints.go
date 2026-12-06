@@ -101,7 +101,7 @@ const (
 var shapesByLanguage = map[string][]Shape{
 	"java":   {ShapeDecorator, ShapeSupertype},
 	"node":   {ShapeDecorator, ShapeRegistrationCall, ShapeFileConvention},
-	"python": {ShapeDecorator, ShapeRegistrationCall, ShapeSupertype},
+	"python": {ShapeDecorator, ShapeRegistrationCall, ShapeSupertype, ShapeFileConvention},
 	"go":     {ShapeRegistrationCall, ShapeHandlerField, ShapeSupertype, ShapeInterfaceMethod, ShapeServerRegistration},
 	"rust":   {ShapeDecorator, ShapeRegistrationCall},
 	"csharp": {ShapeDecorator, ShapeRegistrationCall, ShapeSupertype},

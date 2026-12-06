@@ -68,6 +68,7 @@ func goTestParser() Parser { return NewGoParser(WithIncludeTests(true)) }
 func pythonParser() Parser { return NewPythonParser() }
 func rustParser() Parser   { return NewRustParser() }
 func javaParser() Parser   { return NewJavaParser() }
+func nodeParser() Parser   { return NewNodeParser() }
 
 func rootNames(trace CondensedTrace) []string {
 	out := make([]string, 0, len(trace.Chains))
@@ -436,4 +437,119 @@ public final class Main {
 }
 `,
 	}
+}
+
+// TestUncalledRoots_PythonImportPathString: a framework setting names a
+// function by its import path, which is a reference.
+func TestUncalledRoots_PythonImportPathString(t *testing.T) {
+	t.Parallel()
+	files := map[string]string{
+		"pyproject.toml":  "[project]\nname = \"app\"\n",
+		"app/__init__.py": "",
+		"app/context.py": `import hashlib
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def branding(request):
+    return {"etag": digest(b"x")}
+`,
+		"app/settings.py": `TEMPLATES = [{"OPTIONS": {"context_processors": ["app.context.branding"]}}]
+`,
+		"app/main.py": `def main():
+    print("hello")
+
+
+if __name__ == "__main__":
+    main()
+`,
+	}
+	wantNoCallersRoot(t, scopeCase{ecosystem: ecosystemPython, parser: pythonParser, target: "digest", files: files}.trace(t), "branding")
+}
+
+// TestUncalledRoots_AlembicMigration: alembic calls upgrade and downgrade of
+// every revision under versions/ that imports it.
+func TestUncalledRoots_AlembicMigration(t *testing.T) {
+	t.Parallel()
+	files := func(imports string) map[string]string {
+		return map[string]string{
+			"pyproject.toml":  "[project]\nname = \"app\"\n",
+			"app/__init__.py": "",
+			"app/crypto.py": `import hashlib
+
+
+def digest(data):
+    return hashlib.sha256(data).digest()
+`,
+			"app/main.py": `def main():
+    print("hello")
+
+
+if __name__ == "__main__":
+    main()
+`,
+			"app/versions/__init__.py": "",
+			"app/versions/a1_init.py": imports + `from app.crypto import digest
+
+
+def upgrade():
+    digest(b"x")
+`,
+		}
+	}
+	trace := scopeCase{ecosystem: ecosystemPython, parser: pythonParser, target: "digest", files: files("from alembic import op\n")}.trace(t)
+	if len(trace.Chains) == 0 || trace.Chains[0].RootKind != RootKindFrameworkEntry || BaseFunctionName(trace.Chains[0].Steps[0].Function.Name) != "upgrade" {
+		t.Fatalf("chains rooted at %v, want upgrade[framework_entry]", rootNames(trace))
+	}
+	// Without the alembic import, versions/ is an ordinary directory.
+	wantUnreachable(t, scopeCase{ecosystem: ecosystemPython, parser: pythonParser, target: "digest", files: files("")}.trace(t))
+}
+
+// TestUncalledRoots_GoTestdataMainIsNoEntry: the go tool never builds
+// testdata, so a fixture main there leaves a library a library.
+func TestUncalledRoots_GoTestdataMainIsNoEntry(t *testing.T) {
+	t.Parallel()
+	wantNoCallersRoot(t, scopeCase{ecosystem: "go", parser: goParser, target: "digest", files: map[string]string{
+		"go.mod": goMod,
+		"lib.go": `package lib
+
+import "crypto/sha256"
+
+func Fingerprint(data []byte) []byte { return digest(data) }
+
+func digest(data []byte) []byte { s := sha256.Sum256(data); return s[:] }
+`,
+		"testdata/fixture/main.go": `package main
+
+func main() {}
+`,
+	}, dirs: []string{"", "testdata/fixture"}}.trace(t), "Fingerprint")
+}
+
+// TestUncalledRoots_NodeValueFunctions: a function stored on a member or in
+// an object literal is a value something else reads by property name.
+func TestUncalledRoots_NodeValueFunctions(t *testing.T) {
+	t.Parallel()
+	app := func(extra string) map[string]string {
+		return map[string]string{
+			"package.json": `{"name": "app"}`,
+			"main.js": `const crypto = require("crypto");
+
+function digest(data) { return crypto.createHash("sha256").update(data).digest(); }
+
+function run(data) { return digest(data); }
+
+function Card() { return null; }
+` + extra + `
+if (require.main === module) { console.log("hello"); }
+`,
+		}
+	}
+	wantUnreachable(t, scopeCase{ecosystem: ecosystemNode, parser: nodeParser, target: "digest", files: app("")}.trace(t))
+	wantNoCallersRoot(t, scopeCase{ecosystem: ecosystemNode, parser: nodeParser, target: "digest", files: app(`
+Card.Title = function CardTitle() { return digest("x"); };
+module.exports = { Card };
+`)}.trace(t), "CardTitle")
 }

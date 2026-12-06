@@ -1,0 +1,11 @@
+schema_version: "1"
+language: python
+framework:
+  name: alembic
+  description: "Alembic migrations. `alembic upgrade` and `alembic downgrade` load each revision file under the versions directory and call its upgrade or downgrade function. A file counts only when it imports alembic (from alembic import op)."
+entries:
+  - shape: file_convention
+    from: [alembic]
+    directory: versions
+    names: [upgrade, downgrade]
+    root_kind: framework_entry

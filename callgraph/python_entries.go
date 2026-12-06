@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 
@@ -80,10 +81,47 @@ func applyPythonEntryRules(root *sitter.Node, src []byte, filePath, packagePath 
 			if mark, ok := scope.supertypeEntryMark(decl.ID.Type, decl.ID.Name, treePath, map[string]bool{}); ok {
 				markEntry(decl, mark)
 			}
+		default:
+			if mark, ok := scope.fileConventionMark(decl.ID.Name, treePath); ok {
+				markEntry(decl, mark)
+			}
 		}
 	}
 	analysis.EntryRefs = append(analysis.EntryRefs, scope.registeredViews(root, src, module)...)
 	analysis.EntryRefs = append(analysis.EntryRefs, pythonConsoleScriptRefs(filePath)...)
+}
+
+// fileConventionMark returns the mark of a module-level function a tool
+// finds by where its file is and the name it has, as the upgrade of an
+// alembic migration under versions/. The file must import a module of the
+// entry's from list, so a versions/ directory of a project without the tool
+// is nothing special. treePath is the file's path inside the scanned tree.
+func (s *pythonEntryScope) fileConventionMark(name, treePath string) (EntryMark, bool) {
+	slashed := "/" + strings.TrimPrefix(treePath, "/")
+	stem := strings.TrimSuffix(filepath.Base(slashed), filepath.Ext(slashed))
+	for _, entry := range entryCatalog().Entries(entryLanguagePython, entrypoints.ShapeFileConvention) {
+		if !entry.HasName(name) ||
+			(entry.Directory != "" && !strings.Contains(slashed, "/"+entry.Directory+"/")) ||
+			(len(entry.Files) > 0 && !slices.Contains(entry.Files, stem)) ||
+			!s.importsAny(entry.From) {
+			continue
+		}
+		return catalogEntryMark(&entry), true
+	}
+	return EntryMark{}, false
+}
+
+// importsAny reports whether the file imports one of modules or a
+// submodule of one.
+func (s *pythonEntryScope) importsAny(modules []string) bool {
+	for _, imported := range s.analysis.Imports {
+		for _, module := range modules {
+			if imported == module || strings.HasPrefix(imported, module+".") {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // pythonConsoleScriptRefs names the functions the nearest manifest lists as
