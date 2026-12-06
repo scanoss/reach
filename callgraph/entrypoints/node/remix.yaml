@@ -1,0 +1,24 @@
+schema_version: "1"
+language: node
+framework:
+  name: remix
+  description: "Remix and React Router framework-mode file conventions. A file counts only when the nearest package.json declares Remix or the React Router dev tooling. names lists the exports the router calls; default is the route component. The first name only identifies the entry."
+entries:
+  # route modules: app/routes/**.
+  - shape: file_convention
+    from: ["@remix-run/node", "@remix-run/react", "@remix-run/cloudflare", "@remix-run/deno", "@remix-run/dev", "@react-router/dev"]
+    directory: routes
+    names: [default, loader, action, clientLoader, clientAction, meta, links, headers, ErrorBoundary, HydrateFallback, shouldRevalidate]
+    root_kind: framework_entry
+  # the root route, app/root.tsx.
+  - shape: file_convention
+    from: ["@remix-run/node", "@remix-run/react", "@remix-run/cloudflare", "@remix-run/deno", "@remix-run/dev", "@react-router/dev"]
+    files: [root]
+    names: [Layout, default, loader, action, clientLoader, clientAction, meta, links, headers, ErrorBoundary, HydrateFallback]
+    root_kind: framework_entry
+  # the server and client entry modules.
+  - shape: file_convention
+    from: ["@remix-run/node", "@remix-run/react", "@remix-run/cloudflare", "@remix-run/deno", "@remix-run/dev", "@react-router/dev"]
+    files: [entry.server, entry.client]
+    names: [handleError, default, handleDataRequest]
+    root_kind: framework_entry

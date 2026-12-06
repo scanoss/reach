@@ -32,6 +32,12 @@ pull requests.
 
 ### Fixed
 
+- A TypeScript or JavaScript import through a tsconfig.json or jsconfig.json
+  alias (`@/components/x` under `paths`, or a specifier under `baseUrl`)
+  links to the project file it names. Before, every call through an alias
+  linked to nothing, which in a Next.js or Remix app cut most chains from a
+  page or route to the code it uses. Comments, trailing commas and a relative
+  `extends` in the config are read (graph-algo-node-15).
 - A Python project nested below the scan root with a flat layout and a
   manifest that declares no packages (`backend/pyproject.toml` beside
   `backend/app/`) is re-rooted when its own files import its package by name
@@ -61,6 +67,10 @@ pull requests.
     route definitions, `RouteTableDef` decorators and `web.View` methods.
   - graphene `resolve_<field>` and `mutate`, pydantic validators and
     serializers, SQLAlchemy `@event.listens_for` and `@validates`.
+- Remix and React Router framework-mode entry points: a route module's
+  `loader`, `action`, `meta`, default export and the other exports the router
+  calls, under `app/routes`, in `app/root` and in `app/entry.server`, when
+  package.json declares Remix or `@react-router/dev`.
 - Entry-point catalog fields: `receiver: any` lets a registration call match
   by name alone when its receiver has no known origin (only for names no other
   framework uses), `hook: true` marks a callback (a validator, a template
