@@ -1,0 +1,26 @@
+# rulesetguard: invented
+format: scanoss-cards/3
+rules:
+  vuln.GHSA-8q59-q68h-6hv4:
+    severity: HIGH
+    message: "PyYAML < 5.4: arbitrary object construction via unsafe Loader"
+    purl: pkg:pypi/pyyaml
+    affected: [{introduced: "0", fixed: "5.4"}]
+    targets:
+      - {function: "yaml.constructor.(FullConstructor).make_python_instance#2", role: root_cause}
+      - {function: "yaml.(load)#2", role: trigger}
+    conditions:
+      any:
+        - {call_present: "yaml.full_load"}
+        - {arg_value: {target: "yaml.(load)#2", keyword: Loader, in: [FullLoader, Loader, UnsafeLoader], if_absent: met}}
+    vuln:
+      id: GHSA-8q59-q68h-6hv4
+      aliases: [CVE-2020-14343]
+      generator: "1.0.0"
+      model: "qwen/qwen4-35b-a3b"
+      advisory_modified: "2026-01-15T00:00:00Z"
+      validated_against: "pkg:pypi/pyyaml@5.3.1"
+      partial: false
+cards:
+  - rule: vuln.GHSA-8q59-q68h-6hv4
+    match: {call: yaml.load, args: {1: {regex: '(FullLoader|Loader|UnsafeLoader)$'}}}

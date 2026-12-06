@@ -55,6 +55,10 @@ type nameRef struct {
 	// placeholder marks a node that exists only to carry the ref, so the fold
 	// drops it when the ref resolves to nothing.
 	placeholder bool
+	// symbol is the qualified name an imported class denotes
+	// (yaml.FullLoader); an argument whose ref resolves to no recorded value
+	// passes that symbol itself, see symbolSource.
+	symbol string
 }
 
 func newNameRef(expr string, tiers [][]string) *nameRef {
@@ -78,6 +82,20 @@ func (r *nameRef) withAccessor(expr, accessor string) *nameRef {
 		}
 	}
 	return &nameRef{expr: expr, tiers: tiers, placeholder: r.placeholder}
+}
+
+// symbolSource is the VALUE an argument naming an imported class
+// passes when no recorded value resolves it: the symbol, as a call graph
+// writes a value from source (`Loader=yaml.FullLoader` passes yaml.FullLoader).
+func symbolSource(ref *nameRef, values map[string]NamedValue, flow *SourceFlow) (SourceNode, bool) {
+	if ref.symbol == "" {
+		return SourceNode{}, false
+	}
+	if _, recorded := ref.lookup(values); recorded {
+		// A module variable the scan saw: its value decides, or nothing does.
+		return SourceNode{}, false
+	}
+	return SourceNode{Type: sourceNodeValue, Value: ref.symbol, Flow: flow}, true
 }
 
 func recordNamedValueWrite(analysis *FileAnalysis, write NamedValueWrite) {
@@ -170,7 +188,7 @@ func foldNamedValues(graph *CallGraph) {
 		fn.ReturnSources = foldNamedValueNodes(fn.ReturnSources, graph.NamedValues)
 		for i := range fn.Calls {
 			for j, sources := range fn.Calls[i].ArgumentSources {
-				fn.Calls[i].ArgumentSources[j] = foldNamedValueNodes(sources, graph.NamedValues)
+				fn.Calls[i].ArgumentSources[j] = foldNamedValueNodesWith(sources, graph.NamedValues, true)
 			}
 		}
 		if fn.InferredReturn != nil {
@@ -180,13 +198,19 @@ func foldNamedValues(graph *CallGraph) {
 }
 
 func foldNamedValueNodes(nodes []SourceNode, values map[string]NamedValue) []SourceNode {
+	return foldNamedValueNodesWith(nodes, values, false)
+}
+
+// foldNamedValueNodesWith folds nodes; symbols lets an argument's ref to an
+// imported class with no recorded value pass the symbol itself.
+func foldNamedValueNodesWith(nodes []SourceNode, values map[string]NamedValue, symbols bool) []SourceNode {
 	if len(nodes) == 0 {
 		return nodes
 	}
 	kept := nodes[:0]
 	for i := range nodes {
 		node := nodes[i]
-		node.SourceNodes = foldNamedValueNodes(node.SourceNodes, values)
+		node.SourceNodes = foldNamedValueNodesWith(node.SourceNodes, values, symbols)
 		node.runtime.resolveKey(values)
 		ref := node.nameRef
 		node.nameRef = nil
@@ -200,6 +224,8 @@ func foldNamedValueNodes(nodes []SourceNode, values map[string]NamedValue) []Sou
 					SourceNodes:  []SourceNode{{Type: sourceNodeValue, Value: value.Value}},
 					Flow:         node.Flow,
 				}
+			} else if sym, ok := symbolSource(ref, values, node.Flow); symbols && ok {
+				node = sym
 			} else if ref.placeholder {
 				continue
 			}
