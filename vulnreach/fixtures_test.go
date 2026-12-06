@@ -71,7 +71,7 @@ func yamlFragment(version string) Fragment {
 		InternalEdges: []gf.InternalEdge{
 			call(fnLoad, fnMake, 75, opaque(0, "node")),
 			call(fnFullLoad, fnLoad, 102, opaque(0, "stream"), pos(1, "FullLoader")),
-			call(fnSafeLoad, fnLoad, 112, opaque(0, "stream"), pos(1, "SafeLoader")),
+			call(fnSafeLoad, fnLoad, 112, opaque(0, "stream"), pos(1, "yaml.SafeLoader")),
 		},
 	}
 }

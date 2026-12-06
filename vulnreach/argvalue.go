@@ -111,17 +111,59 @@ func fold(outcomes []Outcome, complete bool) Outcome {
 }
 
 // judge is the outcome of one constant value against the condition's lists.
+// A value missing from In rules the flaw out only when it is provably not one
+// of them, see knownValue; a class of the application or of another library
+// may extend a listed one (class MyLoader(yaml.UnsafeLoader)).
 func (a *ArgValue) judge(value string) Outcome {
 	if matchesAny(value, a.NotIn) {
 		return NotMet
 	}
 	if len(a.In) > 0 {
-		if matchesAny(value, a.In) {
+		switch {
+		case matchesAny(value, a.In):
 			return Met
+		case knownValue(value, a.Target):
+			return NotMet
 		}
-		return NotMet
+		return Undetermined
 	}
 	return Met
+}
+
+// knownValue reports whether a value that matches no listed one is provably
+// none of them: a literal, an enum-style constant (Cipher.ENCRYPT_MODE), or a
+// name the target's own package defines (yaml.SafeLoader for yaml.load). A
+// bare name or another package's class (app.loaders.MyLoader) may be a
+// subclass or an alias of a listed one.
+func knownValue(value, target string) bool {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return false
+	}
+	switch c := value[0]; {
+	case c == '"' || c == '\'' || c == '`' || c == '-' || (c >= '0' && c <= '9'):
+		return true
+	}
+	switch value {
+	case "true", "false", "True", "False", "None", "nil", "null":
+		return true
+	}
+	top, _, dotted := strings.Cut(value, ".")
+	if !dotted {
+		return false
+	}
+	last := value[strings.LastIndexByte(value, '.')+1:]
+	if last != "" && strings.ToUpper(last) == last && strings.ContainsAny(last, "ABCDEFGHIJKLMNOPQRSTUVWXYZ") {
+		return true
+	}
+	return top == targetPackage(target)
+}
+
+// targetPackage is the last element of the package a target names: yaml for
+// yaml.load, tls for crypto/tls.Dial, javax for javax.crypto.Cipher.init.
+func targetPackage(target string) string {
+	pkg, _, _ := strings.Cut(target, ".")
+	return pkg[strings.LastIndexByte(pkg, '/')+1:]
 }
 
 // matchesAny compares a value as the call graph wrote it (quotes and a

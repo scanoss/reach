@@ -126,6 +126,16 @@ pull requests.
 
 ### Fixed
 
+- `callgraph` (Python): an argument naming an imported class (`yaml.FullLoader`,
+  `y.UnsafeLoader` after `import yaml as y`, `FullLoader` after `from yaml import
+  FullLoader`) passes its qualified name as its value instead of no value, so
+  `arg_value` conditions read it. All-caps constants and lower-case names still
+  need a recorded value. Python graph algorithm `graph-algo-py-43`.
+- `vulnreach`: a value missing from an `arg_value` `in` list is `not_met` only when
+  it is provably none of them (a literal, an all-caps constant or a name of the
+  target's own package); another package's class or a bare name may extend a
+  listed one and is undetermined.
+
 - Go: a method called directly on the result of a call
   (`jwt.NewParser().ParseUnverified(tok, claims)`, `x.F().M()`, longer chains)
   is typed from that call's result type, from the contracts, an in-corpus

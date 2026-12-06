@@ -96,12 +96,15 @@ func TestConditionsOverTheStitch(t *testing.T) {
 		{"safe loader only", []appCall{load(opaque(0, "f"), keyword(1, "Loader", "yaml.SafeLoader"))}, NotMet},
 		{"loader not passed", []appCall{load(opaque(0, "f"))}, Met}, // if_absent: met
 		{"loader is a variable", []appCall{load(opaque(0, "f"), opaqueKeyword(1, "Loader", "chosen"))}, Undetermined},
+		// A class outside yaml, or a bare name, may extend a listed loader.
+		{"loader of the application", []appCall{load(opaque(0, "f"), keyword(1, "Loader", "app.loaders.MyLoader"))}, Undetermined},
+		{"bare loader name", []appCall{load(opaque(0, "f"), keyword(1, "Loader", "MyLoader"))}, Undetermined},
 		{"safe and unsafe call sites", []appCall{
-			load(opaque(0, "f"), pos(1, "SafeLoader")),
+			load(opaque(0, "f"), pos(1, "yaml.SafeLoader")),
 			{caller: "app.main.other", target: fnLoad, line: 30, args: []gf.Parameter{opaque(0, "f"), pos(1, "UnsafeLoader")}},
 		}, Met},
 		{"safe and variable call sites", []appCall{
-			load(opaque(0, "f"), pos(1, "SafeLoader")),
+			load(opaque(0, "f"), pos(1, "yaml.SafeLoader")),
 			{caller: "app.main.other", target: fnLoad, line: 30, args: []gf.Parameter{opaque(0, "f"), opaque(1, "chosen")}},
 		}, Undetermined},
 		{"full_load is called", []appCall{{caller: "app.main.run", target: fnFullLoad, line: 9, args: []gf.Parameter{opaque(0, "f")}}}, Met},
@@ -185,7 +188,30 @@ func TestArgValueThroughAWrapper(t *testing.T) {
 	if got := run("UnsafeLoader"); got != Met {
 		t.Errorf("forwarded unsafe loader = %s", got)
 	}
-	if got := run("SafeLoader"); got != NotMet {
+	if got := run("yaml.SafeLoader"); got != NotMet {
 		t.Errorf("forwarded safe loader = %s", got)
+	}
+}
+
+// A value missing from a condition's list rules the flaw out only when it is
+// provably none of the listed values.
+func TestKnownValue(t *testing.T) {
+	for _, tt := range []struct {
+		value, target string
+		known         bool
+	}{
+		{`"md5"`, "hashlib.new", true},
+		{"42", "x.f", true},
+		{"None", "yaml.load", true},
+		{"yaml.SafeLoader", "yaml.load", true},
+		{"tls.VersionTLS13", "crypto/tls.Dial", true},
+		{"Cipher.ENCRYPT_MODE", "javax.crypto.Cipher.init", true},
+		{"app.loaders.MyLoader", "yaml.load", false},
+		{"MyLoader", "yaml.load", false},
+		{"", "yaml.load", false},
+	} {
+		if got := knownValue(tt.value, tt.target); got != tt.known {
+			t.Errorf("knownValue(%q, %q) = %v, want %v", tt.value, tt.target, got, tt.known)
+		}
 	}
 }
