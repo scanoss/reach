@@ -61,6 +61,33 @@ func declaresPythonPackageRoot(dir string) bool {
 	return false
 }
 
+// importsOwnPackage reports a flat layout whose own files import one of its
+// top-level packages by name (backend/app imported as app): the code itself
+// says the directory is what its imports are relative to. Packages every
+// project has (tests) do not count.
+func importsOwnPackage(dir string, skipDir func(path, name string) bool) bool {
+	var packages []string
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		if entry.IsDir() && !pythonAuxiliaryModules[entry.Name()] && isPythonPackage(filepath.Join(dir, entry.Name())) {
+			packages = append(packages, entry.Name())
+		}
+	}
+	if len(packages) == 0 {
+		return false
+	}
+	imported := pythonImportedModules(dir, skipDir)
+	for _, name := range packages {
+		if importsThroughPrefix(imported, name) {
+			return true
+		}
+	}
+	return false
+}
+
 // pythonImportedModules is every module name a .py file under root imports,
 // spelled as written. Hidden and skipped directories are not read.
 func pythonImportedModules(root string, skipDir func(path, name string) bool) map[string]bool {
@@ -133,7 +160,9 @@ func importsThroughPrefix(imported map[string]bool, prefix string) bool {
 // A marker directory (pyproject.toml, setup.py or setup.cfg) is re-rooted only
 // when all of these hold; otherwise it keeps the directory-prefixed keys it
 // has always had, which is what a root-level `from tools.x import mod` spells:
-//   - it declares where its packages are (declaresPythonPackageRoot);
+//   - it declares where its packages are (declaresPythonPackageRoot), or its
+//     own files import one of its top-level packages by name
+//     (importsOwnPackage);
 //   - no project file imports a module through the directory's own prefixed
 //     path (`packages.app...`), the spelling re-rooting would break;
 //   - every top-level module it exposes is unclaimed. Claims start from the
@@ -161,7 +190,7 @@ func discoverPythonProjectRoots(root string, taken map[string]bool, skipDir func
 		if skipDir(path, entry.Name()) || isPythonPackage(path) {
 			return filepath.SkipDir
 		}
-		if !hasPythonProjectMarker(path) || !declaresPythonPackageRoot(path) {
+		if !hasPythonProjectMarker(path) || (!declaresPythonPackageRoot(path) && !importsOwnPackage(path, skipDir)) {
 			return nil
 		}
 		if imported == nil {
