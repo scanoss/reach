@@ -208,3 +208,33 @@ func TestFragment_EntryKindsRoundTripAndOldFragment(t *testing.T) {
 		t.Errorf("old fragment = %+v, want no entry-kind data", oldFrag)
 	}
 }
+
+// With the producer's dead-code judgement (graph-fragment-1.41), only roots it
+// judged dead make a finding no_callers_only: a root it keeps live (a method a
+// base type may dispatch to, a decorated function) may run.
+func TestStitch_NoCallersOnlyNeedsDeadRootsWhenJudged(t *testing.T) {
+	t.Parallel()
+	judged := func(dead bool) Fragment {
+		frag := rootKindFragment(true, map[string]string{rootKindMainFn: RootKindMain}, rootKindUncalledFn)
+		// main is an entry point that does not reach the crypto.
+		frag.Functions = append(frag.Functions, Function{Signature: rootKindMainFn})
+		frag.EntryKinds[rootKindMainFn] = RootKindMain
+		frag.DeadIfUncalled = map[string]bool{}
+		if dead {
+			frag.DeadIfUncalled[rootKindUncalledFn] = true
+		}
+		return frag
+	}
+
+	dead := stitchRootKindFinding(t, judged(true))
+	if dead.Analysis == nil || !dead.Analysis.NoCallersOnly {
+		t.Fatalf("analysis = %+v, want no_callers_only when the only root is dead code", dead.Analysis)
+	}
+	live := stitchRootKindFinding(t, judged(false))
+	if live.Analysis == nil || live.Analysis.NoCallersOnly {
+		t.Fatalf("analysis = %+v, want no_callers_only false when the root may be dispatched to", live.Analysis)
+	}
+	if got := chainRootKinds(live)[rootKindUncalledFn]; got != RootKindNoCallers {
+		t.Errorf("root_kind = %q, want no_callers (nothing in the graph calls it)", got)
+	}
+}

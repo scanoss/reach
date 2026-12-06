@@ -320,7 +320,7 @@ func StitchWithOptions(root ComponentKey, deps DependencyGraph, fragments map[Co
 		// a signature naming nothing from one naming a composed entry point: the
 		// latter proves reachability through a dependency's mine-time index, which
 		// records a depth and no route, so no enumeration can confirm it.
-		out.rootKinds = classifyRootKinds(&rootFragment, roots)
+		out.rootKinds, out.liveRoots = classifyRootKinds(&rootFragment, roots)
 		callers := callerLists(adjacency)
 		composeDependencyEntryPoints(root, closure, fragments, adjacency, callers, ambiguousCandidates, &out)
 		composedRoutes := make(map[string][]graphNode)

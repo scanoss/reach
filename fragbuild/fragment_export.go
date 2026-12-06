@@ -862,6 +862,8 @@ func BuildGraphFragmentFunction(ctx *Context, id callgraph.FunctionID, decl *cal
 		}
 		if mark, ok := SharedTracer(ctx).EntryPoint(decl, ctx.UserPackages); ok {
 			fn.EntryKind = string(mark.Kind)
+		} else if users := deadCodeUserPackages(ctx); users != nil {
+			fn.DeadIfUncalled = SharedTracer(ctx).DeadIfUncalled(decl, users)
 		}
 	}
 	return fn

@@ -30,6 +30,11 @@ var generatedHeaderMarkers = [][]byte{
 type sourceMatcher struct {
 	paths           *GitIgnoreMatcher
 	generatedPolicy bool
+	// routePaths is paths without the documentation directory names, used for
+	// a path whose docs segments are pages of a JavaScript route tree. Nil
+	// when the patterns name no documentation directory or the default policy
+	// is off.
+	routePaths *GitIgnoreMatcher
 }
 
 // NewDefaultMatcher returns the built-in skip policy: default directories,
@@ -43,10 +48,16 @@ func NewDefaultMatcher() SkipMatcher {
 // keep-list. Pass false when --no-default-exclusions is set so the new
 // default policy is fully disabled.
 func NewMatcher(patterns []string, generatedPolicy bool) SkipMatcher {
-	return &sourceMatcher{
+	m := &sourceMatcher{
 		paths:           NewGitIgnoreMatcher(patterns),
 		generatedPolicy: generatedPolicy,
 	}
+	if generatedPolicy {
+		if kept := withoutPatterns(patterns, proseDirs); len(kept) < len(patterns) {
+			m.routePaths = NewGitIgnoreMatcher(kept)
+		}
+	}
+	return m
 }
 
 // ShouldSkip reports whether path should be excluded from scanning.
@@ -59,11 +70,15 @@ func (m *sourceMatcher) ShouldSkip(path string, isDir bool) bool {
 // keep-list looks at the whole path, which names the module or package the
 // runtime was installed as, and the header check reads path.
 func (m *sourceMatcher) shouldSkipRelative(path, rel string, isDir bool) bool {
+	paths := m.paths
+	if m.routePaths != nil && routeTreeProse(filepath.ToSlash(path), rel) {
+		paths = m.routePaths
+	}
 	if isDir {
-		return m.paths.ShouldSkip(rel, true)
+		return paths.ShouldSkip(rel, true)
 	}
 	if !m.generatedPolicy {
-		return m.paths.ShouldSkip(rel, false)
+		return paths.ShouldSkip(rel, false)
 	}
 	if pathHasSegment(rel, "shaded") {
 		return true
@@ -71,7 +86,7 @@ func (m *sourceMatcher) shouldSkipRelative(path, rel string, isDir bool) bool {
 	if isProtobufRuntimePath(filepath.ToSlash(path)) && !isVendoredCopyPath(rel) {
 		return false
 	}
-	if m.paths.ShouldSkip(rel, false) {
+	if paths.ShouldSkip(rel, false) {
 		return true
 	}
 	return hasGeneratedSourceHeader(path)

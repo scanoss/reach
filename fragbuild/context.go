@@ -19,7 +19,10 @@ type Context struct {
 	ExportLocations         *Memo[ExportLocation]
 	FragmentEdgeResolutions map[string][]EdgeResolution
 	UserPackages            map[string]bool
-	PackageSeparator        string
+	// deadCodeUsers memoizes deadCodeUserPackages.
+	deadCodeUsers     map[string]bool
+	deadCodeUsersDone bool
+	PackageSeparator  string
 	// KB holds the ecosystem's callgraph contracts; nil for ecosystems with
 	// none.
 	KB            *contracts.KnowledgeBase

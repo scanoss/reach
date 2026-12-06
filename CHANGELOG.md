@@ -7,6 +7,19 @@ pull requests.
 
 ## [Unreleased]
 
+### Changed
+
+- `no_callers_only` is set less often. A finding reached only from functions
+  nothing calls keeps it only when those functions are dead code or sit in a
+  module without an entry point (a library). A root the dead-code judgement
+  keeps (a callback, a decorated function, a method a base type may dispatch
+  to) may run, so it no longer marks the finding. This applies to the live
+  export (`callgraph.CondensedTrace.NoCallersOnly`) and to the stitched one.
+- Directories named `docs` or `doc` inside a JavaScript route tree (`app/`,
+  `pages/` or `routes/` beside a `package.json`, or under its `src/`) are no
+  longer skipped: they are pages, such as Next.js `app/docs/page.tsx`, not
+  documentation. Documentation directories elsewhere are still skipped.
+
 ### Fixed
 
 - A Python project nested below the scan root with a flat layout and a
@@ -17,6 +30,14 @@ pull requests.
 
 ### Added
 
+- `graph-fragment-1.41`: a function carries `dead_if_uncalled` when the
+  producing scan judged it dead code (uncalled, in a module with an entry
+  point, droppable, never mentioned), and `scan_metadata.dead_if_uncalled`
+  says the judgement was recorded. `Tracer.DeadIfUncalled` exposes it.
+- `graphfrag.LiveFunctions` returns the functions of an application fragment
+  a run may execute, over-approximated: entry points, uncalled functions not
+  judged dead, methods not judged dead, and everything they call. It is the
+  liveness vulnreach and the crypto export share.
 - `vulnreach` (with `vulnreach/affected`): the vulnerability domain over `appreach`.
   Loads `scanoss-cards/3` cards with the `vuln` metadata key and the `affected`,
   `targets` and `conditions` rule keys, attaches their targets to the library

@@ -120,6 +120,14 @@ func (t *Tracer) uncalledIsRoot(key string, userPackages map[string]bool) bool {
 	return !scope.entryModules[scope.moduleOf[key]]
 }
 
+// uncalledJudged reports whether key's module has an entry point, so the root
+// scope judged whether key, uncalled, is dead code. A library module has none:
+// every uncalled function there is a root and nothing was judged.
+func (t *Tracer) uncalledJudged(key string, userPackages map[string]bool) bool {
+	scope := t.rootScopeFor(userPackages)
+	return scope != nil && scope.entryModules[scope.moduleOf[key]]
+}
+
 func (t *Tracer) buildRootScope(userPackages map[string]bool) *rootScope {
 	scope := &rootScope{entryModules: map[string]bool{}, moduleOf: map[string]string{}, dead: map[string]bool{}}
 	isUserType := func(typeName string) bool { return t.isUserType(typeName, userPackages) }
@@ -477,4 +485,22 @@ func hasManifest(dir string) bool {
 		}
 	}
 	return false
+}
+
+// DeadIfUncalled reports whether decl, when no application code calls it, is
+// dead code rather than a chain root: its module has an establishing entry
+// point and nothing refers to it, decorates it or may dispatch to it (the
+// rules above). A function the scope cannot judge, or any function when
+// userPackages is nil, is not dead: a consumer reading it as a root
+// over-approximates what runs.
+func (t *Tracer) DeadIfUncalled(decl *FunctionDecl, userPackages map[string]bool) bool {
+	if decl == nil {
+		return false
+	}
+	scope := t.rootScopeFor(userPackages)
+	if scope == nil {
+		return false
+	}
+	key := decl.ID.String()
+	return scope.dead[key] && scope.entryModules[scope.moduleOf[key]]
 }

@@ -132,7 +132,7 @@ func digest(data []byte) []byte { s := sha256.Sum256(data); return s[:] }
 // point keeps its uncalled functions as roots, its public surface.
 func TestUncalledRoots_GoLibraryKeepsTheFallback(t *testing.T) {
 	t.Parallel()
-	wantNoCallersRoot(t, scopeCase{ecosystem: "go", parser: goParser, target: "digest", files: map[string]string{
+	trace := scopeCase{ecosystem: "go", parser: goParser, target: "digest", files: map[string]string{
 		"go.mod": goMod,
 		"lib.go": `package lib
 
@@ -142,14 +142,18 @@ func Fingerprint(data []byte) []byte { return digest(data) }
 
 func digest(data []byte) []byte { s := sha256.Sum256(data); return s[:] }
 `,
-	}}.trace(t), "Fingerprint")
+	}}.trace(t)
+	wantNoCallersRoot(t, trace, "Fingerprint")
+	if !trace.NoCallersOnly {
+		t.Error("NoCallersOnly = false, want true: nothing judged a library's uncalled functions")
+	}
 }
 
 // TestUncalledRoots_GoFunctionValueStaysARoot: a function handed out as a
 // value has no call edge; it is not dead code.
 func TestUncalledRoots_GoFunctionValueStaysARoot(t *testing.T) {
 	t.Parallel()
-	wantNoCallersRoot(t, scopeCase{ecosystem: "go", parser: goParser, target: "digest", files: map[string]string{
+	trace := scopeCase{ecosystem: "go", parser: goParser, target: "digest", files: map[string]string{
 		"go.mod": goMod,
 		"main.go": `package main
 
@@ -165,7 +169,14 @@ func onStart() { digest(nil) }
 
 func digest(data []byte) []byte { s := sha256.Sum256(data); return s[:] }
 `,
-	}}.trace(t), "onStart")
+	}}.trace(t)
+	wantNoCallersRoot(t, trace, "onStart")
+	// onStart survived the dead-code judgement of a module with an entry
+	// point: something may run it, so the finding is not reached only from
+	// code nothing calls.
+	if trace.NoCallersOnly {
+		t.Error("NoCallersOnly = true, want false for a root the dead-code judgement kept")
+	}
 }
 
 // TestUncalledRoots_GoInitIsARoot: the runtime runs init without a call.

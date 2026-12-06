@@ -32,6 +32,9 @@ func (e *GraphFragmentExport) ToFragment(component ComponentKey) Fragment {
 	if e.ScanMetadata.EntryKinds {
 		frag.EntryKinds = make(map[string]string)
 	}
+	if e.ScanMetadata.DeadIfUncalled {
+		frag.DeadIfUncalled = make(map[string]bool)
+	}
 
 	// One table per fragment: a fragment repeats its callers, call targets,
 	// file paths and argument provenance on every call, and the decoder
@@ -46,6 +49,9 @@ func (e *GraphFragmentExport) ToFragment(component ComponentKey) Fragment {
 	for i := range e.Functions {
 		if kind := e.Functions[i].EntryKind; kind != "" && frag.EntryKinds != nil {
 			frag.EntryKinds[e.Functions[i].Key] = kind
+		}
+		if e.Functions[i].DeadIfUncalled && frag.DeadIfUncalled != nil {
+			frag.DeadIfUncalled[e.Functions[i].Key] = true
 		}
 	}
 	functionKeys := graphFragmentFunctionKeys(e.Functions)
