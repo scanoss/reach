@@ -126,6 +126,10 @@ pull requests.
 
 ### Fixed
 
+- `vulnreach`: an advisory reached only from application functions the entry points never call
+  (dead code) is `unknown` with reason `only_from_uncalled_code` instead of `reachable`, when the
+  application has recognized entry points; the chains are kept.
+
 - `callgraph` (Python): an argument naming an imported class (`yaml.FullLoader`,
   `y.UnsafeLoader` after `import yaml as y`, `FullLoader` after `from yaml import
   FullLoader`) passes its qualified name as its value instead of no value, so

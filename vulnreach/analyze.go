@@ -348,8 +348,9 @@ func (r *Report) analyze(ctx context.Context, in Input, pins appreach.Pins, frag
 	}
 	facts := plan.Facts(closure, out)
 	chains := chainsByID(out)
+	uncalled := uncalledCode(in.CallSites)
 	for _, a := range work {
-		r.add(decide(a, closure, out, facts, chains, maxChains))
+		r.add(decide(a, closure, out, facts, chains, uncalled, maxChains))
 	}
 	return nil
 }
@@ -363,7 +364,7 @@ func chainsByID(out *appreach.Outcome) map[string][]gf.FindingChain {
 }
 
 // decide applies the verdict rules to one card.
-func decide(a *analysis, closure *appreach.Closure, out *appreach.Outcome, facts *StitchFacts, chains map[string][]gf.FindingChain, maxChains int) AdvisoryVerdict {
+func decide(a *analysis, closure *appreach.Closure, out *appreach.Outcome, facts *StitchFacts, chains map[string][]gf.FindingChain, uncalled map[string]bool, maxChains int) AdvisoryVerdict {
 	card := a.card
 	v := AdvisoryVerdict{
 		Purl: a.key.Purl, Version: a.key.Version, Direct: a.dep.Direct, Advisory: card.Advisory, Aliases: card.Aliases,
@@ -384,6 +385,8 @@ func decide(a *analysis, closure *appreach.Closure, out *appreach.Outcome, facts
 	lenient := false
 	reach, reason := appreach.VerdictUnreachable, ""
 	var found []Chain
+	var reachedChains [][]gf.FindingChain
+	capped := false
 	for _, rt := range a.annotate.Resolved {
 		if rt.Card != card {
 			continue
@@ -408,6 +411,8 @@ func decide(a *analysis, closure *appreach.Closure, out *appreach.Outcome, facts
 		case appreach.VerdictReachable:
 			reach = appreach.VerdictReachable
 			found = append(found, renderChains(chains[rt.FindingID], rt)...)
+			reachedChains = append(reachedChains, chains[rt.FindingID])
+			capped = capped || facts.partial[served]
 		case appreach.VerdictUnknown:
 			if reach != appreach.VerdictReachable {
 				reach, reason = appreach.VerdictUnknown, firstNonEmpty(reason, verdict.Reason)
@@ -441,10 +446,14 @@ func decide(a *analysis, closure *appreach.Closure, out *appreach.Outcome, facts
 		if card.Conditions != nil {
 			v.ConditionsOutcome = o
 		}
-		switch o {
-		case Met:
+		switch {
+		case o != NotMet && onlyFromUncalled(uncalled, closure.Root, reachedChains, capped):
+			// Conditions that rule the flaw out decide first: they hold for
+			// every route, uncalled or not.
+			v.Verdict, v.Reason = Unknown, ReasonOnlyFromUncalledCode
+		case o == Met:
 			v.Verdict = Reachable
-		case Undetermined:
+		case o == Undetermined:
 			v.Verdict = Conditional
 		default:
 			if caveat != "" {
