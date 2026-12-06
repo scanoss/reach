@@ -117,7 +117,7 @@ target. These keys are optional and informational, except `resolved`:
 | Key | Meaning |
 |---|---|
 | `as_generated` | The symbol the model wrote, before it was rewritten to a graph key. |
-| `resolution` | How the key was found: `exact`, `normalized`, `lenient`, `overloads`. |
+| `resolution` | How the key was found: `exact`, `normalized`, `lenient`, `overloads`, `relocated`. |
 | `resolved` | `false` when the generator could not place the target in the graph it validated against. Such a card is partial: it can be reachable or conditional, never unreachable. |
 | `reason` | Why a target is unresolved: `package_not_in_graph`, `symbol_not_found`, `ambiguous`, `resolved_in_other_package`. |
 | `candidates` | The keys an ambiguous symbol matched. |
