@@ -9,6 +9,11 @@ pull requests.
 
 ### Added
 
+- vulnreach: the application request/response contract of the vulnerability
+  reachability API (`Request`, `NewPlan`, `Plan.Run`, `Response`,
+  `DependencyDTO`, `InfoCode`), the vuln counterpart of cryptoreach's
+  application contract. See "Application endpoint contract" in
+  docs/VULNREACH.md.
 - vulnreach: a card on a dependency that no code of the closure calls into
   is `unreachable` with reason `dependency_not_entered`, also when the card is
   partial or some targets are missing from the graph. Before, it was

@@ -299,6 +299,47 @@ report, err := vulnreach.Analyze(ctx, vulnreach.Input{
 The stitch runs once per call, whatever the number of advisories. Fragments
 are not modified: annotations go on copies.
 
+## Application endpoint contract
+
+`vulnreach/application.go` is the wire contract of
+`POST /v3/vulnerabilities/reachability/application`, shared by the server and
+its clients. The server loads the stored graphs of `Plan.Keys` and the cards it
+serves and calls `Plan.Run`, which is `Analyze` grouped per dependency; it does
+no I/O itself.
+
+```go
+plan, rejected := vulnreach.NewPlan(req, limits) // rejected is a Response to answer with
+edges, ok := plan.RequestEdges()                 // else plan.EdgesFrom(recorded)
+resp, err := plan.Run(ctx, fragments, edges, cards)
+resp.VulnRulesVersion = rulesVersion
+```
+
+Request:
+
+| Field | Meaning |
+| --- | --- |
+| `schema_version` | `"1"` |
+| `dependencies` | the pinned closure, as `appreach.Dependency` (`purl`, `version`, `direct`, `requires`, ...) |
+| `call_sites` | the application's graph-fragment document (supported schema only) |
+| `include_call_chains` | keep `call_chains` on the verdicts (default false) |
+| `max_chains_per_advisory` | 0 is 5; at most 128 |
+| `known_advisories` | optional, purl to advisory ids or aliases the client knows affect it; one without a card is `not_analyzed/no_card`. A purl not in `dependencies` rejects the request |
+
+Response: `schema_version`, `vuln_rules_version` (set by the caller),
+`dependencies`, `summary` (count per verdict), `info_code`, `info_message`,
+`status` (`{status: "SUCCESS", message}`).
+
+Each dependency has `purl`, `version`, `direct`, `info_code`, `info_message`,
+`advisories` (`AdvisoryVerdict`, as in Verdicts above) and
+`not_affected_version`.
+
+Info codes: `READY`, `NO_INFO`, `INVALID_REQUEST`, `UNSUPPORTED_SCHEMA`. A
+rejected request answers 200 with `INVALID_REQUEST` or `UNSUPPORTED_SCHEMA`
+and no dependencies. On a dependency, `READY` means it had a graph; `NO_INFO`
+means the server has none for it and the client must answer that dependency
+locally (a card on it comes out `unknown/dependency_without_graph`). On the
+envelope, `NO_INFO` means no dependency had a graph.
+
 ## Open questions
 
 Choices made fail-closed that the owner may want to revisit.
