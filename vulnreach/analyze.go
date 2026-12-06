@@ -55,7 +55,7 @@ const (
 	// the card is partial or some targets are missing from the graph: no code
 	// of the closure calls into the dependency at all, so none of its code
 	// runs, wherever the flaw sits in it.
-	ReasonDependencyNotEntered = "dependency_not_entered"
+	ReasonDependencyNotEntered    = "dependency_not_entered"
 	ReasonUnresolvedTargets       = "unresolved_targets"
 	ReasonNoTargetResolved        = "no_target_resolved"
 	ReasonLenientTargetResolution = "lenient_target_resolution"
