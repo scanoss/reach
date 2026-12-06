@@ -430,8 +430,13 @@ func (s *pythonEntryScope) registrationRefs(catalog *entrypoints.Catalog, call *
 	if args == nil || args.NamedChildCount() < 2 {
 		return nil
 	}
-	callee, name := s.target(call.ChildByFieldName("function"), src)
+	function := call.ChildByFieldName("function")
+	callee, name := s.target(function, src)
 	entry, ok := catalog.Match(entryLanguagePython, entrypoints.ShapeRegistrationCall, callee, "", name)
+	if !ok && callee == "" && function != nil && function.Type() == pythonAttribute {
+		// app.router.add_get("/", index) on an app passed in as a parameter.
+		entry, ok = catalog.MatchAnyReceiver(entryLanguagePython, entrypoints.ShapeRegistrationCall, name)
+	}
 	if !ok || (entry.Path == entrypoints.PathRequired && args.NamedChild(0).Type() != nodeStringNode) {
 		return nil
 	}
@@ -449,7 +454,7 @@ func (s *pythonEntryScope) registrationRefs(catalog *entrypoints.Catalog, call *
 		}
 		if ref, found := s.viewReference(arg, src, module); found {
 			ref.Mark = catalogEntryMark(&entry)
-			ref.Mark.Route = s.withPrefix(call.ChildByFieldName("function"), src, pythonCallRoute(args, name, src))
+			ref.Mark.Route = s.withPrefix(function, src, pythonCallRoute(args, name, src))
 			ref.Mark.HTTP = isHTTPRoute(name)
 			refs = append(refs, ref)
 		}

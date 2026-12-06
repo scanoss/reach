@@ -1,0 +1,26 @@
+schema_version: "1"
+language: python
+framework:
+  name: aiohttp
+  description: "aiohttp server routes: router.add_get(\"/x\", handler) and its siblings (also on a router or app passed in as a parameter), route definitions (web.get(\"/x\", h)), RouteTableDef decorators (@routes.get(\"/x\")), and web.View methods."
+entries:
+  - shape: registration_call
+    from: [aiohttp]
+    names: [add_get, add_post, add_put, add_patch, add_delete, add_head, add_route, add_view]
+    path: required
+    receiver: any
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [aiohttp.web]
+    names: [get, post, put, patch, delete, head, route, view]
+    path: required
+    root_kind: framework_entry
+  - shape: decorator
+    from: [aiohttp.web]
+    names: [get, post, put, patch, delete, head, route, view]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [aiohttp.web]
+    types: [View]
+    names: [get, post, put, patch, delete, head, options]
+    root_kind: framework_entry

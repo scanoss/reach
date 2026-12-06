@@ -229,7 +229,8 @@ func (s *rootScope) entryModuleDirs() []string {
 }
 
 // establishesEntry reports whether an entry point shows that its module is a
-// program: a program entry, or a framework entry the catalog names. Implicit
+// program: a program entry, or a framework entry the catalog names that is no
+// hook (a validator, a template filter: libraries declare those too). Implicit
 // roots and the callback heuristics (an @Override of a library method, a
 // library's exports) occur in libraries too.
 func establishesEntry(decl *FunctionDecl, mark EntryMark) bool {
@@ -243,7 +244,8 @@ func establishesEntry(decl *FunctionDecl, mark EntryMark) bool {
 	case RootKindMain:
 		return true
 	case RootKindFrameworkEntry:
-		return mark.Rule != ""
+		entry, cataloged := entryCatalog().Entry(mark.Rule)
+		return mark.Rule != "" && (!cataloged || !entry.Hook)
 	case RootKindNoCallers, RootKindDepthLimit:
 		return false
 	default:

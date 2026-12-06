@@ -77,9 +77,33 @@ func TestLoadEmbedded(t *testing.T) {
 		{"csharp", ShapeDecorator, "Acme.Fake", "", "HttpGet", false},
 		{"csharp", ShapeRegistrationCall, "Microsoft.AspNetCore.Builder", "", "MapGet", true},
 		{"csharp", ShapeRegistrationCall, "Shop.Jobs", "", "MapGet", false},
+		{"python", ShapeSupertype, "graphene", "ObjectType", "resolve_rooms", true},
+		{"python", ShapeSupertype, "graphene", "ObjectType", "rooms", false},
+		{"python", ShapeSupertype, "django.forms", "Form", "clean_email", true},
+		{"python", ShapeSupertype, "django.forms", "Form", "cleanup", false},
+		{"python", ShapeSupertype, "django.core.management.base", "BaseCommand", "handle", true},
+		{"python", ShapeDecorator, "django.template.Library", "", "filter", true},
+		{"python", ShapeRegistrationCall, "aiohttp.web.Application.router", "", "add_get", true},
+		{"python", ShapeDecorator, "pydantic", "", "field_validator", true},
+		{"python", ShapeDecorator, "sqlalchemy.event", "", "listens_for", true},
 	} {
 		if _, got := catalog.Match(tc.language, tc.shape, tc.pkg, tc.typeName, tc.name); got != tc.want {
 			t.Errorf("Match(%s, %s, %q, %q, %q) = %v, want %v", tc.language, tc.shape, tc.pkg, tc.typeName, tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestCatalog_MatchAnyReceiver: only an entry that says receiver: any
+// matches a call whose receiver has no known origin.
+func TestCatalog_MatchAnyReceiver(t *testing.T) {
+	t.Parallel()
+	catalog, err := LoadEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{"add_get": true, "add_route": true, "get": false, "add_api_route": false} {
+		if _, got := catalog.MatchAnyReceiver("python", ShapeRegistrationCall, name); got != want {
+			t.Errorf("MatchAnyReceiver(%q) = %v, want %v", name, got, want)
 		}
 	}
 }
@@ -118,7 +142,16 @@ func TestLoad_RejectsMalformedFiles(t *testing.T) {
 			"schema_version: \"1\"\nlanguage: go\nframework:\n  name: x\nentries:\n  - shape: supertype\n    from: [x]\n    names: [Run]\n    directory: migrations\n    root_kind: framework_entry\n",
 			"directory",
 		},
-		"empty value": {strings.Replace(expressYAML, "names: [get, use]", `names: [get, ""]`, 1), "empty value"},
+		"empty value":  {strings.Replace(expressYAML, "names: [get, use]", `names: [get, ""]`, 1), "empty value"},
+		"bad receiver": {strings.Replace(expressYAML, "root_kind:", "receiver: some\n    root_kind:", 1), "receiver must be"},
+		"receiver on a decorator": {
+			header + "  - shape: decorator\n    from: [x]\n    names: [Get]\n    receiver: any\n    root_kind: framework_entry\n",
+			"not read by shape",
+		},
+		"supertype pattern without prefix": {
+			"schema_version: \"1\"\nlanguage: python\nframework:\n  name: x\nentries:\n  - shape: supertype\n    from: [x]\n    names: [\"*_x\"]\n    root_kind: framework_entry\n",
+			"keep a prefix",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

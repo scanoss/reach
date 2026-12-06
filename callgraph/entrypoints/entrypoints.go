@@ -85,6 +85,8 @@ const (
 	PathRequired = "required"
 	// PathOptional accepts a registration without a path: app.use(fn).
 	PathOptional = "optional"
+	// ReceiverAny is the only value of receiver: see Entry.AnyReceiver.
+	ReceiverAny = "any"
 )
 
 // AnyName in names matches every method a supertype entry's type declares
@@ -142,6 +144,18 @@ type Entry struct {
 	// be empty). A Python supertype entry may also set Directory.
 	Directory string
 	Files     []string
+	// AnyReceiver lets a registration call match by name alone when its
+	// receiver has no known origin, as a router passed in as a parameter:
+	// def setup_routes(app): app.router.add_get("/", index). Only names no
+	// other framework uses should set it (registration_call only, written
+	// receiver: any).
+	AnyReceiver bool
+	// Hook marks a function the framework calls back while the code runs, as
+	// a validator, a template filter or an event listener. It is an entry
+	// point, but libraries declare such callbacks too, so it does not show
+	// that its module runs as a program: a module whose only entries are
+	// hooks keeps every uncalled function a root.
+	Hook bool
 	// RootKind is the root kind a matched function gets.
 	RootKind string
 	// ID names the entry across the catalog, as
@@ -153,12 +167,13 @@ type Entry struct {
 }
 
 // HasName reports whether the entry names name, or every name. The names of a
-// server registration are patterns ("Register*Server").
+// server registration are patterns ("Register*Server"), and so may be those
+// of a supertype ("resolve_*", "clean_*").
 func (e *Entry) HasName(name string) bool {
 	if slices.Contains(e.Names, name) || slices.Contains(e.Names, AnyName) {
 		return true
 	}
-	if e.Shape != ShapeServerRegistration {
+	if !namePatternShape(e.Shape) {
 		return false
 	}
 	for _, pattern := range e.Names {
@@ -199,6 +214,15 @@ func (e *Entry) HasType(typeName string) bool {
 // Catalog is the loaded, validated entry-point catalog.
 type Catalog struct {
 	entries map[string]map[Shape][]Entry
+	byID    map[string]*Entry
+}
+
+// Entry returns the entry with the given ID.
+func (c *Catalog) Entry(id string) (Entry, bool) {
+	if c == nil || c.byID[id] == nil {
+		return Entry{}, false
+	}
+	return *c.byID[id], true
 }
 
 // Entries returns the language's entries of one shape.
@@ -244,6 +268,19 @@ func (e *Entry) InDirectory(filePath string) bool {
 	return strings.Contains("/"+filepath.ToSlash(filePath)+"/", "/"+e.Directory+"/")
 }
 
+// MatchAnyReceiver returns the first entry of the shape that names name and
+// matches a call whose receiver has no known origin (AnyReceiver).
+func (c *Catalog) MatchAnyReceiver(language string, shape Shape, name string) (Entry, bool) {
+	entries := c.Entries(language, shape)
+	for i := range entries {
+		e := &entries[i]
+		if e.AnyReceiver && e.HasName(name) {
+			return *e, true
+		}
+	}
+	return Entry{}, false
+}
+
 // MatchInFile is Match for an entry that may be restricted to a directory: it
 // also requires filePath to lie under the entry's Directory.
 func (c *Catalog) MatchInFile(language string, shape Shape, pkg, typeName, name, filePath string) (Entry, bool) {
@@ -279,6 +316,8 @@ type yamlEntry struct {
 	ParameterTypes []string `yaml:"parameter_types"`
 	Directory      string   `yaml:"directory"`
 	Files          []string `yaml:"files"`
+	Receiver       string   `yaml:"receiver"`
+	Hook           bool     `yaml:"hook"`
 	RootKind       string   `yaml:"root_kind"`
 }
 
@@ -334,6 +373,10 @@ func (c *Catalog) add(e Entry) {
 		c.entries[e.Language] = make(map[Shape][]Entry)
 	}
 	c.entries[e.Language][e.Shape] = append(c.entries[e.Language][e.Shape], e)
+	if c.byID == nil {
+		c.byID = make(map[string]*Entry)
+	}
+	c.byID[e.ID] = &e
 }
 
 // claim records the entry's ID and every (shape, package, type, name) it
@@ -421,6 +464,9 @@ func validateEntry(language string, raw *yamlEntry) (Entry, error) {
 	if raw.RootKind != RootKindFrameworkEntry && raw.RootKind != RootKindMain {
 		return Entry{}, fmt.Errorf("root_kind must be %q or %q, got %q", RootKindFrameworkEntry, RootKindMain, raw.RootKind)
 	}
+	if raw.Hook && raw.RootKind != RootKindFrameworkEntry {
+		return Entry{}, fmt.Errorf("a hook must have root_kind %q", RootKindFrameworkEntry)
+	}
 	if err := validateShapeFields(raw); err != nil {
 		return Entry{}, err
 	}
@@ -430,7 +476,7 @@ func validateEntry(language string, raw *yamlEntry) (Entry, error) {
 	entry := Entry{
 		Language: language, Shape: raw.Shape, From: raw.From, Names: raw.Names, Types: raw.Types,
 		Path: raw.Path, ParameterTypes: raw.ParameterTypes, Directory: raw.Directory, Files: raw.Files,
-		RootKind: raw.RootKind,
+		AnyReceiver: raw.Receiver == ReceiverAny, Hook: raw.Hook, RootKind: raw.RootKind,
 	}
 	if entry.Shape == ShapeRegistrationCall && entry.Path == "" {
 		entry.Path = PathRequired
@@ -466,15 +512,28 @@ func validateLists(raw *yamlEntry) error {
 	return nil
 }
 
+// namePatternShape reports whether a shape reads its names as patterns.
+func namePatternShape(shape Shape) bool {
+	return shape == ShapeServerRegistration || shape == ShapeSupertype
+}
+
 // validateNamePatterns keeps patterns in the names of a server registration
-// only, which must keep a prefix: no other shape matches a name as a pattern.
+// or a supertype only, and a pattern must keep a prefix: no other shape
+// matches a name as a pattern.
 func validateNamePatterns(raw *yamlEntry) error {
 	for _, name := range raw.Names {
+		pattern := name != AnyName && strings.ContainsAny(name, "*?[")
 		switch {
 		case raw.Shape == ShapeServerRegistration && name == AnyName:
 			return fmt.Errorf("names of shape %q must be patterns that keep a prefix, not %q", ShapeServerRegistration, AnyName)
-		case raw.Shape != ShapeServerRegistration && name != AnyName && strings.ContainsAny(name, "*?["):
-			return fmt.Errorf("name %q is a pattern, which only shape %q reads", name, ShapeServerRegistration)
+		case pattern && !namePatternShape(raw.Shape):
+			return fmt.Errorf("name %q is a pattern, which only shapes %q and %q read", name, ShapeServerRegistration, ShapeSupertype)
+		case pattern && strings.IndexAny(name, "*?[") == 0:
+			return fmt.Errorf("name pattern %q must keep a prefix", name)
+		case pattern:
+			if _, err := path.Match(name, ""); err != nil {
+				return fmt.Errorf("names pattern %q: %w", name, err)
+			}
 		}
 	}
 	return nil
@@ -495,6 +554,7 @@ func validateShapeFields(raw *yamlEntry) error {
 		unused("directory", raw.Directory != "", ShapeFileConvention, ShapeSupertype),
 		unused("files", len(raw.Files) > 0, ShapeFileConvention),
 		unused("types", len(raw.Types) > 0, ShapeSupertype, ShapeHandlerField),
+		unused("receiver", raw.Receiver != "", ShapeRegistrationCall),
 		validateShapeRequirements(raw),
 	)
 }
@@ -503,6 +563,8 @@ func validateShapeFields(raw *yamlEntry) error {
 func validateShapeRequirements(raw *yamlEntry) error {
 	var errs []error
 	switch {
+	case raw.Receiver != "" && raw.Receiver != ReceiverAny:
+		errs = append(errs, fmt.Errorf("receiver must be %q, got %q", ReceiverAny, raw.Receiver))
 	case raw.Path != "" && raw.Path != PathRequired && raw.Path != PathOptional:
 		errs = append(errs, fmt.Errorf("path must be %q or %q, got %q", PathRequired, PathOptional, raw.Path))
 	case raw.Shape == ShapeHandlerField && len(raw.Types) == 0:
