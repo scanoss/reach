@@ -1272,9 +1272,47 @@ func (p *JavaParser) parseConstructorDecl(
 		markReassignedOrigins(body, src, varOrigins)
 
 		p.extractReturnSources(body, src, analysis, className, varTypes, varOrigins, decl)
+		decl.javaCtorCall = p.javaConstructorInvocation(body, src, analysis, className, varTypes, varOrigins)
 	}
 
 	return decl
+}
+
+// javaCtorInvocation is the this(...) or super(...) a constructor body starts
+// with: its keyword and the sources of its arguments. It is recorded whether
+// or not the parser could anchor the call to a target, since a superclass
+// declared in another file of the package resolves only once every file is
+// parsed (javaSuperclassOf).
+type javaCtorInvocation struct {
+	keyword   string
+	arguments [][]SourceNode
+}
+
+func (p *JavaParser) javaConstructorInvocation(body *sitter.Node, src []byte, analysis *FileAnalysis, className string, varTypes map[string]string, origins map[string]varOrigin) *javaCtorInvocation {
+	if body == nil || body.NamedChildCount() == 0 {
+		return nil
+	}
+	first := body.NamedChild(0)
+	if first.Type() != "explicit_constructor_invocation" {
+		return nil
+	}
+	call := &javaCtorInvocation{}
+	for i := 0; i < int(first.ChildCount()); i++ {
+		switch first.Child(i).Type() {
+		case javaThisKeyword, javaSuperKeyword:
+			call.keyword = first.Child(i).Type()
+		}
+	}
+	if call.keyword == "" || first.ChildByFieldName("object") != nil {
+		// A qualified outer.super(...) builds an inner class; leave it.
+		return nil
+	}
+	args := p.extractJavaCallArguments(first, src)
+	call.arguments = p.resolveArgumentSources(args, analysis, className, varTypes, origins)
+	if call.arguments == nil {
+		call.arguments = [][]SourceNode{}
+	}
+	return call
 }
 
 func parseJavaDeclaredVisibility(node *sitter.Node, src []byte) string {
@@ -2323,8 +2361,25 @@ func (p *JavaParser) resolveArgumentSources(args []string, analysis *FileAnalysi
 
 const maxTraceDepth = 6
 
-// traceExpression resolves a single expression to its source nodes.
+// traceExpression resolves a single expression to its source nodes. A string
+// concatenation keeps the shape it always had and carries its operands for
+// the post-parse fold (foldJavaValueSets).
 func (p *JavaParser) traceExpression(expr string, analysis *FileAnalysis, currentClass string, varTypes map[string]string, origins map[string]varOrigin, depth int) []SourceNode {
+	nodes := p.traceSingleExpression(expr, analysis, currentClass, varTypes, origins, depth)
+	if len(nodes) != 1 {
+		return nodes
+	}
+	if operands := splitJavaConcatenation(expr); len(operands) > 1 {
+		concat := make([][]SourceNode, len(operands))
+		for i, operand := range operands {
+			concat[i] = p.traceSingleExpression(operand, analysis, currentClass, varTypes, origins, depth+1)
+		}
+		nodes[0].concat = concat
+	}
+	return nodes
+}
+
+func (p *JavaParser) traceSingleExpression(expr string, analysis *FileAnalysis, currentClass string, varTypes map[string]string, origins map[string]varOrigin, depth int) []SourceNode {
 	if depth > maxTraceDepth || expr == "" {
 		return nil
 	}

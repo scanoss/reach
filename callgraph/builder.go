@@ -412,6 +412,11 @@ func (b *Builder) BuildFromDirectories(packages, typeOnlyPackages []PackageDir) 
 	// Getters first: a constructor argument may itself name such a value.
 	perf.Time("callgraph.build.constructor_getters", func() { foldConstructorGetters(graph) })
 	perf.Time("callgraph.build.named_values", func() { foldNamedValues(graph) })
+	if b.ecosystem == ecosystemJava {
+		// Then the sets of strings a getter, an enum accessor or a
+		// concatenation yields over every construction the code holds.
+		perf.Time("callgraph.build.java_value_sets", func() { foldJavaValueSets(graph) })
+	}
 	inferSpan := perf.Start("callgraph.build.infer_return_types")
 	err = InferReturnTypes(graph, kb)
 	inferSpan.End()

@@ -517,7 +517,13 @@ const SchemaVersion = "graph-fragment-1.41"
 // @ApplicationScoped or @Stateless), and a constructor annotated @Inject or
 // @Autowired, are framework entries; an instance initializer block's calls
 // belong to its class's <clinit>.
-const GraphAlgoVersion = "graph-algo-43"
+//
+// graph-algo-44: Java argument provenance folds a getter on an object whose
+// every construction the graph holds, an enum accessor on any constant, and a
+// string concatenation of such values or literals into the value, or into a
+// node carrying the finite exhaustive set (may_values). A stored graph keeps
+// the unfolded call results and the raw text of a concatenation.
+const GraphAlgoVersion = "graph-algo-44"
 
 // GraphFragmentExport is the on-the-wire JSON shape emitted by
 // `crypto-finder scan --export-graph-fragment` for a single component. It is a

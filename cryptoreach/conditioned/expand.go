@@ -41,7 +41,7 @@ type Plan struct {
 // NewPlan finds the anchors among the crypto operations of every fragment but
 // root's. An anchor is an operation without a parameterCondition of its own,
 // on a call catalog rules name, with an argument whose provenance is a
-// parameter of the function the call is made in.
+// parameter of the function the call is made in, or a finite exact set.
 func NewPlan(fragments map[graphfrag.ComponentKey]graphfrag.Fragment, root graphfrag.ComponentKey, catalog *Catalog) Plan {
 	var plan Plan
 	if catalog.Len() == 0 {
@@ -96,11 +96,16 @@ func hasParameterCondition(metadata json.RawMessage) bool {
 }
 
 // parameterSelector reports that some argument did not resolve and its
-// provenance is a parameter of the enclosing function, which callers fill.
+// provenance is a parameter of the enclosing function, which callers fill, or
+// a finite exact set of values (graphfrag.ExactValueSet), each of which the
+// stitch serves as a value of its own.
 func parameterSelector(params []graphfrag.Parameter) bool {
 	for i := range params {
 		if strings.TrimSpace(params[i].ResolvedValue) != "" {
 			continue
+		}
+		if _, ok := graphfrag.ExactValueSet(params[i].SourceNodes); ok {
+			return true
 		}
 		for j := range params[i].SourceNodes {
 			if node := &params[i].SourceNodes[j]; node.Type == "PARAMETER" && node.ParameterIndex != nil {

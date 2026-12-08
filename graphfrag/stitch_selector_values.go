@@ -221,7 +221,7 @@ func (t *selectorTracer) trace(call *SelectorCall) SelectorValues {
 		t.walkMemo = make(map[selectorKey][]selectorValue)
 		var values []selectorValue
 		position := make(map[string]int)
-		t.resolveFromCallers(owner, param.SourceNodes, reachTyped, 0, func(value string, rank int) bool {
+		add := func(value string, rank int) bool {
 			if i, known := position[value]; known {
 				values[i].rank = max(values[i].rank, rank)
 			} else {
@@ -229,7 +229,16 @@ func (t *selectorTracer) trace(call *SelectorCall) SelectorValues {
 				values = append(values, selectorValue{value: value, rank: rank})
 			}
 			return true
-		})
+		}
+		if set, ok := ExactValueSet(param.SourceNodes); ok {
+			// The argument is one of a finite set wherever it is called
+			// from: each value takes the verdict of the call's own function.
+			for _, value := range set {
+				add(value, t.reach[owner])
+			}
+		} else {
+			t.resolveFromCallers(owner, param.SourceNodes, reachTyped, 0, add)
+		}
 		for _, v := range values {
 			out.Variants = append(out.Variants, selectorVariant(call.Parameters, index, v.value, v.rank))
 		}
@@ -330,6 +339,14 @@ func (t *selectorTracer) collectCallerValues(node graphNode, parameter selectorP
 			}
 			continue
 		}
+		if set, ok := ExactValueSet(arg.SourceNodes); ok {
+			for _, value := range set {
+				if !add(value, min(t.reach[in.caller], edgeRank)) {
+					return values, false
+				}
+			}
+			continue
+		}
 		upstreamComplete, more := t.resolveFromCallers(in.caller, arg.SourceNodes, edgeRank, depth+1, add)
 		if !more {
 			return values, false
@@ -392,6 +409,25 @@ func argumentFor(call *CallSite, parameter selectorParameter) (*Parameter, bool)
 		return nil, false
 	}
 	return arg, true
+}
+
+// ExactValueSet is the finite set of values an argument always holds when
+// its provenance is one node carrying an exhaustive MayValues and nothing
+// else to trace (a Java getter or enum accessor over every construction, a
+// concatenation of such sets, a local every assignment of which is a
+// literal), or a variable or field whose one source is such a node.
+func ExactValueSet(nodes []SourceNode) ([]string, bool) {
+	if len(nodes) != 1 {
+		return nil, false
+	}
+	node := &nodes[0]
+	switch {
+	case node.MayValuesExhaustive && len(node.MayValues) > 0 && len(node.SourceNodes) == 0:
+		return node.MayValues, true
+	case node.Type == sourceNodeVariable || node.Type == sourceNodeField:
+		return ExactValueSet(node.SourceNodes)
+	}
+	return nil, false
 }
 
 // selectorParameters lists the parameters of the enclosing function an

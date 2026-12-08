@@ -312,3 +312,60 @@ func TestSelectorValues_VariantsInCallerOrder(t *testing.T) {
 		}
 	}
 }
+
+// valueSetCall passes an argument whose provenance is an exhaustive set of
+// strings (a getter over every construction, an enum accessor), not one
+// literal.
+func valueSetCall(values ...string) *CallSite {
+	return &CallSite{Line: 1, Parameters: []Parameter{{
+		ParameterIndex: 0, ArgumentExpression: "getJcaName()",
+		SourceNodes: []SourceNode{{Type: "EXPRESSION", Value: "getJcaName()", MayValues: values, MayValuesExhaustive: true}},
+	}}}
+}
+
+// A caller passing a finite exact set contributes each of its values.
+func TestSelectorValues_CallerPassesValueSet(t *testing.T) {
+	t.Parallel()
+	deps, fragments := selectorFixture([]ComponentKey{componentC})
+	user := fragments[componentB]
+	user.ExternalCalls[0].EntryCall = valueSetCall(`"X"`, `"Z"`)
+	fragments[componentB] = user
+	got := variantSummary(selectorValuesOf(t, deps, fragments, StitchOptions{EntryRootedOnly: true}))
+	want := []string{`0:"X":reachable:`, `0:"Y":unreachable:`, `0:"Z":reachable:`}
+	if !slices.Equal(got, want) {
+		t.Fatalf("variants = %v, want %v", got, want)
+	}
+}
+
+// A set that is not exhaustive (a variable that may also hold something
+// else) contributes nothing: the walk never guesses.
+func TestSelectorValues_NonExhaustiveSetContributesNothing(t *testing.T) {
+	t.Parallel()
+	deps, fragments := selectorFixture([]ComponentKey{componentC})
+	user := fragments[componentB]
+	call := valueSetCall(`"X"`, `"Z"`)
+	call.Parameters[0].SourceNodes[0].MayValuesExhaustive = false
+	user.ExternalCalls[0].EntryCall = call
+	fragments[componentB] = user
+	got := variantSummary(selectorValuesOf(t, deps, fragments, StitchOptions{EntryRootedOnly: true}))
+	if want := []string{`0:"Y":unreachable:`}; !slices.Equal(got, want) {
+		t.Fatalf("variants = %v, want %v", got, want)
+	}
+}
+
+// An anchor whose own argument is an exact set is specialized with each
+// value, with its own function's verdict.
+func TestSelectorValues_AnchorArgumentIsValueSet(t *testing.T) {
+	t.Parallel()
+	deps, fragments := selectorFixture([]ComponentKey{componentC})
+	call := SelectorCall{Component: componentB, Function: "pix.(User).use#0", Parameters: valueSetCall(`"HmacSHA256"`, `"HmacSHA384"`).Parameters}
+	res, err := StitchWithOptions(componentA, deps, fragments, StitchOptions{EntryRootedOnly: true, SelectorCalls: []SelectorCall{call}})
+	if err != nil {
+		t.Fatalf("stitch: %v", err)
+	}
+	got := variantSummary(res.SelectorValues()[0])
+	want := []string{`0:"HmacSHA256":reachable:`, `0:"HmacSHA384":reachable:`}
+	if !slices.Equal(got, want) {
+		t.Fatalf("variants = %v, want %v", got, want)
+	}
+}
