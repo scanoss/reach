@@ -103,7 +103,14 @@ func recordJavaEnumGetters(member *sitter.Node, body []*sitter.Node, src []byte,
 			continue
 		}
 		if _, param, ok := constructorFieldParameter(method, ctor); ok {
-			if value, ok := javaNamedValueOf(args[param.ParameterIndex], src, analysis, owner, at); ok {
+			arg := args[param.ParameterIndex]
+			if arg.Type() == "null_literal" {
+				// The accessor returns null on this constant: a value of its
+				// set (enumAccessorValues), never a string.
+				null := at
+				null.Value = javaNullLiteral
+				recordNamedValue(analysis, prefix+plain+"()", null)
+			} else if value, ok := javaNamedValueOf(arg, src, analysis, owner, at); ok {
 				recordNamedValue(analysis, prefix+plain+"()", value)
 			}
 		}
@@ -112,6 +119,9 @@ func recordJavaEnumGetters(member *sitter.Node, body []*sitter.Node, src []byte,
 
 // javaNamedValueOf is the value an initializer or argument expression gives:
 // a String literal, or a name that denotes one.
+// javaNullLiteral is the value a null argument records.
+const javaNullLiteral = "null"
+
 func javaNamedValueOf(expr *sitter.Node, src []byte, analysis *FileAnalysis, owner string, at NamedValue) (NamedValue, bool) {
 	text := strings.TrimSpace(expr.Content(src))
 	switch expr.Type() {

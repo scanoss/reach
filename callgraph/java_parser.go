@@ -1251,6 +1251,13 @@ func (p *JavaParser) parseConstructorDecl(
 	if mark, ok := javaAnnotationEntryMark(node, src, analysis); ok {
 		markEntry(decl, mark)
 	}
+	if list := node.ChildByFieldName("parameters"); list != nil {
+		for i := 0; i < int(list.NamedChildCount()); i++ {
+			if list.NamedChild(i).Type() == "spread_parameter" {
+				decl.javaVariadic = true
+			}
+		}
+	}
 
 	if body != nil {
 		decl.Calls = p.extractCallsWithFieldTypes(node, body, src, filePath, analysis, className, fieldTypes, fieldAssignments)

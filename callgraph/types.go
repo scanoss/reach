@@ -325,6 +325,10 @@ type FunctionDecl struct {
 	// starts with, for the field value sets (foldJavaValueSets). Nil when the
 	// body starts with neither.
 	javaCtorCall *javaCtorInvocation
+	// javaVariadic marks a Java constructor whose last parameter is variadic,
+	// which calls of any arity from its fixed count up may run; its key names
+	// one arity.
+	javaVariadic bool
 	// localBindings counts how many times the body binds each local name
 	// (see countLocalBindings), for resolveConstructedReceivers.
 	localBindings map[string]int
@@ -694,7 +698,8 @@ type FileAnalysis struct {
 	// Presence of a key also marks the type as declared in this file.
 	ClassBases map[string][]string
 	// NamedValues holds the string values this file declares under the
-	// fully qualified names a use spells (see NamedValue).
+	// fully qualified names a use spells (see NamedValue), and null for a Java
+	// enum constant's accessor whose constant passes null.
 	NamedValues map[string]NamedValue
 	// JavaMemberTypes maps each field and enum constant this file declares,
 	// under the NamedValues key spelling, to its fully qualified type.

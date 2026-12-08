@@ -523,7 +523,13 @@ const SchemaVersion = "graph-fragment-1.41"
 // string concatenation of such values or literals into the value, or into a
 // node carrying the finite exhaustive set (may_values). A stored graph keeps
 // the unfolded call results and the raw text of a concatenation.
-const GraphAlgoVersion = "graph-algo-44"
+//
+// graph-algo-45: the Java value-set fold reads constructors overloaded by
+// arity (a call counts for every overload of its arity a string literal
+// argument does not rule out), an enum constant passing null (null joins the
+// accessor's set), and an enum nested in a class named by its simple name.
+// A variadic constructor leaves the set unresolved.
+const GraphAlgoVersion = "graph-algo-45"
 
 // GraphFragmentExport is the on-the-wire JSON shape emitted by
 // `crypto-finder scan --export-graph-fragment` for a single component. It is a

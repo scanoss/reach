@@ -154,10 +154,17 @@ func TestJavaFieldValueSet_StaysUnresolved(t *testing.T) {
 			"lib/sign/MacSigner.java": strings.Replace(strings.Replace(javaMacSignerTemplate, "%s", "", 1), "%s", "", 1),
 			"lib/sign/Engine.java":    javaEngineSrc,
 		}},
-		{"two constructors of one arity", func() map[string]string {
+		{"a constructor overloaded by arity passes an unknown value", func() map[string]string {
 			files := signerFiles("", "", "")
 			files["lib/sign/MacSigner.java"] = strings.Replace(files["lib/sign/MacSigner.java"],
-				"    public byte[] sign", "    MacSigner(String id, String jca, int size) { this(id, \"HmacMD5\", new byte[size]); }\n    public byte[] sign", 1)
+				"    public byte[] sign", "    MacSigner(String id, String jca, int size) { this(id, System.getProperty(\"mac\"), new byte[size]); }\n    public byte[] sign", 1)
+			return files
+		}()},
+		{"a constructor is variadic", func() map[string]string {
+			// new MacSigner("B", "HmacMD5") runs the three-parameter
+			// constructor, though a call keyed by its arity names two.
+			files := signerFiles(`    static Signer bare() { return new MacSigner("B", "HmacMD5"); }`, "", "")
+			files["lib/sign/MacSigner.java"] = strings.Replace(files["lib/sign/MacSigner.java"], "byte[] key) {", "byte[]... key) {", 1)
 			return files
 		}()},
 		{"the super call passes an expression", func() map[string]string {
@@ -175,6 +182,81 @@ func TestJavaFieldValueSet_StaysUnresolved(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Constructors overloaded by arity are keyed by their parameter types, and a
+// construction names only its arity, so it may build the class through any
+// of them: the set is what every one of them passes up.
+func TestJavaFieldValueSet_ArityOverloadedConstructors(t *testing.T) {
+	t.Parallel()
+	files := signerFiles(`    public static Signer macText(String key) { return new MacSigner("M512", "HmacSHA512", key); }`, "", "")
+	files["lib/sign/MacSigner.java"] = `package lib.sign;
+class MacSigner extends Signer {
+    private final byte[] key;
+    MacSigner(Engine engine, String id, String jca, byte[] key) {
+        super(id, jca);
+        this.key = key;
+    }
+    MacSigner(String id, String jca, byte[] key) { this(new Engine(), id, jca, key); }
+    MacSigner(String id, String jca, String key) { this(new Engine(), id, jca, key.getBytes()); }
+    MacSigner(String id, int size) { this(id, "HmacSHA1", new byte[size]); }
+    public byte[] sign(byte[] data) throws Exception { return Engine.mac(getJcaName(), key, data); }
+}
+`
+	graph := parseInlineJavaFiles(t, files)
+	assertValueSet(t, argumentSourceOf(t, graph, "(MacSigner).sign#", "mac#3", 0), sourceNodeExpression,
+		`"HmacSHA1"`, `"HmacSHA256"`, `"HmacSHA384"`, `"HmacSHA512"`)
+}
+
+// A this(...) call names its target only by arity too: every overload of that
+// arity counts.
+func TestJavaFieldValueSet_ArityOverloadedDelegationTarget(t *testing.T) {
+	t.Parallel()
+	files := signerFiles("", "", "")
+	files["lib/sign/MacSigner.java"] = `package lib.sign;
+class MacSigner extends Signer {
+    private final byte[] key;
+    MacSigner(String id, String jca, byte[] key, int rounds) {
+        super(id, jca);
+        this.key = key;
+    }
+    MacSigner(String id, String jca, String key, int rounds) {
+        super(id, "HmacSHA1");
+        this.key = key.getBytes();
+    }
+    MacSigner(String id, String jca, byte[] key) { this(id, jca, key, 1); }
+    public byte[] sign(byte[] data) throws Exception { return Engine.mac(getJcaName(), key, data); }
+}
+`
+	graph := parseInlineJavaFiles(t, files)
+	assertValueSet(t, argumentSourceOf(t, graph, "(MacSigner).sign#", "mac#3", 0), sourceNodeExpression,
+		`"HmacSHA1"`, `"HmacSHA256"`, `"HmacSHA384"`)
+}
+
+// A construction names its target only by arity, but a string literal cannot
+// fill a parameter whose type is a class the graph declares: the overload
+// taking the engine first is not a target of new MacSigner("P", ...), so its
+// third parameter, filled here by a call, does not leave the set unknown.
+func TestJavaFieldValueSet_ArityOverloadExcludedByLiteralArgument(t *testing.T) {
+	t.Parallel()
+	files := signerFiles(`    public static Signer pss(byte[] key) { return new MacSigner("P", "RSASSA-PSS", Spec.of(32), key); }`, "", "")
+	files["lib/sign/MacSigner.java"] = `package lib.sign;
+class MacSigner extends Signer {
+    private final byte[] key;
+    MacSigner(Engine engine, String id, String jca, Spec spec, byte[] key) {
+        super(id, jca);
+        this.key = key;
+    }
+    MacSigner(Engine engine, String id, String jca, byte[] key) { this(engine, id, jca, null, key); }
+    MacSigner(String id, String jca, Spec spec, byte[] key) { this(new Engine(), id, jca, spec, key); }
+    MacSigner(String id, String jca, byte[] key) { this(new Engine(), id, jca, null, key); }
+    public byte[] sign(byte[] data) throws Exception { return Engine.mac(getJcaName(), key, data); }
+}
+`
+	files["lib/sign/Spec.java"] = "package lib.sign;\nfinal class Spec { static Spec of(int n) { return new Spec(); } }\n"
+	graph := parseInlineJavaFiles(t, files)
+	assertValueSet(t, argumentSourceOf(t, graph, "(MacSigner).sign#", "mac#3", 0), sourceNodeExpression,
+		`"HmacSHA256"`, `"HmacSHA384"`, `"RSASSA-PSS"`)
 }
 
 // The base class itself can be subclassed and built outside the code the
@@ -245,6 +327,61 @@ func TestJavaEnumAccessorValueSet(t *testing.T) {
 	assertValueSet(t, argumentSourceOf(t, graph, "(MacUse).byField#", "getInstance#1", 0), sourceNodeExpression, all...)
 	assertValueSet(t, argumentSourceOf(t, graph, "(MacUse).byThisField#", "getInstance#1", 0), sourceNodeExpression, all...)
 	assertSingleValue(t, argumentSourceOf(t, graph, "(MacUse).byConstant#", "getInstance#1", 0), sourceNodeField, `"HmacSHA384"`)
+}
+
+// A constant passing null for the field makes null one of the values the
+// accessor yields; a concatenation over that set stays unresolved, since the
+// fold reads only strings into one.
+func TestJavaEnumAccessorValueSet_NullConstant(t *testing.T) {
+	t.Parallel()
+	graph := parseInlineJavaFiles(t, macAlgFiles(`,
+    NONE("none", "no MAC", null)`))
+	assertValueSet(t, argumentSourceOf(t, graph, "(MacUse).byParameter#", "getInstance#1", 0), sourceNodeExpression,
+		`"HmacSHA256"`, `"HmacSHA384"`, `"HmacSHA512"`, "null")
+	if node := argumentSourceOf(t, graph, "(MacUse).concat#", "getInstance#1", 0); len(node.MayValues) != 0 {
+		t.Fatalf("argument source = %+v, want the concatenation left as parsed", node)
+	}
+}
+
+// An enum nested in a class, named by its simple name inside that class: the
+// call's target names the enum without its enclosing class, and the receiver's
+// declared type resolves it. name() is not declared in the source at all.
+func TestJavaEnumAccessorValueSet_NestedEnum(t *testing.T) {
+	t.Parallel()
+	graph := parseInlineJavaFiles(t, map[string]string{"lib/pw/Encoder.java": `package lib.pw;
+import javax.crypto.SecretKeyFactory;
+public class Encoder {
+    private final Kdf fallback = Kdf.PBKDF2WithHmacSHA1;
+    public void set(Kdf kdf) throws Exception {
+        String name = kdf.name();
+        SecretKeyFactory.getInstance(name);
+        SecretKeyFactory.getInstance(kdf.jca());
+    }
+    public enum Kdf {
+        PBKDF2WithHmacSHA1("HmacSHA1"), PBKDF2WithHmacSHA256("HmacSHA256");
+        private final String jca;
+        Kdf(String jca) { this.jca = jca; }
+        public String jca() { return jca; }
+    }
+}
+`})
+	byName := argumentSourceOf(t, graph, "(Encoder).set#", "getInstance#1", 0)
+	if byName.Type != sourceNodeVariable || len(byName.SourceNodes) != 1 {
+		t.Fatalf("argument source = %+v, want the local with its initializer", byName)
+	}
+	assertValueSet(t, byName.SourceNodes[0], sourceNodeExpression, `"PBKDF2WithHmacSHA1"`, `"PBKDF2WithHmacSHA256"`)
+	var accessor SourceNode
+	for key, decl := range graph.Functions {
+		if !strings.Contains(key, "(Encoder).set#") {
+			continue
+		}
+		for _, call := range decl.Calls {
+			if call.Callee.Name == "getInstance#1" && len(call.ArgumentSources[0]) == 1 && call.ArgumentSources[0][0].Type != sourceNodeVariable {
+				accessor = call.ArgumentSources[0][0]
+			}
+		}
+	}
+	assertValueSet(t, accessor, sourceNodeExpression, `"HmacSHA1"`, `"HmacSHA256"`)
 }
 
 func TestJavaEnumAccessorValueSet_StaysUnresolved(t *testing.T) {
