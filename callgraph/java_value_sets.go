@@ -28,6 +28,11 @@ import (
 // sorted set, MayValuesExhaustive. Anything unknown (a construction passing a
 // value the fold cannot resolve, a class code outside the graph may build or
 // subclass, an override, a set over the caps) leaves the node as parsed.
+//
+// Constructors overloaded by arity are keyed by their parameter types, while
+// a construction or a this(...)/super(...) call names only its arity: such a
+// call counts for every constructor of that arity. That can only add values,
+// never drop one, so the set stays complete.
 
 const (
 	// maxFieldValueSet bounds the values a field set may hold.
@@ -74,6 +79,8 @@ type javaValueSetIndex struct {
 	// enumConstants lists the constants of each source enum, by enum key.
 	enumConstants map[string][]string
 	fieldSets     map[string]javaValueSet
+	// sourceTypes holds every type the graph declares a member of, by key.
+	sourceTypes map[string]bool
 }
 
 // javaConstruction is a call that builds a class, with its arguments as the
@@ -111,8 +118,13 @@ func newJavaValueSetIndex(graph *CallGraph) *javaValueSetIndex {
 		constructions: make(map[string][]javaConstruction),
 		enumConstants: make(map[string][]string),
 		fieldSets:     make(map[string]javaValueSet),
+		sourceTypes:   make(map[string]bool),
+	}
+	for typ := range graph.SourceSupertypes {
+		idx.sourceTypes[typ] = true
 	}
 	for _, fn := range graph.Functions {
+		idx.sourceTypes[javaTypeKey(fn.ID.Package, fn.ID.Type)] = true
 		if strings.HasPrefix(fn.ID.Name, constructorMethodName+"#") {
 			key := javaTypeKey(fn.ID.Package, fn.ID.Type)
 			idx.ctors[key] = append(idx.ctors[key], fn)
@@ -295,12 +307,54 @@ func (idx *javaValueSetIndex) getterValues(fn *FunctionDecl, node *SourceNode) (
 	if !isGetter || target.Type == "" || method == constructorMethodName || !javaReceiverIs(fn, node, target, method) {
 		return nil, SourceNode{}, false
 	}
-	typeKey := javaTypeKey(target.Package, target.Type)
+	typeKey := idx.receiverTypeKey(fn, node, target)
 	if constants := idx.enumConstants[typeKey]; len(constants) > 0 {
 		values, ok := idx.enumAccessorValues(typeKey, constants, method)
 		return values, SourceNode{DeclaredType: javaStringType}, ok
 	}
 	return idx.fieldValues(typeKey, target.Name)
+}
+
+// receiverTypeKey is the class key of target's type. A type nested in a class
+// and named by its simple name inside that class reaches the call's target
+// without its enclosing class (pkg.Kdf for pkg.Encoder.Kdf): when target's key
+// is no source class, the one source class the receiver's declared type or
+// fn's enclosing classes give that name stands for it.
+func (idx *javaValueSetIndex) receiverTypeKey(fn *FunctionDecl, node *SourceNode, target FunctionID) string {
+	key := javaTypeKey(target.Package, target.Type)
+	known := func(k string) bool { return len(idx.enumConstants[k]) > 0 || len(idx.ctors[k]) > 0 }
+	if known(key) || fn == nil || strings.Contains(target.Type, ".") {
+		return key
+	}
+	var candidates []string
+	add := func(k string) {
+		if known(k) && !slices.Contains(candidates, k) {
+			candidates = append(candidates, k)
+		}
+	}
+	if len(node.SourceNodes) == 1 && node.SourceNodes[0].Type == sourceNodeParameter {
+		if i := node.SourceNodes[0].ParameterIndex; i >= 0 && i < len(fn.Parameters) {
+			for _, alt := range strings.Split(fn.Parameters[i].QualifiedType, "|") {
+				if strings.HasSuffix(alt, "."+target.Type) {
+					add(alt)
+				}
+			}
+		}
+	}
+	if fn.ID.Package == target.Package {
+		for outer := fn.ID.Type; outer != ""; {
+			add(javaTypeKey(fn.ID.Package, outer+"."+target.Type))
+			dot := strings.LastIndexAny(outer, ".$")
+			if dot < 0 {
+				break
+			}
+			outer = outer[:dot]
+		}
+	}
+	if len(candidates) != 1 {
+		return key
+	}
+	return candidates[0]
 }
 
 // javaReceiverIs reports that the call node stands for is made on an object
@@ -332,13 +386,13 @@ func javaReceiverIs(fn *FunctionDecl, node *SourceNode, target FunctionID, metho
 
 // enumAccessorValues is the set an accessor of an enum yields over its
 // constants: each constant's recorded value (recordJavaEnumGetters), all of
-// them recorded.
+// them recorded. A constant passing null puts null in the set.
 func (idx *javaValueSetIndex) enumAccessorValues(enum string, constants []string, method string) ([]string, bool) {
 	var values []string
 	for _, constant := range constants {
 		ref := &nameRef{tiers: [][]string{{enum + "." + constant + "." + method + "()"}}}
 		value, ok := resolveNamedValue(idx.graph.NamedValues, ref, 0, nil)
-		if !ok || !isJavaStringConstant(value.Value) {
+		if !ok || !isJavaStringConstant(value.Value) && value.Value != javaNullLiteral {
 			return nil, false
 		}
 		if !slices.Contains(values, value.Value) {
@@ -398,9 +452,6 @@ func (idx *javaValueSetIndex) computeFieldValues(typeKey, method string) ([]stri
 	}
 	subtree, ok := idx.closedSubtree(typeKey, method)
 	if !ok {
-		return nil, false
-	}
-	if javaOverloadedByArity(idx.ctors[owner]) {
 		return nil, false
 	}
 	var assigning *FunctionDecl
@@ -528,13 +579,40 @@ func (idx *javaValueSetIndex) closedSubtree(typeKey, method string) (map[string]
 	return subtree, true
 }
 
-func javaOverloadedByArity(ctors []*FunctionDecl) bool {
-	for _, ctor := range ctors {
-		if strings.Contains(ctor.ID.Name, "$") {
-			return true
+// mayReceive reports that a call passing args, which names its target only by
+// arity, may run ctor: false when an argument is a string literal and the
+// parameter's type is a class the graph declares, which String, a final JDK
+// class, cannot be or extend.
+func (idx *javaValueSetIndex) mayReceive(ctor *FunctionDecl, args [][]SourceNode) bool {
+	for i, arg := range args {
+		if i >= len(ctor.Parameters) || len(arg) != 1 || arg[0].Type != sourceNodeValue || !isJavaStringConstant(arg[0].Value) {
+			continue
+		}
+		param := ctor.Parameters[i]
+		readings := strings.Split(param.QualifiedType, "|")
+		if param.QualifiedType == "" {
+			readings = []string{javaTypeKey(ctor.ID.Package, param.Type)}
+		}
+		for _, reading := range readings {
+			if idx.sourceTypes[reading] {
+				return false
+			}
 		}
 	}
-	return false
+	return true
+}
+
+// constructorsOfArity is the constructors of class a call with arity
+// arguments may run: the one keyed by that arity, or every overload of it.
+func (idx *javaValueSetIndex) constructorsOfArity(class string, arity int) []*FunctionDecl {
+	name := javaMethodWithArity(constructorMethodName, arity)
+	var out []*FunctionDecl
+	for _, ctor := range idx.ctors[class] {
+		if ctor.ID.Name == name || strings.HasPrefix(ctor.ID.Name, name+"$") {
+			out = append(out, ctor)
+		}
+	}
+	return out
 }
 
 // javaAnonymousType reports a type named Outer$N, an anonymous class: only
@@ -569,31 +647,28 @@ func (idx *javaValueSetIndex) relevantConstructors(subtree map[string]bool) (map
 	for len(queue) > 0 {
 		ctor := queue[0]
 		queue = queue[1:]
-		if javaOverloadedByArity(idx.ctors[javaTypeKey(ctor.ID.Package, ctor.ID.Type)]) {
-			// Two constructors of one arity are keyed by their parameter
-			// types, which a call names only by its arity.
+		if ctor.javaVariadic {
 			return nil, false
 		}
-		target, ok := idx.invocationTarget(ctor)
+		targets, ok := idx.invocationTargets(ctor)
 		if !ok {
 			return nil, false
 		}
-		if target == nil {
-			continue
-		}
-		if key := target.ID.String(); !relevant[key] {
-			relevant[key] = true
-			queue = append(queue, target)
+		for _, target := range targets {
+			if key := target.ID.String(); !relevant[key] {
+				relevant[key] = true
+				queue = append(queue, target)
+			}
 		}
 	}
 	return relevant, true
 }
 
-// invocationTarget is the constructor ctor's this(...) or super(...) calls,
-// or for a body with neither the superclass's no-argument constructor. A nil
-// target with ok is a call that leaves the graph's classes (a superclass
+// invocationTargets is the constructors ctor's this(...) or super(...) may
+// call, or for a body with neither the superclass's no-argument constructor.
+// No targets with ok is a call that leaves the graph's classes (a superclass
 // outside it); !ok is a call the fold cannot place.
-func (idx *javaValueSetIndex) invocationTarget(ctor *FunctionDecl) (*FunctionDecl, bool) {
+func (idx *javaValueSetIndex) invocationTargets(ctor *FunctionDecl) ([]*FunctionDecl, bool) {
 	class := javaTypeKey(ctor.ID.Package, ctor.ID.Type)
 	call := ctor.javaCtorCall
 	owner, arity := class, 0
@@ -610,8 +685,13 @@ func (idx *javaValueSetIndex) invocationTarget(ctor *FunctionDecl) (*FunctionDec
 		}
 		owner = super
 	}
-	target := idx.graph.Functions[idx.memberKey(owner, javaMethodWithArity(constructorMethodName, arity))]
-	return target, target != nil
+	targets := idx.constructorsOfArity(owner, arity)
+	for _, target := range targets {
+		if target.javaVariadic {
+			return nil, false
+		}
+	}
+	return targets, len(targets) > 0
 }
 
 // javaCtorWalk resolves the values constructor parameters receive over the
@@ -651,9 +731,18 @@ func (w *javaCtorWalk) collect(ctor *FunctionDecl, index int) ([]string, bool) {
 	}
 	arity := len(ctor.Parameters)
 	if w.subtree[javaTypeKey(ctor.ID.Package, ctor.ID.Type)] {
-		for _, site := range w.idx.constructions[ctor.ID.String()] {
+		sites := w.idx.constructions[ctor.ID.String()]
+		if plain, _, overloaded := strings.Cut(ctor.ID.Name, "$"); overloaded {
+			id := ctor.ID
+			id.Name = plain
+			sites = append(slices.Clip(sites), w.idx.constructions[id.String()]...)
+		}
+		for _, site := range sites {
 			if site.astKind != "object_creation_expression" || len(site.arguments) != arity || index >= arity {
 				return nil, false
+			}
+			if !w.idx.mayReceive(ctor, site.arguments) {
+				continue
 			}
 			vs, ok := exactJavaStrings(site.arguments[index])
 			if !ok {
@@ -667,10 +756,13 @@ func (w *javaCtorWalk) collect(ctor *FunctionDecl, index int) ([]string, bool) {
 		if caller == nil || caller.javaCtorCall == nil {
 			continue
 		}
-		if target, _ := w.idx.invocationTarget(caller); target != ctor {
+		if targets, _ := w.idx.invocationTargets(caller); !slices.Contains(targets, ctor) {
 			continue
 		}
 		args := caller.javaCtorCall.arguments
+		if !w.idx.mayReceive(ctor, args) {
+			continue
+		}
 		if index >= len(args) {
 			return nil, false
 		}

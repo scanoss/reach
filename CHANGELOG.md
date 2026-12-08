@@ -54,6 +54,27 @@ pull requests.
 
 ### Fixed
 
+- Java: the value sets of a getter, an enum accessor and a concatenation
+  (graph-algo-44) resolve in three more shapes real libraries use. The Java
+  graph algorithm id is now `graph-algo-45`.
+  - A class with two constructors of one arity (`Signer(String id, String
+    jca, byte[] key)` and `Signer(String id, String jca, String key)`). A
+    construction or a `this(...)`/`super(...)` call names only its arity, so
+    it counts for every overload of that arity, except one a string literal
+    argument rules out (the parameter's type is a class of the graph). Before,
+    any such overload left the getter unresolved.
+  - An enum constant passing `null` for the field: `null` is one of the
+    accessor's values (`alg.getJcaName()` over a table with a `NONE(null)`
+    constant). A concatenation with such a set stays unresolved. Before, one
+    such constant left the whole set unresolved.
+  - An enum nested in a class and named by its simple name there
+    (`kdf.name()` for a parameter `Kdf kdf` of `Encoder.Kdf`). The call's
+    target named the enum without its enclosing class, so no constant was
+    found.
+
+  A class with a variadic constructor now leaves the set unresolved: a call
+  of another arity may run it, which the fold read as no construction at all.
+
 - Java: a bean a DI container creates is no longer unreachable from its
   constructor. No application code calls the constructor of a Spring
   `@Component` (or `@Service`, `@Repository`, `@Controller`,
