@@ -39,7 +39,11 @@ import (
 //     function written inline (`return function sign() {}`, `return { run()
 //     {} }`), since returning a function that has a name calls nothing, and
 //     not from an immediately invoked function, whose one result the shapes
-//     follow to its uses;
+//     follow to its uses; as an element read back from the array literal a
+//     variable is declared with (`promise.then(chain.shift())`), each
+//     function written in it; and as a member written into an object that a
+//     call hands over, or that a method naming no function of the package
+//     is called on (`req.onload = function () {}; req.send()`);
 //   - a module loaded by a function (`require` or `import()` in its body),
 //     and a package loaded by a module or a function, to the module's
 //     top-level code.
@@ -482,7 +486,14 @@ func (f *nodeValueFlow) call(m *nodeShapeModule, call *sitter.Node, fn string) {
 		nodeEachNamedChild(args, func(arg *sitter.Node) { f.handOver(m, arg, fn, nodeHandArgument) })
 	}
 	reads := f.shapes.sites.reads
-	f.callee(m, call, fn)
+	if !f.callee(m, call, fn) && callee.Type() == nodeMemberExpression && !nodeCallsThrough(callee, m.src) {
+		// A method no function of the package is runs with the object as
+		// this, and may call what the body wrote into it: the runtime's
+		// `req.send()` calls the `req.onreadystatechange` handler.
+		if object := callee.ChildByFieldName("object"); object != nil {
+			f.handMembers(m, object, fn)
+		}
+	}
 	if f.recording && f.shapes.sites.reads != reads {
 		f.pending = append(f.pending, nodePendingCall{m: m, n: call, fn: fn})
 	}
@@ -745,6 +756,13 @@ func (f *nodeValueFlow) handOverAt(m *nodeShapeModule, expr *sitter.Node, fn str
 			return
 		}
 		if property := callee.ChildByFieldName("property"); callee.Type() != nodeMemberExpression || property == nil || property.Content(m.src) != "bind" {
+			if property != nil && callee.Type() == nodeMemberExpression && nodeArrayElementMethods[property.Content(m.src)] {
+				// `promise.then(chain.shift())` hands over an element of
+				// the array chain holds: each function written in it.
+				if array := m.arrayInitializer(callee.ChildByFieldName("object")); array != nil {
+					nodeEachNamedChild(array, func(item *sitter.Node) { f.handOverAt(m, item, fn, how, depth+1) })
+				}
+			}
 			if callee.Type() == goNodeIdentifier || callee.Type() == nodeMemberExpression {
 				var results []nodeShapeValue
 				for _, v := range q.values(m, callee, 0) {
@@ -768,6 +786,38 @@ func (f *nodeValueFlow) handOverAt(m *nodeShapeModule, expr *sitter.Node, fn str
 		return
 	}
 	f.reach(m, q.values(m, expr, 0), expr, fn)
+}
+
+// nodeArrayElementMethods are the Array methods whose result is one of the
+// array's elements.
+var nodeArrayElementMethods = map[string]bool{"shift": true, "pop": true, "at": true, "find": true, "findLast": true}
+
+// arrayInitializer is the array literal the name n is declared with
+// (`var chain = [dispatch, undefined]`), read where n is written; nil for
+// any other expression or declaration. The value shapes hold no arrays: an
+// element read back (`chain.shift()`) is one of the items written there.
+func (m *nodeShapeModule) arrayInitializer(n *sitter.Node) *sitter.Node {
+	if n == nil || n.Type() != goNodeIdentifier {
+		return nil
+	}
+	name := n.Content(m.src)
+	for scope := n.Parent(); scope != nil; scope = scope.Parent() {
+		if nodeIsFunction(scope) && m.parameters(scope)[name] {
+			return nil
+		}
+		if scope.Type() != nodeStatementBlock && scope.Type() != nodeProgram {
+			continue
+		}
+		decl, ok := m.declarations(scope)[name]
+		if !ok {
+			continue
+		}
+		if value := nodeUnwrapValue(decl.value); value != nil && decl.member == "" && value.Type() == "array" {
+			return value
+		}
+		return nil
+	}
+	return nil
 }
 
 // registersRoute reports a call that registers a route handler

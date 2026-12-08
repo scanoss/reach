@@ -9,6 +9,20 @@ pull requests.
 
 ### Fixed
 
+- Node: two ways of handing a function over had no edge, so what only they
+  reach read `unreachable` although it runs (axios 0.21's request path to
+  `utils.trim`: an application calling `axios.create(..).post(..)` read the
+  advisory on it `unreachable`). A function written in the array literal a
+  variable is declared with, and read back as a call argument through
+  `shift`, `pop`, `at`, `find` or `findLast` (`var chain = [dispatchRequest,
+  undefined]`, `promise.then(chain.shift(), chain.shift())`), is now reached
+  by the function that passes it. A method call that names no function of
+  the package (`req.send()` on an `XMLHttpRequest`) now hands over the
+  functions the same body wrote into the receiver's members
+  (`req.onreadystatechange = function handleLoad() {..}`), as passing the
+  object as an argument already did. The Node graph algorithm id is now
+  `graph-algo-node-17`; stored npm graphs must be mined again.
+
 - Go: a call to a pointer-receiver method of a dependency on an addressable
   value (`var p T; p.M()`, `c := T{}; c.M()`) joined nothing and its targets
   read `unreachable`; the stitch now retries a typed Go call that finds no
