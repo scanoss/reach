@@ -2,7 +2,7 @@ schema_version: "1"
 language: java
 framework:
   name: micronaut
-  description: "Micronaut HTTP routes, @Bean factories, schedules and event listeners."
+  description: "Micronaut HTTP routes, @Bean factories, schedules, event listeners and the beans Micronaut creates (@Singleton is jakarta-inject)."
 entries:
   - shape: decorator
     from: [io.micronaut.http.annotation]
@@ -20,3 +20,13 @@ entries:
     from: [io.micronaut.runtime.event.annotation]
     names: [EventListener]
     root_kind: framework_entry
+  - shape: managed_type
+    from: [io.micronaut.context.annotation]
+    names: [Prototype, Context]
+    root_kind: framework_entry
+    hook: true
+  - shape: managed_type
+    from: [io.micronaut.http.annotation]
+    names: [Controller]
+    root_kind: framework_entry
+    hook: true

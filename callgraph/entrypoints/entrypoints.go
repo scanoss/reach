@@ -40,7 +40,8 @@ type Shape string
 
 const (
 	// ShapeDecorator is a Java annotation or a Python or TypeScript decorator
-	// on the function: @GetMapping, @app.route("/x"), @Post(). In Rust it is
+	// on the function: @GetMapping, @app.route("/x"), @Post(). A Java
+	// constructor is a function here too (@Inject, @Autowired). In Rust it is
 	// an attribute on the function (#[get("/")]) or on the impl block whose
 	// methods the framework calls (#[tonic::async_trait]). In C# it is an
 	// attribute on the method ([HttpGet]) or on the controller type whose
@@ -70,6 +71,13 @@ const (
 	// ShapeFileConvention is an export the framework finds by the file's
 	// location: the POST of a Next.js app/**/route.ts.
 	ShapeFileConvention Shape = "file_convention"
+	// ShapeManagedType is an annotation on a class that a container
+	// instantiates itself, so no application code calls its constructor: a
+	// Java @Component, @ApplicationScoped or @Stateless bean. The parser roots
+	// the code that runs when the container creates an instance: the class's
+	// constructors and its initializer code (field initializers, initializer
+	// blocks). Its methods are not matched; a decorator entry names those.
+	ShapeManagedType Shape = "managed_type"
 )
 
 // Root kinds an entry may give, as the callgraph spells them.
@@ -101,7 +109,7 @@ const (
 // catalog entry in any other shape would be silently ignored, so the loader
 // rejects it.
 var shapesByLanguage = map[string][]Shape{
-	"java":   {ShapeDecorator, ShapeSupertype},
+	"java":   {ShapeDecorator, ShapeSupertype, ShapeManagedType},
 	"node":   {ShapeDecorator, ShapeRegistrationCall, ShapeFileConvention},
 	"python": {ShapeDecorator, ShapeRegistrationCall, ShapeSupertype, ShapeFileConvention},
 	"go":     {ShapeRegistrationCall, ShapeHandlerField, ShapeSupertype, ShapeInterfaceMethod, ShapeServerRegistration},

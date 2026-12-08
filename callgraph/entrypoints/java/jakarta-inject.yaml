@@ -1,0 +1,16 @@
+schema_version: "1"
+language: java
+framework:
+  name: jakarta-inject
+  description: "Jakarta Dependency Injection (JSR-330), javax and jakarta namespaces: the @Inject constructors and methods and the @Singleton and @Named classes a container (CDI, Micronaut, Spring, Guice) creates or calls."
+entries:
+  - shape: decorator
+    from: [javax.inject, jakarta.inject]
+    names: [Inject]
+    root_kind: framework_entry
+    hook: true
+  - shape: managed_type
+    from: [javax.inject, jakarta.inject]
+    names: [Singleton, Named]
+    root_kind: framework_entry
+    hook: true

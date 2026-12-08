@@ -350,6 +350,7 @@ func (p *JavaParser) processClass(
 	recordJavaClassBases(analysis, fullClassName, bases)
 	typeParamBounds := extractJavaTypeParamBounds(node, src)
 	methodDecls, constructorDecls := p.collectJavaClassDecls(body, src, filePath, analysis, fullClassName, ownerVisibility, fieldTypes, fieldAssignments)
+	markJavaConstructionEntries(node, src, analysis, constructorDecls, methodDecls)
 	stampOwnerBases(constructorDecls, bases)
 	stampOwnerBases(methodDecls, bases)
 	recordJavaSupertypes(analysis, fullClassName, extractJavaSupertypes(node, src, analysis))
@@ -772,10 +773,11 @@ func (p *JavaParser) collectJavaClassDecls(
 }
 
 // parseClassInitDecl emits ONE synthetic `<clinit>` FunctionDecl for a class
-// whose body contains a `static_initializer` block OR a `field_declaration`
-// (static or instance) with an initializer value. It models a class-init
-// context so crypto findings that sit outside any method/constructor body — in
-// static blocks, static field initializers, or instance field initializers —
+// whose body contains a `static_initializer` block, an instance initializer
+// block OR a `field_declaration` (static or instance) with an initializer
+// value. It models a class-init context so crypto findings that sit outside
+// any method/constructor body — in static blocks, static field initializers,
+// instance initializer blocks or instance field initializers —
 // have a real containing function and a class-load entry point.
 //
 // The decl spans the WHOLE class body. ContainingFunction picks the
@@ -785,7 +787,8 @@ func (p *JavaParser) collectJavaClassDecls(
 // `<clinit>`.
 //
 // Calls are aggregated from the class-init context ONLY — each
-// `static_initializer` block body and each initialized `field_declaration`
+// `static_initializer` block body, each instance initializer block and each
+// initialized `field_declaration`
 // initializer expression — never from method or constructor bodies, which own
 // their own calls. It is naturally in-degree 0 (nothing calls `<clinit>` in
 // source), so it becomes an entry point, which is correct: the JVM runs it at
@@ -832,26 +835,36 @@ func (p *JavaParser) parseClassInitDecl(
 
 // classInitNodes returns the direct-child nodes of a class body that carry
 // initialization code whose calls and crypto belong to the synthetic
-// `<clinit>` class-init context: every `static_initializer` block and every
+// `<clinit>` class-init context: every `static_initializer` block, every
+// instance initializer block (`{ ... }` directly in the class body) and every
 // `field_declaration` (static OR instance) that has an initializer value.
 //
-// Instance field initializers run in `<init>` at the JVM level, but they live
-// in the CLASS BODY, outside any constructor's source line range — so a finding
-// in `private Foo f = new Bar();` has no method/constructor container and would
-// otherwise surface as a blank frame. Folding initialized instance fields into
-// the class-init node gives those findings a real, reachable container; the
-// node spans the whole class body and ContainingFunction's tightest-span
-// selection still lets real methods/constructors win for their own lines.
+// Instance field initializers and initializer blocks run in `<init>` at the
+// JVM level, but they live in the CLASS BODY, outside any constructor's source
+// line range — so a finding in `private Foo f = new Bar();` has no
+// method/constructor container and would otherwise surface as a blank frame.
+// Folding them into the class-init node gives those findings a real, reachable
+// container; the node spans the whole class body and ContainingFunction's
+// tightest-span selection still lets real methods/constructors win for their
+// own lines.
 //
 // A bare field declaration with no initializer (e.g. `int x;` or `static int
 // x;`) contributes nothing and is skipped, so a class with only such fields and
 // no static block still gets no `<clinit>`.
+//
+// The initializer block of an anonymous class (`new HashMap<>() {{ put(..); }}`)
+// is left out: the method that creates the instance already owns its calls.
 func classInitNodes(body *sitter.Node) []*sitter.Node {
+	anonymous := body.Parent() != nil && body.Parent().Type() == javaNodeObjectCreation
 	var nodes []*sitter.Node
 	for _, child := range javaTypeBodyMembers(body) {
 		switch child.Type() {
 		case javaNodeStaticInitializer:
 			nodes = append(nodes, child)
+		case goNodeBlock:
+			if !anonymous {
+				nodes = append(nodes, child)
+			}
 		case javaNodeFieldDeclaration:
 			if fieldDeclarationHasInitializer(child) {
 				nodes = append(nodes, child)
@@ -1234,6 +1247,9 @@ func (p *JavaParser) parseConstructorDecl(
 		Visibility:      parseJavaMemberVisibility(node, src, "class", javaFunctionTypeConstructor),
 		OwnerVisibility: ownerVisibility,
 		Parameters:      params,
+	}
+	if mark, ok := javaAnnotationEntryMark(node, src, analysis); ok {
+		markEntry(decl, mark)
 	}
 
 	if body != nil {

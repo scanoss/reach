@@ -40,6 +40,15 @@ func TestLoadEmbedded(t *testing.T) {
 		{"java", ShapeDecorator, "com.acme.web", "", "GetMapping", false},
 		{"java", ShapeSupertype, "jakarta.servlet.http", "HttpServlet", "doPost", true},
 		{"java", ShapeSupertype, "com.acme.http", "HttpServlet", "doPost", false},
+		{"java", ShapeManagedType, "org.springframework.stereotype", "", "Component", true},
+		{"java", ShapeManagedType, "com.acme.stereotype", "", "Component", false},
+		{"java", ShapeManagedType, "jakarta.enterprise.context", "", "ApplicationScoped", true},
+		{"java", ShapeManagedType, "javax.ejb", "", "Singleton", true},
+		{"java", ShapeManagedType, "jakarta.inject", "", "Singleton", true},
+		{"java", ShapeManagedType, "io.micronaut.context.annotation", "", "Prototype", true},
+		{"java", ShapeManagedType, "org.springframework.web.bind.annotation", "", "GetMapping", false},
+		{"java", ShapeDecorator, "javax.inject", "", "Inject", true},
+		{"java", ShapeDecorator, "org.springframework.beans.factory.annotation", "", "Autowired", true},
 		{"node", ShapeRegistrationCall, "express", "", "get", true},
 		{"node", ShapeRegistrationCall, "memo-store", "", "get", false},
 		{"node", ShapeDecorator, "@nestjs/common", "", "Post", true},
@@ -146,6 +155,14 @@ func TestLoad_RejectsMalformedFiles(t *testing.T) {
 		"bad receiver": {strings.Replace(expressYAML, "root_kind:", "receiver: some\n    root_kind:", 1), "receiver must be"},
 		"receiver on a decorator": {
 			header + "  - shape: decorator\n    from: [x]\n    names: [Get]\n    receiver: any\n    root_kind: framework_entry\n",
+			"not read by shape",
+		},
+		"managed type outside java": {
+			header + "  - shape: managed_type\n    from: [x]\n    names: [Component]\n    root_kind: framework_entry\n",
+			"not recognized for node",
+		},
+		"types on a managed type": {
+			"schema_version: \"1\"\nlanguage: java\nframework:\n  name: x\nentries:\n  - shape: managed_type\n    from: [x]\n    types: [Bean]\n    names: [Component]\n    root_kind: framework_entry\n",
 			"not read by shape",
 		},
 		"supertype pattern without prefix": {

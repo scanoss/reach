@@ -24,6 +24,26 @@ pull requests.
 
 ### Fixed
 
+- Java: a bean a DI container creates is no longer unreachable from its
+  constructor. No application code calls the constructor of a Spring
+  `@Component` (or `@Service`, `@Repository`, `@Controller`,
+  `@RestController`, `@Configuration`, `@ControllerAdvice`,
+  `@RestControllerAdvice`), a CDI bean of a built-in scope
+  (`@ApplicationScoped`, `@RequestScoped`, `@SessionScoped`,
+  `@ConversationScoped`, `@Dependent`), a JSR-330 `@Singleton` or `@Named`
+  class, a Micronaut `@Prototype`, `@Context` or `@Controller`, or an EJB
+  `@Stateless`, `@Stateful`, `@Singleton` or `@MessageDriven`, so what it
+  ran (a `SecureRandom` seeding a session key, say) read `unreachable` or
+  only `no_callers`. Its constructors and its initializer code (field
+  initializers and initializer blocks, the class's `<clinit>`) are now
+  framework entries, and so is a constructor annotated `@Inject` (javax and
+  jakarta) or `@Autowired`, with its class's initializer code. The entry
+  catalog gains the Java shape `managed_type` (an annotation on a class a
+  container instantiates) and the files `java/cdi.yaml` and
+  `java/jakarta-inject.yaml`; a Java `decorator` entry now matches a
+  constructor too. The calls of an instance initializer block (`{ ... }` in a
+  class body) were missing from the graph and now belong to the class's
+  `<clinit>`. The Java graph algorithm id is now `graph-algo-43`.
 - A Go module whose go.mod quotes its path, such as gopkg.in/yaml.v3
   (`module "gopkg.in/yaml.v3"`), or puts a comment after it, now names its
   packages by the unquoted path. Before, its keys carried the quotes

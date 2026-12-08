@@ -2,9 +2,14 @@ schema_version: "1"
 language: java
 framework:
   name: ejb
-  description: "Jakarta Enterprise Beans timer callbacks, javax and jakarta namespaces."
+  description: "Jakarta Enterprise Beans timer callbacks and the session and message-driven beans the container creates, javax and jakarta namespaces."
 entries:
   - shape: decorator
     from: [javax.ejb, jakarta.ejb]
     names: [Schedule, Schedules, Timeout]
     root_kind: framework_entry
+  - shape: managed_type
+    from: [javax.ejb, jakarta.ejb]
+    names: [Stateless, Stateful, Singleton, MessageDriven]
+    root_kind: framework_entry
+    hook: true

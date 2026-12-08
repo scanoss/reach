@@ -2,7 +2,7 @@ schema_version: "1"
 language: java
 framework:
   name: spring
-  description: "Spring Framework: MVC and WebFlux handler methods, @Bean factories, schedules, application events, STOMP and JMS listeners, and the servlet and filter base classes Spring ships."
+  description: "Spring Framework: MVC and WebFlux handler methods, @Bean factories, schedules, application events, STOMP and JMS listeners, the servlet and filter base classes Spring ships, and the beans Spring creates (stereotype classes and @Autowired constructors)."
 entries:
   - shape: decorator
     from: [org.springframework.web.bind.annotation]
@@ -49,3 +49,25 @@ entries:
     types: [HttpServletBean, FrameworkServlet, DispatcherServlet]
     names: [init, service, destroy, doGet, doPost, doPut, doDelete, doHead, doOptions, doTrace, doPatch]
     root_kind: framework_entry
+  # Beans Spring creates itself: no application code calls their constructors.
+  # Libraries declare beans too, so these are hooks.
+  - shape: managed_type
+    from: [org.springframework.stereotype]
+    names: [Component, Service, Repository, Controller]
+    root_kind: framework_entry
+    hook: true
+  - shape: managed_type
+    from: [org.springframework.web.bind.annotation]
+    names: [RestController, ControllerAdvice, RestControllerAdvice]
+    root_kind: framework_entry
+    hook: true
+  - shape: managed_type
+    from: [org.springframework.context.annotation]
+    names: [Configuration]
+    root_kind: framework_entry
+    hook: true
+  - shape: decorator
+    from: [org.springframework.beans.factory.annotation]
+    names: [Autowired]
+    root_kind: framework_entry
+    hook: true
