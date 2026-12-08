@@ -597,7 +597,12 @@ const nodeGraphAlgoPrefix = "graph-algo-node-"
 // graph-algo-go-18: a module whose go.mod quotes its path (`module
 // "gopkg.in/yaml.v3"`) or comments its module line names its packages by the
 // unquoted path, so its keys no longer carry the quotes.
-const GraphAlgoVersionGo = goGraphAlgoPrefix + "18"
+// graph-algo-go-19: a call whose receiver only a producer's declared result
+// types (`u, _ := d.indirect(v); u.UnmarshalJSON(data)`) and that lands on an
+// interface's method is linked to the interface's implementations, as one on
+// a receiver typed in the source already was. A stored graph-algo-go-18 graph
+// stops such calls at the interface's method and must be mined again.
+const GraphAlgoVersionGo = goGraphAlgoPrefix + "19"
 
 // goGraphAlgoPrefix starts every Go graph algorithm id: a fragment stamped
 // with one is a Go graph.

@@ -191,3 +191,205 @@ func main() {
 		}
 	})
 }
+
+const goConnPkg = `package lib
+
+import (
+	"bufio"
+	"net"
+)
+
+type Conn struct {
+	conn net.Conn
+	br   *bufio.Reader
+	done bool
+}
+
+func NewConn(c net.Conn) *Conn { return &Conn{conn: c} }
+
+// Read is io.Reader's method: the standard library calls it.
+func (p *Conn) Read(b []byte) (int, error) {
+	if p.br == nil {
+		p.br = bufio.NewReader(p.conn)
+	}
+	if !p.done {
+		p.done = true
+		if err := p.readHeader(); err != nil {
+			return 0, err
+		}
+	}
+	return p.br.Read(b)
+}
+
+func (p *Conn) readHeader() error {
+	_, err := p.br.Peek(16)
+	return err
+}
+`
+
+const goKeyPkg = `package lib
+
+import "encoding/json"
+
+type Key struct{ X []byte }
+
+type raw struct{ X []byte }
+
+// UnmarshalJSON is json.Unmarshaler's method: encoding/json calls it.
+func (k *Key) UnmarshalJSON(data []byte) error {
+	var r raw
+	if err := json.Unmarshal(data, &r); err != nil {
+		return err
+	}
+	return r.ecPublicKey(k)
+}
+
+func (r raw) ecPublicKey(k *Key) error {
+	k.X = r.X
+	return nil
+}
+
+type header struct{ JWK *Key }
+
+// Parse decodes a header; the key is decoded by encoding/json, through
+// Key.UnmarshalJSON, never by a call Parse writes.
+func Parse(data []byte) (*Key, error) {
+	var h header
+	if err := json.Unmarshal(data, &h); err != nil {
+		return nil, err
+	}
+	return h.JWK, nil
+}
+`
+
+// The standard library calls a dependency's method through an interface the
+// method implements: io.Copy reads its source through io.Reader's Read,
+// encoding/json decodes through json.Unmarshaler's UnmarshalJSON. No call in
+// any graph names the method, so its callees read unreachable although they
+// run (oracle: go-proxyproto GHSA-xcf7-q56x-78gh, `io.Copy(dst, conn)` into
+// Conn.Read and readHeader; go-jose GO-2020-0010, ParseSigned's
+// json.Unmarshal into JsonWebKey.UnmarshalJSON and ecPublicKey).
+func TestGoSourceStandardLibraryCallsBack(t *testing.T) {
+	t.Run("io.Copy from the application into Conn.Read", func(t *testing.T) {
+		app := `package main
+
+import (
+	"io"
+	"net"
+
+	"example.com/lib"
+)
+
+func main() {
+	var c net.Conn
+	wrapped := lib.NewConn(c)
+	io.Copy(io.Discard, wrapped)
+}
+`
+		reachedOrUndecided(t, goSourceVerdict(t, map[string]string{"conn.go": goConnPkg}, map[string]string{"main.go": app}, goLibModule+".(*Conn).readHeader"))
+	})
+
+	t.Run("json.Unmarshal in the dependency into UnmarshalJSON", func(t *testing.T) {
+		app := `package main
+
+import "example.com/lib"
+
+func main() {
+	_, _ = lib.Parse([]byte("{}"))
+}
+`
+		reachedOrUndecided(t, goSourceVerdict(t, map[string]string{"key.go": goKeyPkg}, map[string]string{"main.go": app}, goLibModule+".(raw).ecPublicKey"))
+	})
+
+	// The same callback through an interface the dependency declares itself:
+	// go-jose ships a fork of encoding/json (github.com/square/go-jose/json)
+	// whose decoder calls `u.UnmarshalJSON` on its own Unmarshaler interface.
+	// The call lands on the interface's method, which has no body; the method
+	// that runs is any type's UnmarshalJSON.
+	t.Run("interface the dependency declares", func(t *testing.T) {
+		lib := map[string]string{
+			"decode/decode.go": `package decode
+
+type Unmarshaler interface {
+	UnmarshalJSON([]byte) error
+}
+
+type decodeState struct{ data []byte }
+
+func Unmarshal(data []byte, v any) error {
+	d := &decodeState{data: data}
+	return d.value(v)
+}
+
+func (d *decodeState) value(v any) error {
+	u, _ := d.indirect(v)
+	if u != nil {
+		return u.UnmarshalJSON(d.data)
+	}
+	return nil
+}
+
+// indirect finds the Unmarshaler, as encoding/json's indirect does.
+func (d *decodeState) indirect(v any) (Unmarshaler, bool) {
+	u, ok := v.(Unmarshaler)
+	return u, ok
+}
+`,
+			"key.go": `package lib
+
+import "example.com/lib/decode"
+
+type Key struct{ X []byte }
+
+func (k *Key) UnmarshalJSON(data []byte) error { return ecPublicKey(k, data) }
+
+func ecPublicKey(k *Key, data []byte) error {
+	k.X = data
+	return nil
+}
+
+func Parse(data []byte) (*Key, error) {
+	k := new(Key)
+	err := decode.Unmarshal(data, k)
+	return k, err
+}
+`,
+		}
+		app := `package main
+
+import "example.com/lib"
+
+func main() {
+	_, _ = lib.Parse([]byte("{}"))
+}
+`
+		reachedOrUndecided(t, goSourceVerdict(t, lib, map[string]string{"main.go": app}, goLibModule+".ecPublicKey"))
+	})
+
+	// The dependency is used, but no code that runs calls a standard library
+	// package that calls back (strings does not): the callback methods do not
+	// run, the target stays unreachable. Which values a call into io, fmt or
+	// encoding/json is given is not tracked, so any such call would make the
+	// methods candidates (unknown).
+	t.Run("no call into a package that calls back", func(t *testing.T) {
+		app := `package main
+
+import (
+	"net"
+	"strings"
+
+	"example.com/lib"
+)
+
+func main() {
+	var c net.Conn
+	_ = lib.NewConn(c)
+	_ = strings.ToUpper("x")
+}
+`
+		v := goSourceVerdict(t, map[string]string{"conn.go": goConnPkg}, map[string]string{"main.go": app}, goLibModule+".(*Conn).readHeader")
+		if v.Verdict != Unreachable {
+			t.Fatalf("verdict %s (%s), want unreachable: nothing reads the connection", v.Verdict, v.Reason)
+		}
+	})
+}

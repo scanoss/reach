@@ -477,11 +477,72 @@ func (b *Builder) resolveCalleesByContract(graph *CallGraph, kb *contracts.Knowl
 		})
 	}
 	perf.Time("callgraph.build.assigned_var_callees", func() {
+		before := b.goCalleeSnapshot(graph)
 		resolveGoAssignedVarCallees(graph, kb, b.ecosystem)
 		resolveCPPDeducedReceiverCallees(graph, kb, b.ecosystem)
 		resolveNodeAssignedVarCallees(graph, kb)
 		respellGoPointerReceivers(graph, b.ecosystem)
+		b.expandRetypedGoInterfaceCalls(graph, before)
 	})
+}
+
+// goCalleeSnapshot records the callee key of every Go call, by caller and
+// call index, before the passes that retype Go receivers run.
+func (b *Builder) goCalleeSnapshot(graph *CallGraph) map[string][]string {
+	if b.ecosystem != ecosystemGo {
+		return nil
+	}
+	snapshot := make(map[string][]string, len(graph.Functions))
+	for callerKey, fn := range graph.Functions {
+		keys := make([]string, len(fn.Calls))
+		for i := range fn.Calls {
+			keys[i] = fn.Calls[i].Callee.String()
+		}
+		snapshot[callerKey] = keys
+	}
+	return snapshot
+}
+
+// expandRetypedGoInterfaceCalls links the implementations of an interface
+// method to a Go call the receiver-typing passes moved onto it. Interface
+// dispatch is expanded while the caller index is built, before those passes
+// run, so a call whose receiver only a producer's declared result types
+// (`u, _ := d.indirect(v); u.UnmarshalJSON(data)`, as encoding/json and its
+// forks write it) stopped at the interface's method, which has no body: what
+// the implementations call read unreachable although it runs (oracle: go-jose
+// GO-2020-0010, whose json fork calls JsonWebKey.UnmarshalJSON so).
+func (b *Builder) expandRetypedGoInterfaceCalls(graph *CallGraph, before map[string][]string) {
+	if b.ecosystem != ecosystemGo || len(before) == 0 {
+		return
+	}
+	var idx *dispatchIndexes
+	expanded := 0
+	for callerKey, fn := range graph.Functions {
+		old := before[callerKey]
+		for i := range fn.Calls {
+			call := &fn.Calls[i]
+			calleeKey := call.Callee.String()
+			if i < len(old) && old[i] == calleeKey {
+				continue
+			}
+			decl, ok := graph.Functions[calleeKey]
+			if !ok || call.StaticReceiver || !b.dispatchesToOverrides(decl) {
+				continue
+			}
+			if idx == nil {
+				built := newDispatchIndexes(graph)
+				idx = &built
+			}
+			for _, alias := range idx.expandInterfaceDispatchMemoized(b, calleeKey, graph) {
+				addCaller(graph.Callers, alias.CalleeKey, callerKey)
+				recordCallEdgeResolution(graph, callerKey, alias.CalleeKey, alias.kind(), alias.DeclaredType, call)
+				expanded++
+			}
+		}
+	}
+	if expanded > 0 {
+		log.Info().Int("expanded", expanded).Msg("Expanded interface dispatch of retyped Go calls")
+	}
 }
 
 // indexCallers runs the passes that settle call targets from the parsed

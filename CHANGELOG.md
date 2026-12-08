@@ -15,6 +15,25 @@ pull requests.
   target under the other receiver spelling (`(T).M` and `(*T).M`), as Go's
   automatic addressing and dereferencing do. Also fixes `p.N()` through a
   pointer for a value-receiver `N`. No graph change.
+- Go: a method the standard library calls back through one of its
+  interfaces (`io.Copy` into `Read`, `json.Unmarshal` into `UnmarshalJSON`,
+  `fmt` into `String`, `sort.Sort` into `Less`, `http.Serve` into
+  `ServeHTTP`, ...) had no caller in any graph, so the targets it calls read
+  `unreachable` although they run. A Go call into a standard library package
+  that calls back now takes, as `name_only` candidates, the methods of the
+  interfaces that package calls (by name and parameter count) in the caller's
+  component and its dependency closure. A `name_only` edge is never
+  traversed: such a target reads `unknown` (`unresolved_dispatch`), never
+  `unreachable`. The values passed are not tracked, so any reached call into
+  those packages makes the methods candidates. No graph change.
+- Go: a call whose receiver only a producer's declared result types
+  (`u, _ := d.indirect(v); u.UnmarshalJSON(data)`, as encoding/json and its
+  forks write it) and that lands on an interface's method is now linked to
+  the interface's implementations. Interface dispatch was expanded before the
+  pass that types such receivers ran, so the call stopped at the interface's
+  method, which has no body (go-jose's json fork into
+  `JsonWebKey.UnmarshalJSON`). The Go graph algorithm id is now
+  `graph-algo-go-19`; stored Go graphs must be mined again.
 
 ### Added
 
