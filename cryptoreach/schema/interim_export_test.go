@@ -5,6 +5,8 @@ package schema_test
 
 import (
 	"encoding/json"
+	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/scanoss/reach/paramcondition"
@@ -63,8 +65,8 @@ func TestInterimReportPublicContract(t *testing.T) {
 		t.Errorf("internal field leaked in %s", data)
 	}
 
-	if schema.InterimFormatVersion != "1.10" {
-		t.Errorf("InterimFormatVersion = %q, want 1.10", schema.InterimFormatVersion)
+	if schema.InterimFormatVersion != "1.11" {
+		t.Errorf("InterimFormatVersion = %q, want 1.11", schema.InterimFormatVersion)
 	}
 }
 
@@ -203,5 +205,43 @@ func TestCryptographicAsset_TerminalColumnsRoundTrip(t *testing.T) {
 		if _, ok := fields[key]; ok {
 			t.Errorf("%s emitted on an asset without one: %s", key, plain)
 		}
+	}
+}
+
+// An asset's classical assessment is written as "classical", beside "pqc",
+// and an asset without one carries no key at all.
+func TestCryptographicAssetClassicalWireShape(t *testing.T) {
+	asset := schema.CryptographicAsset{Classical: &schema.ClassicalAssessment{
+		Status: "broken", Family: "MD5", Reason: "collisions",
+		Citations:      []schema.ClassicalCitation{{Document: "Doc", Section: "Sec. 1", URL: "https://example.com/doc"}},
+		Missing:        []string{"key_bits"},
+		DatasetVersion: "1.6.0",
+	}}
+	data, err := json.Marshal(asset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Classical map[string]any `json:"classical"`
+	}
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]any{
+		"status": "broken", "family": "MD5", "reason": "collisions",
+		"citations":       []any{map[string]any{"document": "Doc", "section": "Sec. 1", "url": "https://example.com/doc"}},
+		"missing":         []any{"key_bits"},
+		"dataset_version": "1.6.0",
+	}
+	if !reflect.DeepEqual(got.Classical, want) {
+		t.Errorf("classical = %v, want %v", got.Classical, want)
+	}
+
+	data, err = json.Marshal(schema.CryptographicAsset{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(data), `"classical"`) {
+		t.Errorf("an asset without an assessment wrote one: %s", data)
 	}
 }

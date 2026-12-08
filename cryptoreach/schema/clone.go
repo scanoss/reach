@@ -63,6 +63,12 @@ func (c *CryptographicAsset) clone() CryptographicAsset {
 		pqc.Deadlines = slices.Clone(c.PQC.Deadlines)
 		a.PQC = &pqc
 	}
+	if c.Classical != nil {
+		classical := *c.Classical
+		classical.Citations = slices.Clone(c.Classical.Citations)
+		classical.Missing = slices.Clone(c.Classical.Missing)
+		a.Classical = &classical
+	}
 	if c.Served != nil {
 		served := *c.Served
 		served.CallChains = slices.Clone(c.Served.CallChains)

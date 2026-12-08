@@ -15,7 +15,7 @@ import (
 )
 
 // InterimFormatVersion is the current version of the interim report schema.
-const InterimFormatVersion = "1.10"
+const InterimFormatVersion = "1.11"
 
 // InterimReport is the standardized output format for all scanners.
 // This format provides a unified representation of cryptographic findings
@@ -201,6 +201,12 @@ type CryptographicAsset struct {
 	// PQC is the post-quantum classification of an asset that names an
 	// algorithm, from the shared PQC dataset (v1.8+).
 	PQC *PQCClassification `json:"pqc,omitempty"`
+
+	// Classical is the classical security of an asset that names an
+	// algorithm, from the same dataset (v1.11+): whether attacks that need no
+	// quantum computer, or the authorities that track them, already rule it
+	// out. It is independent of PQC: MD5 is not_applicable to PQC and broken.
+	Classical *ClassicalAssessment `json:"classical,omitempty"`
 }
 
 // ServedReachability is a reachability verdict decided by a server for one
@@ -240,6 +246,39 @@ type PQCDeadline struct {
 	DisallowedAfter int    `json:"disallowed_after,omitempty"`
 	MigrateBy       int    `json:"migrate_by,omitempty"`
 	Citation        string `json:"citation"`
+}
+
+// ClassicalAssessment is an asset's classical security, with the sources its
+// status rests on.
+type ClassicalAssessment struct {
+	// Status is broken, deprecated, acceptable or unassessed; new values may
+	// appear.
+	Status string `json:"status"`
+	// Family is the dataset family whose rule decided the status: the most
+	// severe algorithm the asset names. Empty when no family is known.
+	Family string `json:"family,omitempty"`
+	// Reason says why, in English.
+	Reason string `json:"reason,omitempty"`
+	// Citations are the sources a broken or deprecated status rests on, never
+	// empty for those statuses.
+	Citations []ClassicalCitation `json:"citations,omitempty"`
+	// Missing lists the facts an algorithm in the asset needed and the asset
+	// did not carry (key_bits, curve, identity). On an unassessed asset it
+	// says why; beside a deprecated one it says the status is a lower bound.
+	Missing []string `json:"missing,omitempty"`
+	// DatasetVersion is the dataset version that produced the assessment.
+	DatasetVersion string `json:"dataset_version"`
+}
+
+// ClassicalCitation is one source a classical status rests on.
+type ClassicalCitation struct {
+	// Document names the source, such as an RFC or a NIST publication.
+	Document string `json:"document"`
+	// Section is the part of the document that says so; empty when the whole
+	// document is cited.
+	Section string `json:"section,omitempty"`
+	// URL links to the document.
+	URL string `json:"url,omitempty"`
 }
 
 // DependencyInfo contains attribution metadata for findings originating from dependencies.
