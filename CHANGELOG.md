@@ -9,6 +9,12 @@ pull requests.
 
 ### Added
 
+- cryptoreach/schema: `CryptographicAsset.Classical` (`classical` in the
+  interim report, schema `1.11`), an asset's classical security from the PQC
+  dataset: `status` (`broken`, `deprecated`, `acceptable`, `unassessed`),
+  `family`, `reason`, `citations` (`document`, `section`, `url`), `missing`
+  facts and `dataset_version`. `InterimFormatVersion` and
+  `FindingsSchemaVersion` are `1.11`.
 - vulnreach: the application request/response contract of the vulnerability
   reachability API (`Request`, `NewPlan`, `Plan.Run`, `Response`,
   `DependencyDTO`, `InfoCode`), the vuln counterpart of cryptoreach's
