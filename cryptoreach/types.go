@@ -190,6 +190,10 @@ type CryptographicAssetDTO struct {
 	PQC *pqc.Classification `json:"pqc,omitempty"`
 	// Migration is what moving a vulnerable finding to post-quantum takes.
 	Migration *pqc.Migration `json:"migration,omitempty"`
+	// Classical is the finding's classical security (broken, deprecated,
+	// acceptable or unassessed): as mined when current, recomputed when an
+	// older dataset produced it or none did.
+	Classical *pqc.ClassicalAssessment `json:"classical,omitempty"`
 
 	StartCol         int                `json:"start_col,omitempty"`
 	EndCol           int                `json:"end_col,omitempty"`

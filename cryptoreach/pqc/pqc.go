@@ -1,8 +1,8 @@
 // Copyright (C) 2026 SCANOSS.COM
 // SPDX-License-Identifier: MIT
 
-// Package pqc classifies served findings for post-quantum risk with the shared
-// PQC dataset, so a dataset release reaches mined findings without re-mining.
+// Package pqc classifies served findings for post-quantum risk and assesses
+// their classical security with the shared PQC dataset, so a dataset release reaches mined findings without re-mining.
 // The application reachability response (cryptoreach) serves its blocks; the
 // SCANOSS API and the offline client therefore classify alike.
 package pqc
@@ -61,9 +61,18 @@ func Current(mined *Classification, metadata json.RawMessage) *Classification {
 	if mined != nil && compareVersions(mined.DatasetVersion, pqcdataset.Version()) >= 0 {
 		return mined
 	}
+	strs, ok := stringFields(metadata)
+	if !ok {
+		return nil
+	}
+	return Classify(strs)
+}
+
+// stringFields decodes a metadata object, keeping its string values.
+func stringFields(metadata json.RawMessage) (map[string]string, bool) {
 	var fields map[string]any
 	if err := json.Unmarshal(metadata, &fields); err != nil {
-		return nil
+		return nil, false
 	}
 	strs := make(map[string]string, len(fields))
 	for k, v := range fields {
@@ -71,7 +80,7 @@ func Current(mined *Classification, metadata json.RawMessage) *Classification {
 			strs[k] = s
 		}
 	}
-	return Classify(strs)
+	return strs, true
 }
 
 // compareVersions compares two MAJOR.MINOR.PATCH versions; an unparsable one

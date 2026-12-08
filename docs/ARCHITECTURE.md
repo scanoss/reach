@@ -69,7 +69,7 @@ composes.
 | `cpreproc` | Statically false C preprocessor regions of a C or C++ file | standard library, zerolog |
 | `appreach` | Application reachability over a pinned closure: closure parsing, dependency-graph splice, fixed stitch policy, verdicts | `graphfrag`, `purl`, packageurl-go |
 | `cryptoreach` | Crypto caller of `appreach`: the SCANOSS API's reachability request and response, findings, info codes, PQC migration annotation | `appreach`, `graphfrag`, `paramcondition`, `cryptoreach/*`, packageurl-go, semver, go-enry |
-| `cryptoreach/conditioned`, `cryptoreach/pqc`, `cryptoreach/schema` | Conditioned crypto rules and their expansion over a closure; PQC classification from crypto-pqc-dataset; the findings report schema | `graphfrag`, `paramcondition`, crypto-pqc-dataset |
+| `cryptoreach/conditioned`, `cryptoreach/pqc`, `cryptoreach/schema` | Conditioned crypto rules and their expansion over a closure; PQC classification and classical security assessment from crypto-pqc-dataset; the findings report schema | `graphfrag`, `paramcondition`, crypto-pqc-dataset |
 | `vulnreach` | Vulnerability caller of `appreach`: cards, target annotation, three-valued conditions, fail-closed verdicts ([VULNREACH.md](VULNREACH.md)) | `appreach`, `cardmatch`, `graphfrag`, `vulnreach/affected` |
 | `vulnreach/affected` | OSV affected-range evaluator: semver, PEP 440 and Maven orderings | semver |
 | `internal/importguard` | Test-only: keeps reach's imports to the standard library, reach and an allowed module list | — |
