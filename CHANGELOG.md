@@ -21,6 +21,36 @@ pull requests.
   The rule is off when any component of the closure has no graph.
   graphfrag gains `StitchOptions.EnteredComponents` and `Result.Entered`,
   and appreach gains `RunConfig.EnteredComponents`.
+- Java: three more argument shapes resolve to the values they hold, so a
+  call such as `Mac.getInstance(x)` can be named when `x` is not a literal:
+  - A getter of a field a constructor sets from a parameter, read on an
+    object whose every construction the graph holds. Example: a subclass
+    passes the name up with `super(id, jcaName)` and static factories build
+    it with literals, so `getJcaName()` inside the subclass holds every
+    value those factories pass. Constructions through `this(...)` and
+    `super(...)` chains count, also across files. The fold leaves the call
+    unresolved when a construction passes a value it cannot resolve, when a
+    class involved has a public or protected constructor (code outside the
+    graph could build or subclass it), when a subclass overrides the getter,
+    or when two constructors of one class have the same arity.
+  - An enum accessor returning a field every constant sets from a literal,
+    read on any value of the enum (`alg.getJcaName()` for an `Alg alg`).
+    The value set is the one over all constants; a specific constant
+    (`Alg.HS256.getJcaName()`) still gives that constant's value.
+  - A string concatenation whose every `+` operand is a literal, a constant
+    or one of the above: `"PBKDF2With" + prf.getName()`. The values are the
+    product of the operands' sets, up to 16. `"A" + "B"` now reads as
+    `"AB"`.
+
+  One value takes the shape a folded constant has. Several take an EXPRESSION
+  node with no sources whose `may_values` holds the sorted set, with
+  `may_values_exhaustive`. graphfrag's selector walk (`StitchOptions.SelectorCalls`)
+  serves each value of such a set as a variant, both where a caller passes it
+  and where the call itself receives it, and `graphfrag.ExactValueSet` reads
+  the set. The walk serves a local every assignment of which is a literal
+  (any ecosystem's exhaustive `may_values`) the same way. cryptoreach/conditioned's `NewPlan` takes a generic finding with
+  such an argument as an anchor. A set caps at 64 values. The Java graph
+  algorithm id is now `graph-algo-44`.
 
 ### Fixed
 

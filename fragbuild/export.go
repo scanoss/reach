@@ -769,6 +769,11 @@ func ResolveSimpleExportParameterValue(expr string, sourceNodes []ExportSourceNo
 		// environment's.
 		return ""
 	}
+	if len(sourceNodes) == 1 && sourceNodes[0].mayValuesExhaustive && len(sourceNodes[0].mayValues) > 1 {
+		// One of a finite set of values ("A" + alg.getName() + "B" may read
+		// like a literal): no single one is the value.
+		return ""
+	}
 
 	expr = strings.TrimSpace(expr)
 	switch {

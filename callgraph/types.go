@@ -321,6 +321,10 @@ type FunctionDecl struct {
 	// constructed is what the function's own return statements yield as
 	// objects (see returnedObjects), for resolveConstructedReceivers.
 	constructed returnedObjects
+	// javaCtorCall is the this(...) or super(...) a Java constructor body
+	// starts with, for the field value sets (foldJavaValueSets). Nil when the
+	// body starts with neither.
+	javaCtorCall *javaCtorInvocation
 	// localBindings counts how many times the body binds each local name
 	// (see countLocalBindings), for resolveConstructedReceivers.
 	localBindings map[string]int
@@ -610,6 +614,12 @@ type SourceNode struct {
 	// MayValuesExhaustive says every assignment of the variable, the
 	// declaration included, is one of MayValues: it always holds a string
 	// constant (OpenGrep's constant propagation reads it as one).
+	//
+	// A Java EXPRESSION node with no SourceNodes may carry an exhaustive
+	// MayValues too: the sorted, finite set of strings a getter, an enum
+	// accessor or a string concatenation yields over every construction the
+	// graph holds (foldJavaValueSets). A single value keeps the FIELD{VALUE}
+	// or VALUE shape instead.
 	MayValuesExhaustive bool
 	// Flow carries optional branch/call-position semantics without inflating
 	// every SourceNode in the graph.
@@ -626,6 +636,10 @@ type SourceNode struct {
 	getter *ctorGetterRef
 	// runtime marks a value read from a runtime input. Never exported.
 	runtime *runtimeRef
+	// concat holds the operands of a Java string concatenation the node was
+	// traced from, one source list per `+` operand, for the post-parse fold
+	// (foldJavaValueSets). Never exported.
+	concat [][]SourceNode
 }
 
 // SourceFlow carries optional branch and call-position semantics.

@@ -229,3 +229,43 @@ func TestFindingIDAndOccurrenceKey(t *testing.T) {
 		t.Error("OccurrenceKey without an anchor key is not empty")
 	}
 }
+
+// A generic finding whose argument is a finite exact set (a getter over every
+// construction of its class, an enum accessor) is an anchor too: it is
+// specialized with each value, with the verdict of its own function.
+func TestExpand_SpecializesAValueSetArgument(t *testing.T) {
+	t.Parallel()
+	deps, fragments := closure()
+	generic, _ := json.Marshal(map[string]string{"api": "javax.crypto.SecretKeyFactory.getInstance"})
+	set := []graphfrag.Parameter{{ParameterIndex: 0, ArgumentExpression: `"PBKDF2With" + prf.getName()`, SourceNodes: []graphfrag.SourceNode{{
+		Type: "EXPRESSION", Value: `"PBKDF2With" + prf.getName()`, MayValues: []string{`"PBKDF2WithHmacSHA1"`, `"PBKDF2WithHmacSHA256"`}, MayValuesExhaustive: true,
+	}}}}
+	inexact := []graphfrag.Parameter{{ParameterIndex: 0, SourceNodes: []graphfrag.SourceNode{{Type: "VARIABLE", Name: "alg", MayValues: []string{`"PBKDF2WithHmacSHA1"`}}}}}
+	lib := fragments[prov]
+	lib.CryptoOperations = []graphfrag.CryptoOperation{
+		{Function: helperCreate, FindingID: "set", StartLine: 82, Metadata: generic, CryptoCall: getInstance(set)},
+		{Function: helperCreate, FindingID: "inexact", StartLine: 84, Metadata: generic, CryptoCall: &graphfrag.CryptoCall{FunctionName: "javax.crypto.SecretKeyFactory.getInstance", Line: 84, Parameters: inexact}},
+	}
+	fragments[prov] = lib
+	plan := NewPlan(fragments, project, catalogOf(t, pbkdf2Rule()))
+	if len(plan.Anchors) != 1 || plan.Anchors[0].Operation.FindingID != "set" {
+		t.Fatalf("plan: %d anchors, want the value-set finding only", len(plan.Anchors))
+	}
+	res, err := graphfrag.StitchWithOptions(project, deps, fragments, graphfrag.StitchOptions{EntryRootedOnly: true, SelectorCalls: plan.Calls})
+	if err != nil {
+		t.Fatalf("stitch: %v", err)
+	}
+	expansions := plan.Expand(res.SelectorValues())
+	if len(expansions) != 1 {
+		t.Fatalf("%d expansions, want 1", len(expansions))
+	}
+	var got []string
+	for _, spec := range expansions[0].Specializations {
+		got = append(got, spec.ConditionedValue+" "+spec.Reachability)
+	}
+	slices.Sort(got)
+	want := []string{"param[0]==PBKDF2WithHmacSHA1 reachable", "param[0]==PBKDF2WithHmacSHA256 reachable"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("specializations = %v, want %v", got, want)
+	}
+}
