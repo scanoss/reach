@@ -290,6 +290,46 @@ Object.defineProperty(exports, 'x', { enumerable: true, get: getter });
 			not:  []string{"* -> app/m.Sub", "* -> app/m.Base", "* -> app/m.getter"},
 		},
 		{
+			// axios: `var chain = [dispatchRequest, undefined]` and
+			// `promise.then(chain.shift(), chain.shift())`.
+			name: "a function taken out of an array and handed over",
+			files: map[string]string{"m.js": `function dispatch(c) { return c; }
+function spare(c) { return c; }
+function request(config) {
+  var chain = [dispatch, undefined];
+  var promise = Promise.resolve(config);
+  while (chain.length) { promise = promise.then(chain.shift(), chain.shift()); }
+  return promise;
+}
+function popped(run) { const stack = [spare]; return run(stack.pop()); }
+function kept() { const unused = [spare]; return unused.length; }
+`},
+			want: []string{"app/m.request -> app/m.dispatch", "app/m.popped -> app/m.spare"},
+			not:  []string{"app/m.kept -> app/m.spare"},
+		},
+		{
+			// axios's xhr adapter: `request.onreadystatechange = function
+			// handleLoad() {..}` and then `request.send(data)`: the object a
+			// method of the runtime is called on calls what it holds.
+			name: "a function written into an object a method is called on",
+			files: map[string]string{"m.js": `function onDone() { return 1; }
+function send(url) {
+  var req = new XMLHttpRequest();
+  req.onreadystatechange = function handleLoad() { return onDone(); };
+  req.onerror = function handleError() { return 2; };
+  req.open('GET', url);
+  req.send(null);
+}
+function unsent() {
+  var req = new XMLHttpRequest();
+  req.onload = function neverSent() { return 3; };
+  return req;
+}
+`},
+			want: []string{"app/m.send -> app/m.handleLoad", "app/m.send -> app/m.handleError"},
+			not:  []string{"app/m.unsent -> app/m.neverSent"},
+		},
+		{
 			name: "method passed as a value",
 			files: map[string]string{"m.js": `const util = require('util');
 class Client { getKey(cb) { cb(null, 1); } }

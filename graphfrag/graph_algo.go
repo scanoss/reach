@@ -536,7 +536,17 @@ const rustGraphAlgoPrefix = "graph-algo-rs-"
 // a Lambda handler is a framework entry, and so is the module body of its
 // file; a module whose top level only imports keeps the entry mark of its
 // <module> (a package.json main, a Lambda handler file), which it lost.
-const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "16"
+//
+// graph-algo-node-17: two more function hand-overs draw an edge from the
+// function that hands the function over. An element read back from an array
+// a variable is declared with and passed as an argument (`var chain =
+// [dispatchRequest, undefined]`, `promise.then(chain.shift(), ..)`) hands
+// over each function written in the array. A method call that names no
+// function of the package (`req.send()` of the runtime) hands over the
+// functions the same body wrote into the receiver's members
+// (`req.onreadystatechange = function handleLoad`). node-16 drew neither,
+// and axios 0.21's request path to utils.trim read unreachable.
+const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "17"
 
 // nodeGraphAlgoPrefix starts every Node graph algorithm id: a fragment
 // stamped with one is a Node graph.
