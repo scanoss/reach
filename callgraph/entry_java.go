@@ -12,8 +12,9 @@ import (
 )
 
 // Java entry points from the framework catalog (entrypoints/java): methods
-// whose annotation a container reads by reflection, and callbacks a container
-// calls on a subtype of one of its types.
+// and constructors whose annotation a container reads by reflection, the
+// constructors and initializer code of a class a container instantiates, and
+// callbacks a container calls on a subtype of one of its types.
 
 // javaAnnotationEntryMark returns the entry mark of the first annotation on a
 // method declaration that the catalog names. An annotation is resolved to its
@@ -22,19 +23,58 @@ import (
 // @GetMapping counts only when the file imports it from Spring, and an
 // annotation of the same simple name from another package does not.
 func javaAnnotationEntryMark(node *sitter.Node, src []byte, analysis *FileAnalysis) (EntryMark, bool) {
+	return javaCatalogAnnotationMark(node, src, analysis, entrypoints.ShapeDecorator)
+}
+
+// javaCatalogAnnotationMark returns the entry mark of the first annotation on
+// a declaration that the catalog names in the given shape, resolved as
+// javaAnnotationEntryMark describes.
+func javaCatalogAnnotationMark(node *sitter.Node, src []byte, analysis *FileAnalysis, shape entrypoints.Shape) (EntryMark, bool) {
 	catalog := entryCatalog()
 	for _, written := range javaWrittenAnnotations(node, src) {
 		simple := written[strings.LastIndex(written, ".")+1:]
-		if !catalog.Named(entryLanguageJava, entrypoints.ShapeDecorator, simple) {
+		if !catalog.Named(entryLanguageJava, shape, simple) {
 			continue
 		}
 		for _, pkg := range javaAnnotationPackages(written, analysis) {
-			if entry, ok := catalog.Match(entryLanguageJava, entrypoints.ShapeDecorator, pkg, "", simple); ok {
+			if entry, ok := catalog.Match(entryLanguageJava, shape, pkg, "", simple); ok {
 				return catalogEntryMark(&entry), true
 			}
 		}
 	}
 	return EntryMark{}, false
+}
+
+// markJavaConstructionEntries roots the code that runs when a container
+// creates an instance of a class no application code constructs. A class
+// annotation the catalog names as a managed type (@Component, @Stateless,
+// @ApplicationScoped) makes every constructor and the class's initializer code
+// (<clinit>, which holds field initializers and initializer blocks) entry
+// points. Without one, a constructor the catalog roots by its own annotation
+// (@Inject, @Autowired) roots the initializer code too: constructing the class
+// runs it.
+func markJavaConstructionEntries(node *sitter.Node, src []byte, analysis *FileAnalysis, constructors, methods []*FunctionDecl) {
+	mark, managed := javaCatalogAnnotationMark(node, src, analysis, entrypoints.ShapeManagedType)
+	if managed {
+		for _, decl := range constructors {
+			markEntry(decl, mark)
+		}
+	} else {
+		for _, decl := range constructors {
+			if decl.EntryKind != "" {
+				mark, managed = EntryMark{Kind: decl.EntryKind, Rule: decl.EntryRule, Framework: decl.EntryFramework}, true
+				break
+			}
+		}
+	}
+	if !managed {
+		return
+	}
+	for _, decl := range methods {
+		if decl.FunctionType == functionTypeClassInit {
+			markEntry(decl, mark)
+		}
+	}
 }
 
 // javaAnnotationPackages lists the packages an annotation name can denote,

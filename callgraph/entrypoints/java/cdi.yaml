@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: cdi
+  description: "Jakarta Contexts and Dependency Injection (CDI, also Quarkus ArC): beans of a built-in scope the container creates, javax and jakarta namespaces."
+entries:
+  - shape: managed_type
+    from: [javax.enterprise.context, jakarta.enterprise.context]
+    names: [ApplicationScoped, RequestScoped, SessionScoped, ConversationScoped, Dependent]
+    root_kind: framework_entry
+    hook: true

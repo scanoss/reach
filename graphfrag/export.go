@@ -511,7 +511,13 @@ const SchemaVersion = "graph-fragment-1.41"
 //
 // graph-algo-42: the entry catalog marks handleRequest of an AWS Lambda
 // RequestHandler or RequestStreamHandler as a framework entry.
-const GraphAlgoVersion = "graph-algo-42"
+//
+// graph-algo-43: the constructors and initializer code (<clinit>) of a class a
+// DI container creates (a catalog managed_type annotation such as @Component,
+// @ApplicationScoped or @Stateless), and a constructor annotated @Inject or
+// @Autowired, are framework entries; an instance initializer block's calls
+// belong to its class's <clinit>.
+const GraphAlgoVersion = "graph-algo-43"
 
 // GraphFragmentExport is the on-the-wire JSON shape emitted by
 // `crypto-finder scan --export-graph-fragment` for a single component. It is a
