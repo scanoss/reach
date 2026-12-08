@@ -788,7 +788,7 @@ func buildAdjacency(
 		}
 		switch fragmentEcosystem(fragment) {
 		case "go":
-			resolve = goInterfaceCandidates(resolve, byMethodArity, targetSet)
+			resolve = goInterfaceCandidates(goReceiverSpelling(resolve), byMethodArity, targetSet)
 		case "rust":
 			resolve = rustUntypedCandidates(resolve, key, fragments, functionsByNode, byMethodArity, targetSet)
 		}

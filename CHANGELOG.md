@@ -7,6 +7,15 @@ pull requests.
 
 ## [Unreleased]
 
+### Fixed
+
+- Go: a call to a pointer-receiver method of a dependency on an addressable
+  value (`var p T; p.M()`, `c := T{}; c.M()`) joined nothing and its targets
+  read `unreachable`; the stitch now retries a typed Go call that finds no
+  target under the other receiver spelling (`(T).M` and `(*T).M`), as Go's
+  automatic addressing and dereferencing do. Also fixes `p.N()` through a
+  pointer for a value-receiver `N`. No graph change.
+
 ### Added
 
 - cryptoreach/schema: `CryptographicAsset.Classical` (`classical` in the
