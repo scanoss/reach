@@ -37,6 +37,15 @@ pull requests.
 
 ### Added
 
+- cryptoreach: every served finding (`ComponentBlock`, `DecodeStoredReport`
+  and conditioned-rule values) carries `classical`, its classical security
+  from the PQC dataset (`status`, `family`, `reason`, `citations`, `missing`,
+  `dataset_version`), beside `pqc`. A stored block mined by the same dataset
+  version or a newer one is served as mined; an older or missing one is
+  recomputed from the metadata. MD5 reads `broken` with its sources; an RSA
+  key with no `keyLength` or `materialSize` reads `unassessed` with
+  `key_bits` missing. `cryptoreach/pqc` gains `ClassicalAssessment`,
+  `ClassifyClassical` and `CurrentClassical`. crypto-pqc-dataset is v1.6.0.
 - cryptoreach/schema: `CryptographicAsset.Classical` (`classical` in the
   interim report, schema `1.11`), an asset's classical security from the PQC
   dataset: `status` (`broken`, `deprecated`, `acceptable`, `unassessed`),

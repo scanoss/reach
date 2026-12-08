@@ -203,6 +203,7 @@ func ComponentBlock(in ComponentInput) (*ComponentDataDTO, *BlockReport, error) 
 				ParameterConditions: raw.ParameterConditions,
 				Rules:               raw.Rules,
 				PQC:                 pqc.Current(nil, raw.Metadata),
+				Classical:           pqc.CurrentClassical(nil, raw.Metadata),
 			}
 
 			rawChains := chainsByID[raw.FindingID]

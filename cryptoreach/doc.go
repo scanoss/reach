@@ -19,5 +19,5 @@
 // reachability over graph fragments and leaves findings and responses to its
 // callers. Its subpackages hold what the response is built from: the findings
 // report schema (schema), the conditioned rules (conditioned) and the
-// post-quantum classification (pqc).
+// post-quantum classification and classical security assessment (pqc).
 package cryptoreach
