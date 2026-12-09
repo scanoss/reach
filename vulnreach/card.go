@@ -87,13 +87,15 @@ type Provenance struct {
 }
 
 // GitRange is one OSV GIT range of an advisory: the repository and its
-// commit events.
+// commit events. A range may carry several events of a kind (OSV merges the
+// ranges of one repository), so each is a list; the card may write a single
+// commit as a plain string.
 type GitRange struct {
 	Repo         string
-	Introduced   string
-	Fixed        string
-	LastAffected string
-	Limit        string
+	Introduced   []string
+	Fixed        []string
+	LastAffected []string
+	Limit        []string
 }
 
 // Card is one advisory.
@@ -299,24 +301,48 @@ func parseGitRanges(path string, v any) ([]GitRange, error) {
 		if !ok {
 			return nil, errAt(p, "want a mapping, got %s", describe(item))
 		}
-		fields := map[string]string{}
+		fields := map[string][]string{}
 		for key, val := range m {
 			if !slices.Contains(gitRangeKeys, key) {
 				return nil, errAt(p+"."+key, "unknown key: want %s", strings.Join(gitRangeKeys, ", "))
 			}
-			s, ok := val.(string)
-			if !ok {
-				return nil, errAt(p+"."+key, "want a string, got %s", describe(val))
+			commits, ok := gitRangeCommits(val)
+			if !ok || (key == "repo" && len(commits) > 1) {
+				want := "a string or a list of strings"
+				if key == "repo" {
+					want = "a string"
+				}
+				return nil, errAt(p+"."+key, "want %s, got %s", want, describe(val))
 			}
-			fields[key] = s
+			fields[key] = commits
 		}
-		if fields["repo"] == "" {
+		if len(fields["repo"]) == 0 || fields["repo"][0] == "" {
 			return nil, errAt(p+".repo", "the repository is required")
 		}
-		out = append(out, GitRange{Repo: fields["repo"], Introduced: fields["introduced"], Fixed: fields["fixed"],
+		out = append(out, GitRange{Repo: fields["repo"][0], Introduced: fields["introduced"], Fixed: fields["fixed"],
 			LastAffected: fields["last_affected"], Limit: fields["limit"]})
 	}
 	return out, nil
+}
+
+// gitRangeCommits reads one git range field: a string, or a list of strings
+// (the vuln_rules generator writes every event kind as a list).
+func gitRangeCommits(v any) ([]string, bool) {
+	switch x := v.(type) {
+	case string:
+		return []string{x}, true
+	case []any:
+		out := make([]string, 0, len(x))
+		for _, item := range x {
+			s, ok := item.(string)
+			if !ok {
+				return nil, false
+			}
+			out = append(out, s)
+		}
+		return out, true
+	}
+	return nil, false
 }
 
 var affectedItemKeys = map[string]bool{"type": true, "introduced": true, "fixed": true, "last_affected": true, "limit": true, "events": true, "versions": true}
