@@ -191,9 +191,10 @@ func (p *GoParser) SkipsDirNamed(name string) bool {
 
 // SubPackagePath constructs a child import path by appending the dir name with "/".
 // A tree with no go.mod has no module path, so its packages are named by their
-// directory alone rather than with a leading "/".
+// directory alone rather than with a leading "/"; so are the packages of the
+// standard library, whose module path (std) prefixes none of them.
 func (p *GoParser) SubPackagePath(parentPath, dirName string) string {
-	if parentPath == "" {
+	if parentPath == "" || parentPath == goStdModule {
 		return dirName
 	}
 	return parentPath + "/" + dirName
@@ -294,6 +295,7 @@ func (p *GoParser) processImportSpec(spec *sitter.Node, src []byte, analysis *Fi
 	if path == "" {
 		return
 	}
+	path = goStdVendoredImport(filepath.Dir(analysis.FilePath), path)
 	start, end := spec.StartPoint(), spec.EndPoint()
 	imp := GoImport{Path: path, Alias: written, Line: int(start.Row) + 1, StartCol: int(start.Column) + 1, EndCol: int(end.Column) + 1}
 	if end.Row != start.Row {

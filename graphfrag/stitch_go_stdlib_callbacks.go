@@ -14,8 +14,10 @@ import (
 //	io.Copy(dst, conn)           // runs conn.Read: io.Reader
 //	json.Unmarshal(data, &hdr)   // runs (*Key).UnmarshalJSON for a field of hdr
 //
-// No graph holds the standard library, and no call any graph holds names the
-// method, so the method and everything it calls read as never run (oracle:
+// Without a graph of the standard library no call any graph holds names the
+// method, and the standard library's own graph (pkg:golang/stdlib) cannot name
+// a method of the code that calls it; either way the method and everything it
+// calls would read as never run (oracle:
 // go-proxyproto GHSA-xcf7-q56x-78gh, go-jose GO-2020-0010). The language's own
 // interfaces are what the standard library calls through, so they are the
 // knowledge this needs: a call into a package below that calls back gets, as
@@ -199,13 +201,19 @@ func goStdlibCallbackCandidates(resolve edgeResolver, functionsByNode map[graphN
 	}
 	return func(e callEdge) edgeTargets {
 		targets := resolve(e)
-		if len(targets.nodes) > 0 || e.internal {
+		if e.internal || (targets.nameOnly && len(targets.nodes) > 0) {
 			return targets
 		}
 		callbacks := goStdlibCallbacksFor(e.target)
 		if len(callbacks) == 0 {
 			return targets
 		}
+		// The closure holds the standard library (pkg:golang/stdlib): the call
+		// runs its declaration, and what that calls back runs too. Its graph
+		// cannot name a method of the caller's closure, which the standard
+		// library does not depend on, so the callbacks stay name_only
+		// candidates beside the traversed edge.
+		resolved := len(targets.nodes) > 0
 		if methods == nil {
 			index()
 		}
@@ -221,6 +229,10 @@ func goStdlibCallbackCandidates(resolve edgeResolver, functionsByNode map[graphN
 			}
 		}
 		if len(out) == 0 {
+			return targets
+		}
+		if resolved {
+			targets.alsoNameOnly = out
 			return targets
 		}
 		return edgeTargets{nodes: out, nameOnly: true}

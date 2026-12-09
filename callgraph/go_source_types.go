@@ -188,7 +188,7 @@ func (x *goSourceIndex) pkg(path string) *goSourcePackage {
 func (x *goSourceIndex) dirOf(path string) string {
 	for _, root := range x.roots {
 		rel := path
-		if root.Module != "" {
+		if root.Module != "" && root.Module != goStdModule {
 			if path != root.Module && !strings.HasPrefix(path, root.Module+"/") {
 				continue
 			}
