@@ -106,9 +106,14 @@ func (s *goEntryScope) callbackReference(call *sitter.Node, packagePath string) 
 
 // valueReferences adds a reference edge for each argument of a call that
 // names a function (see callbackReferences); the catalog's APIs are left to
-// callbackReference.
+// callbackReference. A handler registration (http.HandleFunc("/x", h), also
+// the http.HandlerFunc(h) wrapped in one) is left to registeredHandlers: the
+// framework calls h, which is an entry point, so the registrar gets no edge.
 func (s *goEntryScope) valueReferences(call *sitter.Node, packagePath string) {
 	if _, _, _, ok := s.callbackSelector(call); ok {
+		return
+	}
+	if s.inRegistration(call) {
 		return
 	}
 	if args := call.ChildByFieldName("arguments"); args != nil && args.NamedChildCount() > 0 {
@@ -223,4 +228,22 @@ func (s *goEntryScope) assignedHandlerFields(assign *sitter.Node, packagePath st
 			}
 		}
 	}
+}
+
+// inRegistration reports whether call is a catalog registration call, or a
+// one-argument call or conversion passed directly as an argument of one.
+func (s *goEntryScope) inRegistration(call *sitter.Node) bool {
+	if _, ok := s.registration(call); ok {
+		return true
+	}
+	args := call.Parent()
+	if args == nil || args.Type() != "argument_list" {
+		return false
+	}
+	outer := args.Parent()
+	if outer == nil || outer.Type() != goNodeCallExpression {
+		return false
+	}
+	_, ok := s.registration(outer)
+	return ok
 }

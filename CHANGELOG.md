@@ -9,6 +9,14 @@ pull requests.
 
 ### Fixed
 
+- Go: a handler passed to a catalogued registration call (`http.HandleFunc("/x", h)`, also
+  `http.Handle("/x", http.HandlerFunc(h))` and a method value) got a reference edge from the
+  registering function under v0.60.0's function-value rule, so its chains started at `main`
+  instead of at the handler as a `framework_entry`. A registration call is left to the entry
+  catalogue again; a function value passed to any other call keeps its edge. Reachability is
+  unchanged. The Go graph algorithm id stays `graph-algo-go-20`: no graph was mined with
+  v0.60.0.
+
 - Go: three paths a program runs had no edge, so what only they reach read
   `unreachable` although it runs (the executable oracle's `reach_miss` rows
   on reach v0.59.1):
