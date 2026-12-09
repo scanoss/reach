@@ -106,6 +106,14 @@ pull requests.
   `As`/`Unwrap`/`Join` and `sort.Sort`/`Stable`/`IsSorted`/`Reverse`. go-proxyproto
   GHSA-xcf7-q56x-78gh: a package variable's `PutUint16` no longer leads to `(*Conn).Read`
   (oracle: 6 tests back to unreachable).
+- Node: a deep specifier written with the file's extension (`require('qs/lib/parse.js')`, and
+  every deep ESM import, which must carry it: `import parse from 'qs/lib/parse.js'`) joined
+  nothing in the dependency, whose graph keys the module without the extension
+  (`qs/lib/parse`), so the call read unreachable. The stitch retries such a call with the
+  extension dropped when the written target names nothing (a module kept apart from a sibling
+  of the same stem keeps its extension in its key, so the written form is tried first).
+  Stitch-time: stored graphs are unchanged, no graph algorithm id changes.
+
 - Java: a `java.lang` type used without an import resolved to the file's own package, or to
   its first on-demand import, as an exact call: `throw new IllegalArgumentException(..)` in
   package `demo` called `demo.(IllegalArgumentException).<init>#1`. Every compilation unit
