@@ -142,6 +142,11 @@ type StitchOptions struct {
 	// enters, read with Result.Entered. One forward walk of the closure.
 	EnteredComponents bool
 
+	// GoPackageInit runs a Go package's initializers (`func init()`, package
+	// variable initializers) when an edge enters the package from outside it
+	// (stitch_go_package_init.go).
+	GoPackageInit bool
+
 	// MaxChains is the per-operation emit budget for condensed call_chains.
 	// Zero uses DefaultMaxChainsPerOp (128). Local CLI defaults to 8 and may
 	// explicitly request 128. Depth remains stitchMaxDepth (32).
@@ -271,6 +276,9 @@ func StitchWithOptions(root ComponentKey, deps DependencyGraph, fragments map[Co
 	// A function of a module nothing loads is no candidate of a Node
 	// name_only call.
 	nameOnly = narrowNodeNameOnly(root, fragments[root], indexNodeModules(closure, fragments), adjacency, ambiguousCandidates, nameOnly)
+	if opts.GoPackageInit {
+		addGoPackageInitEdges(indexGoPackageInits(closure, fragments), adjacency, ambiguousCandidates, nameOnly)
+	}
 	var ambiguousOnly map[graphNode]bool
 	if opts.AmbiguousDispatchAsTyped {
 		for caller, edges := range ambiguousCandidates {

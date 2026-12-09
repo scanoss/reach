@@ -9,6 +9,29 @@ pull requests.
 
 ### Fixed
 
+- Go: three paths a program runs had no edge, so what only they reach read
+  `unreachable` although it runs (the executable oracle's `reach_miss` rows
+  on reach v0.59.1):
+  - A dependency package's initializers (`func init()` and package variable
+    initializers) run in every program that uses the package, but nothing
+    called them (cosmossdk.io/math GO-2024-3279: its init runs
+    `LegacyDec.Quo`, 11 tests). The application stitch now leads every edge
+    that enters a Go package from outside it to that package's initializers,
+    in the same edge kind. No graph change.
+  - A function or method value passed to a call the graph does not know
+    (`api.Compiler().Defer(cht.commit)` in gnark GO-2023-2333, `reg(job)`)
+    gave the function no caller: only catalogued callback APIs did. Any call
+    argument that names a function, or a method of a value of a type the
+    package declares, is now a reference edge from the function passing it.
+  - A local bound from a package variable (`config := DefaultConfig`), a call
+    on a package variable, and a local bound from a function with named
+    results (`(cfg *FulcioConfig, err error)`) were untyped, so their method
+    calls linked nothing (fulcio GO-2026-4311 `Load` -> `prepare` ->
+    `GetIssuer`). They take the declared type now.
+
+  The last two change Go graphs: the Go graph algorithm id is now
+  `graph-algo-go-20`; stored Go graphs must be mined again.
+
 - Node: two ways of handing a function over had no edge, so what only they
   reach read `unreachable` although it runs (axios 0.21's request path to
   `utils.trim`: an application calling `axios.create(..).post(..)` read the

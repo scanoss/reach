@@ -1925,6 +1925,7 @@ func (p *GoParser) collectGoShortVarTypes(node *sitter.Node, src []byte, varType
 	// and the builder pass may still type it from the producer's return.
 	count := int(left.NamedChildCount())
 	prior := goIdentifierRightTypes(left, right, src, varTypes)
+	p.packageVarRightTypes(right, src, varTypes, prior)
 	goBindNames(left, src, varTypes, false)
 	// A type assertion states its type in its own syntax even in the
 	// two-valued form: `r, ok := x.(RecipientWithLabels)` binds the first
@@ -1951,6 +1952,25 @@ func (p *GoParser) collectGoShortVarTypes(node *sitter.Node, src []byte, varType
 			varTypes[name] = typeText
 		} else if prior[i] != "" {
 			varTypes[name] = prior[i]
+		}
+	}
+}
+
+// packageVarRightTypes fills the entries of prior that copy a package variable
+// (`config := DefaultConfig`): a right-hand name no local binds takes the type
+// the package declares the variable with.
+func (p *GoParser) packageVarRightTypes(right *sitter.Node, src []byte, varTypes map[string]string, prior []string) {
+	if p.consts.packageVar == nil {
+		return
+	}
+	for i := range prior {
+		rn := right.NamedChild(i)
+		if prior[i] != "" || rn == nil || rn.Type() != goNodeIdentifier {
+			continue
+		}
+		name := strings.TrimSpace(rn.Content(src))
+		if _, local := varTypes[name]; !local {
+			prior[i] = p.consts.packageVar(name)
 		}
 	}
 }
@@ -2066,6 +2086,12 @@ func (p *GoParser) resolveSelectorReceiverType(
 	}
 
 	typeText, ok := varTypes[operand]
+	if !ok && p.consts.packageVar != nil {
+		// No local binds the name: a package variable (`DefaultConfig.prepare()`).
+		if typeText = p.consts.packageVar(operand); typeText != "" {
+			ok = true
+		}
+	}
 	if strings.HasPrefix(typeText, goRangeBoundMark) {
 		typeText = strings.TrimPrefix(typeText, goRangeBoundMark)
 		if strings.HasPrefix(typeText, goRangeFieldTag) {

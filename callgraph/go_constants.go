@@ -76,12 +76,15 @@ type goConstScopes struct {
 	// crossFile resolves a name no scope of the current file declares against
 	// the other files of its package. Nil when the file is parsed alone.
 	crossFile func(name string) (string, bool)
+	// packageVar is the type of the package variable a name spells, as the
+	// package declares it, or "" (see goPackageIndex.varType).
+	packageVar func(name string) string
 	// work counts declarations visited while indexing scopes and compared
 	// while resolving names; tests bound it to pin near-linear cost.
 	work int
 }
 
-func (c *goConstScopes) reset() { c.byScope, c.crossFile = nil, nil }
+func (c *goConstScopes) reset() { c.byScope, c.crossFile, c.packageVar = nil, nil, nil }
 
 func (c *goConstScopes) index(scope *sitter.Node, src []byte) map[string][]goDecl {
 	if c.byScope == nil {

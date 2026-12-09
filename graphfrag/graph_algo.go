@@ -612,7 +612,15 @@ const nodeGraphAlgoPrefix = "graph-algo-node-"
 // interface's method is linked to the interface's implementations, as one on
 // a receiver typed in the source already was. A stored graph-algo-go-18 graph
 // stops such calls at the interface's method and must be mined again.
-const GraphAlgoVersionGo = goGraphAlgoPrefix + "19"
+// graph-algo-go-20: a function or method value passed as an argument to any
+// call (`api.Compiler().Defer(c.commit)`, `reg(job)`), not only to a
+// catalogued callback API, is a reference edge from the function that passes
+// it, a method value on a value of a type the package declares included; a
+// local bound from a package variable (`config := DefaultConfig`), a call on a
+// package variable, and a local bound from a function with named results
+// (`(cfg *Config, err error)`) are typed, so their method calls link. A stored
+// graph-algo-go-19 graph lacks those edges and must be mined again.
+const GraphAlgoVersionGo = goGraphAlgoPrefix + "20"
 
 // goGraphAlgoPrefix starts every Go graph algorithm id: a fragment stamped
 // with one is a Go graph.

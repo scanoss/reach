@@ -36,17 +36,22 @@ var goCallbackAPIs = map[string]callbackAPI{
 	"golang.org/x/sync/errgroup.TryGo": positional(0),
 }
 
-// callbackReferences gives each function that passes a function it declares
-// to a callback-invoking API a reference edge to it. `go fn()` and
-// `defer fn()` are calls already, and a function literal argument is part of
-// its enclosing function. An argument that is not a bare function name or
-// `pkg.Func` of an imported package (a method value, a variable, a call
-// result) gets no edge.
+// callbackReferences gives each function that passes a function as an
+// argument a reference edge to it: the callee holds the value only to call it,
+// now (sort.Slice) or later (a hook list, gnark's `Compiler().Defer(c.commit)`),
+// so the function is as reachable as the code that hands it over. The catalog
+// (goCallbackAPIs) names the APIs whose own code no graph holds; any other call
+// gets the same edge for each argument that names a function: a bare function
+// name, `pkg.Func` of an imported package, or a method value `x.M` on a value
+// of a type the package declares. `go fn()` and `defer fn()` are calls
+// already, and a function literal argument is part of its enclosing function.
+// A variable or a call result gets no edge.
 func (s *goEntryScope) callbackReferences(root *sitter.Node, packagePath string) {
 	var walk func(node *sitter.Node)
 	walk = func(node *sitter.Node) {
 		if node.Type() == goNodeCallExpression {
 			s.callbackReference(node, packagePath)
+			s.valueReferences(node, packagePath)
 		}
 		for i := 0; i < int(node.NamedChildCount()); i++ {
 			walk(node.NamedChild(i))
@@ -96,6 +101,24 @@ func (s *goEntryScope) callbackReference(call *sitter.Node, packagePath string) 
 	if pkg == "" || !ok {
 		return
 	}
+	s.referenceArguments(call, args, packagePath, func(i int) bool { return positionTaken(api, i) })
+}
+
+// valueReferences adds a reference edge for each argument of a call that
+// names a function (see callbackReferences); the catalog's APIs are left to
+// callbackReference.
+func (s *goEntryScope) valueReferences(call *sitter.Node, packagePath string) {
+	if _, _, _, ok := s.callbackSelector(call); ok {
+		return
+	}
+	if args := call.ChildByFieldName("arguments"); args != nil && args.NamedChildCount() > 0 {
+		s.referenceArguments(call, args, packagePath, func(int) bool { return true })
+	}
+}
+
+// referenceArguments gives the function whose body holds call a reference
+// edge to each function the arguments at the taken positions name.
+func (s *goEntryScope) referenceArguments(call, args *sitter.Node, packagePath string, taken func(int) bool) {
 	registrar := s.enclosingDecl(call)
 	if registrar == nil {
 		return
@@ -108,7 +131,7 @@ func (s *goEntryScope) callbackReference(call *sitter.Node, packagePath string) 
 		EndLine:  int(call.EndPoint().Row) + 1,
 	}
 	for i := 0; i < int(args.NamedChildCount()); i++ {
-		if !positionTaken(api, i) {
+		if !taken(i) {
 			continue
 		}
 		arg := args.NamedChild(i)
@@ -156,11 +179,18 @@ func (s *goEntryScope) callbackTarget(arg *sitter.Node, packagePath string) (Fun
 	case goNodeSelectorExpression:
 		operand := arg.ChildByFieldName(goFieldOperand)
 		field := arg.ChildByFieldName(goFieldField)
-		if operand == nil || field == nil || operand.Type() != goNodeIdentifier || s.shadowed(operand) {
+		if operand == nil || field == nil {
 			return FunctionID{}, false
 		}
-		if imported, ok := s.analysis.Imports[operand.Content(s.src)]; ok {
-			return FunctionID{Package: imported, Name: field.Content(s.src)}, true
+		if operand.Type() == goNodeIdentifier && !s.shadowed(operand) {
+			if imported, ok := s.analysis.Imports[operand.Content(s.src)]; ok {
+				return FunctionID{Package: imported, Name: field.Content(s.src)}, true
+			}
+		}
+		// A method value on a value of a type the package declares; the
+		// builder spells the receiver as the method is declared, T or *T.
+		if owner := s.origin(operand, 0); owner.localType != "" {
+			return FunctionID{Package: packagePath, Type: owner.localType, Name: field.Content(s.src)}, true
 		}
 	}
 	return FunctionID{}, false
