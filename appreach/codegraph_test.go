@@ -22,3 +22,19 @@ func TestDecodeProducerGraphKeepsExports(t *testing.T) {
 		t.Fatalf("exports %v, want %v", frag.Exports, want)
 	}
 }
+
+// A served Go graph keeps which packages each of its packages imports: the
+// stitch runs only the initializers of packages the program links.
+func TestDecodeProducerGraphKeepsGoImports(t *testing.T) {
+	t.Parallel()
+	raw := []byte(`{"schema_version":"graph-fragment-1.41","scan_metadata":{"ecosystem":"go","graph_algo_version":"graph-algo-go-22"},
+		"functions":[{"key":"example.com/m/a.F","file_path":"a/f.go"}],
+		"imports":{"a/f.go":[{"line":3,"module":"example.com/m/b","alias":"bb"}]}}`)
+	frag, err := DecodeProducerGraph(ComponentKey{Purl: "pkg:golang/example.com/m", Version: "v1.0.0"}, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string][]string{"example.com/m/a": {"example.com/m/b"}}; !reflect.DeepEqual(frag.GoImports, want) {
+		t.Fatalf("go imports %v, want %v", frag.GoImports, want)
+	}
+}

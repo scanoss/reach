@@ -288,7 +288,9 @@ func StitchWithOptions(root ComponentKey, deps DependencyGraph, fragments map[Co
 	// name_only call.
 	nameOnly = narrowNodeNameOnly(root, fragments[root], indexNodeModules(closure, fragments), adjacency, ambiguousCandidates, nameOnly)
 	if opts.GoPackageInit {
-		addGoPackageInitEdges(indexGoPackageInits(closure, fragments), adjacency, ambiguousCandidates, nameOnly)
+		inits := indexGoPackageInits(closure, fragments)
+		keepLinkedGoPackageInits(inits, root, closure, fragments)
+		addGoPackageInitEdges(inits, adjacency, ambiguousCandidates, nameOnly)
 	}
 	symbolAmbiguous := map[graphNode][]adjacencyEdge{}
 	if opts.NativeLink {

@@ -275,3 +275,48 @@ func main() {
 		}
 	}
 }
+
+// A function value converted to a named function type with methods is no
+// call of the converting function: the type's method calls it when a dynamic
+// call dispatches to the value (gopacket's DecodeFunc, GO-2026-6122). A
+// conversion to a type without methods, or to a type of another module, and
+// a value passed to a function keep the edge from the passing function.
+func TestBuilder_GoConvertedFunctionValueIsLinkedFromTheTypesMethods(t *testing.T) {
+	t.Parallel()
+	graph := buildGoCallbackGraph(t, `package main
+
+import "net/http"
+
+type DecodeFunc func([]byte) error
+
+func (d DecodeFunc) Decode(data []byte) error { return d(data) }
+
+type plain func()
+
+type metadata struct{ decoder DecodeFunc }
+
+var table [4]metadata
+
+func decodeARP(data []byte) error { return nil }
+func decodeIP(data []byte) error  { return nil }
+func hook()                       {}
+func serve(w http.ResponseWriter, r *http.Request) {}
+func reg(f func())                { f() }
+func job()                        {}
+
+func initTable() {
+	table[0] = metadata{decoder: DecodeFunc(decodeARP)}
+	table[1].decoder = DecodeFunc(decodeIP)
+	_ = plain(hook)
+	_ = http.HandlerFunc(serve)
+	reg(job)
+}
+`)
+	checkCallbackEdges(t, graph, callbackCase{
+		want: []string{
+			"app.(DecodeFunc).Decode -> app.decodeARP", "app.(DecodeFunc).Decode -> app.decodeIP",
+			"app.initTable -> app.hook", "app.initTable -> app.serve", "app.initTable -> app.job",
+		},
+		not: []string{"app.initTable -> app.decodeARP", "app.initTable -> app.decodeIP"},
+	})
+}

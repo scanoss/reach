@@ -1848,6 +1848,9 @@ func rewritePythonReExportedCallee(graph *CallGraph, callee *FunctionID, table m
 // buildCallerIndex builds the reverse index: for each callee, which functions call it.
 func (b *Builder) buildCallerIndex(graph *CallGraph) {
 	idx := newDispatchIndexes(graph)
+	if b.ecosystem == ecosystemGo {
+		idx.goMethodsByType = indexGoMethodsByType(graph)
+	}
 
 	for callerKey, fn := range graph.Functions {
 		for i := range fn.Calls {
@@ -2037,6 +2040,9 @@ type dispatchIndexes struct {
 	interfaceDispatchMemo   map[string][]interfaceDispatchAlias
 	abstractDispatchMemo    map[string][]interfaceDispatchAlias
 	callerSeen              map[string]map[string]struct{}
+	// goMethodsByType holds a Go graph's methods by receiver type
+	// (indexGoMethodsByType); nil for other ecosystems.
+	goMethodsByType map[string][]string
 }
 
 // addCallerIndexed is addCaller's O(1) equivalent for the buildCallerIndex hot

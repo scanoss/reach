@@ -29,6 +29,7 @@ func IsProducerGraph(raw []byte) bool {
 // leaving those fields out of the struct skips them while decoding, so serving
 // a graph costs no more memory than the stitch model it builds.
 type producerGraph struct {
+	SchemaVersion        string                        `json:"schema_version"`
 	ScanMetadata         gf.GraphFragmentScanMetadata  `json:"scan_metadata"`
 	Functions            []gf.GraphFragmentFunction    `json:"functions"`
 	InternalEdges        []gf.GraphFragmentEdge        `json:"internal_edges,omitempty"`
@@ -38,6 +39,13 @@ type producerGraph struct {
 	Supertypes           map[string][]string           `json:"supertypes,omitempty"`
 	Exports              map[string]string             `json:"exports,omitempty"`
 	ServiceProviders     map[string][]string           `json:"service_providers,omitempty"`
+	// Imports keep only each import's path: a Go stitch reads which packages
+	// a program links from them.
+	Imports map[string][]importPath `json:"imports,omitempty"`
+}
+
+type importPath struct {
+	Module string `json:"module"`
 }
 
 // DecodeProducerGraph turns a structural graph-fragment document into the
@@ -49,6 +57,7 @@ func DecodeProducerGraph(k ComponentKey, raw []byte) (*Fragment, error) {
 		return nil, fmt.Errorf("decode code graph %s: %w", k, err)
 	}
 	export := gf.GraphFragmentExport{
+		SchemaVersion:        doc.SchemaVersion,
 		ScanMetadata:         doc.ScanMetadata,
 		Functions:            doc.Functions,
 		InternalEdges:        doc.InternalEdges,
@@ -58,6 +67,16 @@ func DecodeProducerGraph(k ComponentKey, raw []byte) (*Fragment, error) {
 		Supertypes:           doc.Supertypes,
 		Exports:              doc.Exports,
 		ServiceProviders:     doc.ServiceProviders,
+	}
+	if doc.Imports != nil {
+		export.Imports = make(map[string][]gf.GraphFragmentImport, len(doc.Imports))
+		for file, imports := range doc.Imports {
+			out := make([]gf.GraphFragmentImport, len(imports))
+			for i, imp := range imports {
+				out[i].Module = imp.Module
+			}
+			export.Imports[file] = out
+		}
 	}
 	frag := export.ToFragment(k)
 	return &frag, nil

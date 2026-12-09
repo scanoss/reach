@@ -684,7 +684,13 @@ const nodeGraphAlgoPrefix = "graph-algo-node-"
 // #if bodies. Before, the variants' calls were unioned into one declaration
 // and read in the first one's file, so a finding carried the wrong file. A
 // stored graph-algo-go-20 graph must be mined again.
-const GraphAlgoVersionGo = goGraphAlgoPrefix + "21"
+// graph-algo-go-22: a function value converted to a named function type the
+// module declares with methods (`gopacket.DecodeFunc(decodeARP)`) is linked
+// from that type's methods, which call it when a dynamic call dispatches to
+// one, instead of from the function that converts it: a conversion calls
+// nothing. A stored graph-algo-go-21 graph links every decoder gopacket/layers
+// converts in init from the init itself and must be mined again.
+const GraphAlgoVersionGo = goGraphAlgoPrefix + "22"
 
 // goGraphAlgoPrefix starts every Go graph algorithm id: a fragment stamped
 // with one is a Go graph.

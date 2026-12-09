@@ -525,6 +525,12 @@ type FunctionCall struct {
 	// builder indexes it as an exact edge only when Callee names a declared
 	// function, and expands no dispatch from it.
 	Reference bool
+	// goConversion is, on a Go reference, the operation of the one-argument
+	// call that holds the function value, written as a function key would be
+	// (`pkg.DecodeFunc` for `gopacket.DecodeFunc(decodeARP)`). When it names
+	// a type rather than a function, the call converts the value to a named
+	// function type and calls nothing (indexCallbackReference).
+	goConversion FunctionID
 	// pythonImport marks a Python import-time edge (python_import_time.go):
 	// indexed as one exact edge, with none of a call's dispatch.
 	pythonImport bool

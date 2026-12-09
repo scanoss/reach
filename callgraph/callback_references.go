@@ -5,6 +5,7 @@ package callgraph
 
 import (
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -91,6 +92,9 @@ func (b *Builder) indexCallbackReference(graph *CallGraph, callerKey string, cal
 		// would read it unreachable.
 		return
 	}
+	if b.ecosystem == ecosystemGo && b.indexGoConvertedReference(graph, call, idx) {
+		return
+	}
 	if _, declared := graph.Functions[key]; !declared && b.ecosystem == ecosystemGo && call.Callee.Type != "" {
 		// A Go method value names its receiver's type, T or *T, not the
 		// spelling the method is declared with.
@@ -108,4 +112,58 @@ func (b *Builder) indexCallbackReference(graph *CallGraph, callerKey string, cal
 	}
 	idx.addCallerIndexed(graph.Callers, key, callerKey)
 	recordCallEdgeResolution(graph, callerKey, key, EdgeKindExact, "", call)
+}
+
+// indexGoConvertedReference links a function value converted to a named
+// function type of the module, `gopacket.DecodeFunc(decodeARP)`, from that
+// type's methods instead of from the function that converts it. A conversion
+// calls nothing: it makes a value whose methods call it, when a dynamic call
+// dispatches to one (`func (d DecodeFunc) Decode(data []byte, p
+// PacketBuilder) error { return d(data, p) }`). An edge from the converting
+// function made every decoder gopacket/layers registers in init reachable
+// from any use of the package (GO-2026-6122: 5 oracle true negatives read
+// unknown). A type of another module, or one without methods, is no
+// conversion this can model: it reports false, and the reference stays an
+// edge from the function that passes the value.
+func (b *Builder) indexGoConvertedReference(graph *CallGraph, call *FunctionCall, idx dispatchIndexes) bool {
+	conversion := call.goConversion
+	if conversion.Name == "" || graph.Functions[conversion.String()] != nil {
+		return false
+	}
+	methods := idx.goMethodsByType[conversion.Package+"."+conversion.Name]
+	if len(methods) == 0 {
+		return false
+	}
+	key := call.Callee.String()
+	if _, declared := graph.Functions[key]; !declared && call.Callee.Type != "" {
+		key = goMethodOn(graph, call.Callee.Package+"."+call.Callee.Type, call.Callee.Name).String()
+	}
+	if _, declared := graph.Functions[key]; !declared {
+		// Nothing to link; the value still is no call of the converter.
+		return true
+	}
+	for _, methodKey := range methods {
+		method := graph.Functions[methodKey]
+		site := FunctionCall{FilePath: method.FilePath, Line: method.StartLine, Raw: call.Raw, Reference: true}
+		idx.addCallerIndexed(graph.Callers, key, methodKey)
+		recordCallEdgeResolution(graph, methodKey, key, EdgeKindExact, "", &site)
+	}
+	return true
+}
+
+// indexGoMethodsByType maps each Go type with methods, `pkg.T`, to its
+// methods' keys, sorted; interface methods are left out.
+func indexGoMethodsByType(graph *CallGraph) map[string][]string {
+	out := make(map[string][]string)
+	for key, fn := range graph.Functions {
+		if fn.ID.Type == "" || fn.OwnerType == goOwnerInterface {
+			continue
+		}
+		typ := fn.ID.Package + "." + strings.TrimPrefix(fn.ID.Type, "*")
+		out[typ] = append(out[typ], key)
+	}
+	for typ := range out {
+		sort.Strings(out[typ])
+	}
+	return out
 }

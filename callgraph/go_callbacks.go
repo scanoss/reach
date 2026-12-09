@@ -135,15 +135,49 @@ func (s *goEntryScope) referenceArguments(call, args *sitter.Node, packagePath s
 		EndCol:   int(call.EndPoint().Column) + 1,
 		EndLine:  int(call.EndPoint().Row) + 1,
 	}
+	var conversion FunctionID
+	if args.NamedChildCount() == 1 {
+		conversion = s.conversionCandidate(call, packagePath)
+	}
 	for i := 0; i < int(args.NamedChildCount()); i++ {
 		if !taken(i) {
 			continue
 		}
 		arg := args.NamedChild(i)
 		if target, ok := s.callbackTarget(arg, packagePath); ok {
-			registrar.ImplicitCalls = appendCallbackReference(registrar.ImplicitCalls, callbackReference(&site, target, arg.Content(s.src)))
+			ref := callbackReference(&site, target, arg.Content(s.src))
+			ref.goConversion = conversion
+			registrar.ImplicitCalls = appendCallbackReference(registrar.ImplicitCalls, ref)
 		}
 	}
+}
+
+// conversionCandidate is the operation of a one-argument call written `T(x)`
+// or `pkg.T(x)`, as a function key, or the zero FunctionID for any other
+// callee. Whether it names a type (a conversion) or a function is known only
+// once the module's declarations are: indexCallbackReference decides.
+func (s *goEntryScope) conversionCandidate(call *sitter.Node, packagePath string) FunctionID {
+	function := call.ChildByFieldName(goFieldFunction)
+	if function == nil {
+		return FunctionID{}
+	}
+	switch function.Type() {
+	case goNodeIdentifier:
+		if s.shadowed(function) {
+			return FunctionID{}
+		}
+		return FunctionID{Package: packagePath, Name: function.Content(s.src)}
+	case goNodeSelectorExpression:
+		operand := function.ChildByFieldName(goFieldOperand)
+		field := function.ChildByFieldName(goFieldField)
+		if operand == nil || field == nil || operand.Type() != goNodeIdentifier || s.shadowed(operand) {
+			return FunctionID{}
+		}
+		if imported, ok := s.analysis.Imports[operand.Content(s.src)]; ok {
+			return FunctionID{Package: imported, Name: field.Content(s.src)}
+		}
+	}
+	return FunctionID{}
 }
 
 func positionTaken(api callbackAPI, position int) bool {

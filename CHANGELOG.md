@@ -49,6 +49,36 @@ pull requests.
 - vulnreach: a `{versions: [...]}` affected item requires quoted version strings, as the
   rule-level `versions` does; a bare `1.10` is a YAML number that read back as `1.1`.
 
+- Go (graph-algo-go-22, re-mine needed): a function value converted to a named function type
+  was a call of the function that converts it: go-20 gave every call argument naming a function
+  a reference edge, and a conversion `gopacket.DecodeFunc(decodeARP)` is written as a call. Every
+  decoder gopacket/layers registers in init read reachable from any use of the package
+  (GO-2026-6122: 5 oracle true negatives read unknown). A value converted to a type the module
+  declares with methods is now linked from those methods (`(DecodeFunc).Decode` calls it), so it
+  is reachable when a dynamic call dispatches to the type: `gopacket.NewPacket` still reaches the
+  decoders through `Decoder.Decode`. A conversion to a type of another module, or to one without
+  methods, and a value passed to a function keep the edge from the function that passes it.
+  `GraphAlgoVersionGo` is graph-algo-go-22; a stored go-21 graph must be mined again.
+- Go (stitch only, no graph-algo change): package initializers ran for any package an edge
+  entered, also one the program never imports. A name_only guess (`.Close()` on an unknown
+  receiver) lands on every method of the name in the closure, so it entered runc's CLI
+  `package main`, whose `<varinit:start>` holds a urfave/cli `Action` body, and GO-2021-0070,
+  GO-2022-0452, GO-2021-0105, GO-2022-0775 and GO-2022-0803 read unknown (oracle: 21 tests).
+  The stitch now reads each Go fragment's import specs (graph-fragment-1.32+, kept when a
+  served graph is decoded) and runs the initializers only of packages in the import closure of
+  the root's packages; a dependency's `package main` is never in it. A closure with a Go
+  fragment that records no imports keeps every initializer, as before. cosmossdk.io/math
+  GO-2024-3279 still reads reachable: the program imports it.
+- Go (stitch only, no graph-algo change): the standard library callback catalogue was keyed
+  by package, so every call into `encoding/binary`, `encoding/base64`, `encoding/hex`,
+  `encoding/pem`, `encoding/csv`, `errors` or `sort` gave name_only edges to every `Read`,
+  `Write`, `Close`, `Error` or `Less` of the program. `binary.BigEndian.PutUint16(b, v)` takes
+  bytes and calls nothing back. Those packages now call back only from the functions that take
+  the value they call: `binary.Read`/`Write`/`ReadUvarint`/`ReadVarint`, the `NewEncoder`/
+  `NewDecoder` of base64, base32 and hex, `pem.Encode`, the csv reader and writer, `errors.Is`/
+  `As`/`Unwrap`/`Join` and `sort.Sort`/`Stable`/`IsSorted`/`Reverse`. go-proxyproto
+  GHSA-xcf7-q56x-78gh: a package variable's `PutUint16` no longer leads to `(*Conn).Read`
+  (oracle: 6 tests back to unreachable).
 - Java: a `java.lang` type used without an import resolved to the file's own package, or to
   its first on-demand import, as an exact call: `throw new IllegalArgumentException(..)` in
   package `demo` called `demo.(IllegalArgumentException).<init>#1`. Every compilation unit
