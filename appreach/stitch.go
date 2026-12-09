@@ -26,6 +26,9 @@ const (
 	ReasonAmbiguousDispatch = gf.UnresolvedReasonAmbiguousDispatch
 	// ReasonUnresolvedDispatch: only through a call linked by name.
 	ReasonUnresolvedDispatch = gf.UnresolvedReasonDispatch
+	// ReasonAmbiguousSymbol: only through a C or C++ call whose symbol
+	// several components (or the application and a component) define.
+	ReasonAmbiguousSymbol = gf.UnresolvedReasonAmbiguousSymbol
 	// ReasonSearchCapped: the route search hit a cap before it could decide.
 	ReasonSearchCapped = "search_capped"
 	// ReasonNoContainingFunction: the finding sits outside any function (a
@@ -163,6 +166,10 @@ type RunConfig struct {
 	// EnteredComponents has the stitch record which components the
 	// application's code enters, read with Outcome.Result.Entered.
 	EnteredComponents bool
+	// NativeLink links C and C++ calls by symbol name across the closure
+	// (gf.StitchOptions.NativeLink), expanding NativeMacros one level.
+	NativeLink   bool
+	NativeMacros map[string][]string
 }
 
 // Outcome is a run's result.
@@ -216,6 +223,8 @@ func (c *Closure) Run(ctx context.Context, cfg RunConfig) (*Outcome, error) {
 		SuppressedSummaryOnly:    true,
 		EnteredComponents:        cfg.EnteredComponents,
 		GoPackageInit:            true,
+		NativeLink:               cfg.NativeLink,
+		NativeMacros:             cfg.NativeMacros,
 	})
 	if err != nil {
 		return nil, &RunError{Stage: "stitch", Err: err}

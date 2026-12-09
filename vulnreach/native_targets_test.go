@@ -12,6 +12,7 @@ import (
 	"github.com/scanoss/reach/appreach"
 	"github.com/scanoss/reach/callgraph"
 	"github.com/scanoss/reach/fragbuild"
+	gf "github.com/scanoss/reach/graphfrag"
 	"github.com/scanoss/reach/vulnreach/affected"
 )
 
@@ -210,9 +211,9 @@ func TestNativeName(t *testing.T) {
 		{"::zz::Decoder::decode", "zz::Decoder::decode", -1},
 		{"yaml.(load", "", -1},
 	} {
-		name, arity := nativeName(tc.key)
+		name, arity := gf.NativeLinkName(tc.key)
 		if name != tc.name || arity != tc.arity {
-			t.Errorf("nativeName(%q) = %q, %d; want %q, %d", tc.key, name, arity, tc.name, tc.arity)
+			t.Errorf("NativeLinkName(%q) = %q, %d; want %q, %d", tc.key, name, arity, tc.name, tc.arity)
 		}
 	}
 }

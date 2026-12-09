@@ -147,6 +147,17 @@ type StitchOptions struct {
 	// (stitch_go_package_init.go).
 	GoPackageInit bool
 
+	// NativeLink joins a C or C++ call no key of the closure defines to the
+	// closure's definitions of its link name, as a linker does
+	// (stitch_native_link.go). A name several components define is an
+	// ambiguous edge, read unknown with ambiguous_symbol under
+	// AmbiguousDispatchUnknown.
+	NativeLink bool
+	// NativeMacros are the function-like macros of the C and C++ sources,
+	// by name, each with the identifiers its body calls. With NativeLink, a
+	// call to one links those identifiers (one level of expansion).
+	NativeMacros map[string][]string
+
 	// MaxChains is the per-operation emit budget for condensed call_chains.
 	// Zero uses DefaultMaxChainsPerOp (128). Local CLI defaults to 8 and may
 	// explicitly request 128. Depth remains stitchMaxDepth (32).
@@ -279,13 +290,18 @@ func StitchWithOptions(root ComponentKey, deps DependencyGraph, fragments map[Co
 	if opts.GoPackageInit {
 		addGoPackageInitEdges(indexGoPackageInits(closure, fragments), adjacency, ambiguousCandidates, nameOnly)
 	}
-	var ambiguousOnly map[graphNode]bool
+	symbolAmbiguous := map[graphNode][]adjacencyEdge{}
+	if opts.NativeLink {
+		addNativeLinkEdges(closure, fragments, functionsBySignature, opts.NativeMacros, adjacency, ambiguousCandidates, symbolAmbiguous)
+	}
+	var ambiguousOnly, ambiguousSymbolOnly map[graphNode]bool
 	if opts.AmbiguousDispatchAsTyped {
 		for caller, edges := range ambiguousCandidates {
 			adjacency[caller] = append(adjacency[caller], edges...)
 		}
 	} else if opts.AmbiguousDispatchUnknown {
 		ambiguousOnly = ambiguousDispatchOnlyNodes(root, fragments[root], adjacency, ambiguousCandidates)
+		ambiguousSymbolOnly = ambiguousSymbolOnlyNodes(root, fragments[root], adjacency, ambiguousCandidates, symbolAmbiguous, ambiguousOnly)
 	}
 	opsByNode := indexCryptoOperations(closure, fragments)
 	supportingByNode := indexSupportingCalls(closure, fragments)
@@ -302,7 +318,8 @@ func StitchWithOptions(root ComponentKey, deps DependencyGraph, fragments map[Co
 		erasedByFunctionKey:  indexErasedSignatures(closure, fragments),
 		unresolvedDispatchOps: unresolvedDispatchOps(root, rootFragment, opsByNode,
 			adjacency, ambiguousCandidates, nameOnly),
-		ambiguousOnlyNodes: ambiguousOnly,
+		ambiguousOnlyNodes:       ambiguousOnly,
+		ambiguousSymbolOnlyNodes: ambiguousSymbolOnly,
 	}
 	if opts.EnteredComponents {
 		walk := []map[graphNode][]adjacencyEdge{adjacency, ambiguousCandidates, nameOnly}

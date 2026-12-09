@@ -123,4 +123,7 @@ func (r *Result) markAmbiguousDispatch(fg *ExportFindingGraph, anchor graphNode)
 	}
 	fg.Reachability = ReachabilityUnknown
 	fg.UnresolvedReason = UnresolvedReasonAmbiguousDispatch
+	if r.ambiguousSymbolOnlyNodes[anchor] {
+		fg.UnresolvedReason = UnresolvedReasonAmbiguousSymbol
+	}
 }

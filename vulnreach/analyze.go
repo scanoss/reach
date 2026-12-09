@@ -90,6 +90,11 @@ type Input struct {
 	// match's OssFilePath). C and C++ targets name upstream files; a file
 	// without an entry matches them by path suffix. Optional.
 	UpstreamPaths map[ComponentKey]map[string]string
+	// NativeMacros are the function-like macros of the C and C++ sources
+	// (the application's and the components'), by name, each with the
+	// identifiers its body calls (cpreproc.FunctionMacros). A call through
+	// one links to those identifiers. Optional.
+	NativeMacros map[string][]string
 	// KnownAdvisories are advisory ids (or aliases) the caller knows affect a
 	// dependency, for example from the vulnerabilities API. One without a
 	// card is reported NotAnalyzed.
@@ -379,7 +384,10 @@ func (r *Report) analyze(ctx context.Context, in Input, pins appreach.Pins, frag
 	closure := appreach.NewClosure(appreach.Input{
 		Keys: pins.Keys(), Direct: pins.Direct(), Edges: edges, Fragments: probed, CallSites: in.CallSites,
 	})
-	out, err := closure.Run(ctx, appreach.RunConfig{SelectorCalls: plan.Calls, EnteredComponents: true})
+	out, err := closure.Run(ctx, appreach.RunConfig{
+		SelectorCalls: plan.Calls, EnteredComponents: true,
+		NativeLink: true, NativeMacros: in.NativeMacros,
+	})
 	if err != nil {
 		return err
 	}

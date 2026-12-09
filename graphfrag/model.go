@@ -758,6 +758,10 @@ type Result struct {
 	// call sites with several implementations are crossed
 	// (StitchOptions.AmbiguousDispatchUnknown).
 	ambiguousOnlyNodes map[graphNode]bool
+	// ambiguousSymbolOnlyNodes are those of ambiguousOnlyNodes reached only
+	// through a C or C++ symbol several components define
+	// (StitchOptions.NativeLink): their reason is ambiguous_symbol.
+	ambiguousSymbolOnlyNodes map[graphNode]bool
 
 	// selectorValues answers StitchOptions.SelectorCalls, in order.
 	selectorValues []SelectorValues
