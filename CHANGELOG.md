@@ -9,6 +9,14 @@ pull requests.
 
 ### Fixed
 
+- Java: a `java.lang` type used without an import resolved to the file's own package, or to
+  its first on-demand import, as an exact call: `throw new IllegalArgumentException(..)` in
+  package `demo` called `demo.(IllegalArgumentException).<init>#1`. Every compilation unit
+  imports `java.lang.*` (JLS 7.3), so the call now keys on `java.lang`, and so do static calls
+  such as `Math.max`, `System.arraycopy` and `Integer.parseInt`. A type of the file's own
+  package, declared in the same unit (nested included) or in another file, still shadows it.
+  Java graph algorithm id `graph-algo-47`.
+
 - Java: a `static final` constant inherited from a superclass or interface in scanned source
   did not resolve as a call argument (`new SecretKeySpec(b, KEY_ALG)` in a subclass of the
   type declaring `KEY_ALG` passed the bare name). It now folds to the literal like a

@@ -471,9 +471,10 @@ type FunctionCall struct {
 	ResolvedReceiverType string
 	// OwnerAlternatives lists every fully qualified type Callee's owner can
 	// denote when the parser had to guess it: an unqualified name the file
-	// neither imports by name nor declares, in a file with on-demand imports.
-	// The file's own package comes first, then each on-demand import in source
-	// order. Nil when the owner is certain (Java only).
+	// neither imports by name nor declares, in a file with on-demand imports,
+	// or a java.lang name. The file's own package comes first, then each
+	// on-demand import in source order, then java.lang for a java.lang name.
+	// Nil when the owner is certain (Java only).
 	OwnerAlternatives []string
 	// ReceiverVar preserves the original receiver variable name for selector calls
 	// like `cipher.Encrypt()` when static type information is incomplete. For a

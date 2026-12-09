@@ -534,7 +534,13 @@ const SchemaVersion = "graph-fragment-1.41"
 // superclass or interface folds like one it declares: a bare `NAME` in a
 // subclass (or `Sub.NAME`) becomes the FIELD with its literal, the nearest
 // supertype first. A stored graph keeps the bare name as an EXPRESSION.
-const GraphAlgoVersion = "graph-algo-46"
+//
+// graph-algo-47: a java.lang type a Java file names without an import
+// (`new IllegalArgumentException(..)`, `Math.max`, `System.arraycopy`) keys on
+// java.lang, ahead of any on-demand import (JLS 7.3). It keyed on the file's
+// own package or the first on-demand import. A type of the file's package,
+// declared in the unit or in another file, still wins (JLS 6.4.1).
+const GraphAlgoVersion = "graph-algo-47"
 
 // GraphFragmentExport is the on-the-wire JSON shape emitted by
 // `crypto-finder scan --export-graph-fragment` for a single component. It is a
