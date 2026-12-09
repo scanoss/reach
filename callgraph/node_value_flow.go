@@ -482,7 +482,7 @@ func (f *nodeValueFlow) call(m *nodeShapeModule, call *sitter.Node, fn string) {
 		return
 	}
 	callee := unwrapNodeCallee(function)
-	if args != nil && !nodeTakesNoCallback(callee, m.src) && !f.registersRoute(m, call) {
+	if args != nil && !nodeTakesNoCallback(callee, m.src) && !f.registersRoute(m, call) && !f.shapes.query().wrapsFunction(m, callee, 0) {
 		nodeEachNamedChild(args, func(arg *sitter.Node) { f.handOver(m, arg, fn, nodeHandArgument) })
 	}
 	reads := f.shapes.sites.reads

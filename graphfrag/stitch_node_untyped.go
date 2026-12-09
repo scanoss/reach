@@ -87,7 +87,15 @@ var nodeBuiltinMethods = func() map[string]bool {
 // it names for a `new`, as Python's unresolved calls do
 // (pythonUnresolvedAsNameOnly): a finding it may reach reads unknown, never
 // reachable.
-func nodeUnresolvedAsNameOnly(resolve edgeResolver, self ComponentKey, packages nodePackages, byMethodArity map[string][]graphNode, scope map[ComponentKey]bool) edgeResolver {
+//
+// When the dependency declares no function of that name, the code that runs
+// may be another package's that the dependency hands out (express's
+// `exports.urlencoded = bodyParser.urlencoded`): the candidates are then the
+// functions of that name in the dependency's own dependency closure. Without
+// them the call reached nothing, and a finding behind the re-export read
+// unreachable (graph-algo-node-18 lists such re-exports, so a fresh graph
+// joins them exactly; this keeps a stored one honest).
+func nodeUnresolvedAsNameOnly(resolve edgeResolver, self ComponentKey, packages nodePackages, byMethodArity map[string][]graphNode, scope map[ComponentKey]bool, deps DependencyGraph) edgeResolver {
 	return func(e callEdge) edgeTargets {
 		targets := resolve(e)
 		if len(targets.nodes) > 0 || e.internal || e.resolution != ResolutionExact || e.method == "" || e.method == pythonModuleInitName {
@@ -105,21 +113,42 @@ func nodeUnresolvedAsNameOnly(resolve edgeResolver, self ComponentKey, packages 
 			}
 			method, class = "constructor", pythonSimpleClass(owner)
 		}
-		var nodes []graphNode
-		for _, n := range byMethodArity[arityFreeMethodKey(method)] {
-			if !owners[n.Component] {
-				continue
+		candidates := func(in map[ComponentKey]bool) []graphNode {
+			var nodes []graphNode
+			for _, n := range byMethodArity[arityFreeMethodKey(method)] {
+				if !in[n.Component] {
+					continue
+				}
+				if owner, _, ok := splitFunctionKey(n.Function); class != "" && (!ok || pythonSimpleClass(owner) != class) {
+					continue
+				}
+				nodes = append(nodes, n)
 			}
-			if owner, _, ok := splitFunctionKey(n.Function); class != "" && (!ok || pythonSimpleClass(owner) != class) {
-				continue
-			}
-			nodes = append(nodes, n)
+			return nodes
+		}
+		nodes := candidates(owners)
+		if len(nodes) == 0 && class == "" {
+			nodes = candidates(nodeOwnersClosure(owners, self, deps))
 		}
 		if len(nodes) == 0 {
 			return targets
 		}
 		return edgeTargets{nodes: nodes, nameOnly: true}
 	}
+}
+
+// nodeOwnersClosure is the dependency closure of the owners, without them
+// and without self.
+func nodeOwnersClosure(owners map[ComponentKey]bool, self ComponentKey, deps DependencyGraph) map[ComponentKey]bool {
+	out := make(map[ComponentKey]bool)
+	for owner := range owners {
+		for _, k := range dependencyClosure(owner, deps) {
+			if k != self && !owners[k] {
+				out[k] = true
+			}
+		}
+	}
+	return out
 }
 
 // nodePackages maps each Node package name of the closure (`pg`,

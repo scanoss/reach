@@ -546,7 +546,40 @@ const rustGraphAlgoPrefix = "graph-algo-rs-"
 // functions the same body wrote into the receiver's members
 // (`req.onreadystatechange = function handleLoad`). node-16 drew neither,
 // and axios 0.21's request path to utils.trim read unreachable.
-const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "17"
+//
+// graph-algo-node-18: a graph follows values through four more shapes, and
+// an npm application that only requires express reaches qs.parse through
+// body-parser (GHSA-hrpp-h998-j3pp), where node-17 read it unreachable:
+//   - a `let` or `var` assigned a value the source says nothing about on one
+//     path (a parameter, a cache lookup `parsers[name]`) and a known one on
+//     another holds the known one (it held nothing): express's
+//     `queryparse = qs.parse`, body-parser's `mod = require('qs')`. An
+//     assignment written as its own statement in a block around the read
+//     replaces what was assigned before it.
+//   - a call that passes a string literal is read with the parameter bound
+//     to it, and a closure it returns keeps the binding; a `switch` on a
+//     name that holds one string runs one case. A property defined with a
+//     computed getter (`get: createParserGetter('urlencoded')`) is what
+//     calling it returns, so body-parser.urlencoded is the urlencoded parser
+//     alone (it was no export).
+//   - depd's `deprecate.function(fn)` and `util.deprecate(fn)` are fn: the
+//     module that wraps fn no longer reaches it, and its default export is
+//     fn (body-parser.default is bodyParser; loading express reached every
+//     parser through it).
+//   - exports list a member whose value is another package's under that
+//     package's public path (express.urlencoded is body-parser.urlencoded,
+//     joined through body-parser's exports), a package whose entry module is
+//     another module of it (`module.exports = require('./lib/express')`)
+//     lists that module's exports under its own specifier (express.query,
+//     were express/lib/express.query only), and a module's default export
+//     is listed when the value flow finds its function.
+//
+// Stitch side, any stored graph: an exact call into a dependency that
+// resolves to no function and names none the dependency declares takes as
+// name_only candidates the functions of that name in the dependency's own
+// closure, so a finding behind a re-export reads unknown
+// (unresolved_dispatch), never unreachable.
+const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "18"
 
 // nodeGraphAlgoPrefix starts every Node graph algorithm id: a fragment
 // stamped with one is a Node graph.

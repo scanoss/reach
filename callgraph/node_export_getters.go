@@ -31,27 +31,37 @@ const nodeToCommonJSHelper = "__toCommonJS"
 
 // nodeGetterExports returns, for each export of the module a property
 // definition declares, the expression its getter returns (or its `value`),
-// with the statement that declares it.
-func nodeGetterExports(statements []*sitter.Node, src []byte) (values, sites map[string]*sitter.Node) {
-	values, sites = make(map[string]*sitter.Node), make(map[string]*sitter.Node)
+// with the statement that declares it. invoked holds the exports whose
+// getter is not written as a function but computed (`get:
+// createParserGetter('json')`, body-parser): the export is what calling that
+// value returns, which only the value flow reads (invokedGetters); sites
+// lists them too.
+func nodeGetterExports(statements []*sitter.Node, src []byte) (values, sites, invoked map[string]*sitter.Node) {
+	values, sites, invoked = make(map[string]*sitter.Node), make(map[string]*sitter.Node), make(map[string]*sitter.Node)
 	bundles := nodeBundleExportObjects(statements, src)
-	nodeDefinedProperties(statements, src, func(target, name string, value, site *sitter.Node) {
+	nodeDefinedProperties(statements, src, func(target, name string, value, site *sitter.Node, called bool) {
 		if !isNodeExportsObject(target) && !bundles[target] {
 			return
 		}
-		if _, seen := values[name]; !seen {
-			values[name], sites[name] = value, site
+		if _, seen := sites[name]; seen {
+			return
+		}
+		sites[name] = site
+		if called {
+			invoked[name] = value
+		} else {
+			values[name] = value
 		}
 	})
-	return values, sites
+	return values, sites, invoked
 }
 
 // nodeDefinedProperties calls visit for each property the module's top-level
 // statements define on a named object with a property definition:
 // `Object.defineProperty(target, "name", { get })` and esbuild's
 // `__export(target, { name: () => value })`. value is what the property
-// reads.
-func nodeDefinedProperties(statements []*sitter.Node, src []byte, visit func(target, name string, value, site *sitter.Node)) {
+// reads, or with called set the getter whose call it reads.
+func nodeDefinedProperties(statements []*sitter.Node, src []byte, visit func(target, name string, value, site *sitter.Node, called bool)) {
 	for _, stmt := range statements {
 		if stmt.Type() != nodeExpressionStatement || stmt.NamedChildCount() == 0 {
 			continue
@@ -67,8 +77,8 @@ func nodeDefinedProperties(statements []*sitter.Node, src []byte, visit func(tar
 		target := args.NamedChild(0).Content(src)
 		switch {
 		case fn.Content(src) == nodeObjectDefineProperty && args.NamedChildCount() >= 3 && args.NamedChild(1).Type() == nodeStringNode:
-			if value := nodeDescriptorValue(args.NamedChild(2), src); value != nil {
-				visit(target, unquoteNodeString(args.NamedChild(1).Content(src)), value, call)
+			if value, called := nodeDescriptorValue(args.NamedChild(2), src); value != nil {
+				visit(target, unquoteNodeString(args.NamedChild(1).Content(src)), value, call, called)
 			}
 		case fn.Type() == goNodeIdentifier && strings.HasPrefix(fn.Content(src), "__export") && args.NamedChild(1).Type() == nodeObjectLiteral:
 			nodeEachNamedChild(args.NamedChild(1), func(member *sitter.Node) {
@@ -77,7 +87,7 @@ func nodeDefinedProperties(statements []*sitter.Node, src []byte, visit func(tar
 				}
 				key, value := member.ChildByFieldName(nodeFieldKey), nodeGetterResult(member.ChildByFieldName("value"))
 				if key != nil && key.Type() != "computed_property_name" && value != nil {
-					visit(target, unquoteNodeString(key.Content(src)), value, member)
+					visit(target, unquoteNodeString(key.Content(src)), value, member, false)
 				}
 			})
 		}
@@ -120,12 +130,13 @@ func nodeToCommonJSObject(expr *sitter.Node, src []byte) string {
 }
 
 // nodeDescriptorValue is what a property descriptor makes the property
-// read: its `value`, or what its `get` returns.
-func nodeDescriptorValue(descriptor *sitter.Node, src []byte) *sitter.Node {
+// read: its `value`, or what its `get` returns. A `get` that is not written
+// as a function (`get: createParserGetter('json')`) is returned itself, with
+// called set: the property reads what calling it returns.
+func nodeDescriptorValue(descriptor *sitter.Node, src []byte) (value *sitter.Node, called bool) {
 	if descriptor == nil || descriptor.Type() != nodeObjectLiteral {
-		return nil
+		return nil, false
 	}
-	var value *sitter.Node
 	nodeEachNamedChild(descriptor, func(member *sitter.Node) {
 		if value != nil {
 			return
@@ -140,7 +151,11 @@ func nodeDescriptorValue(descriptor *sitter.Node, src []byte) *sitter.Node {
 			case "value":
 				value = member.ChildByFieldName("value")
 			case "get":
-				value = nodeGetterResult(member.ChildByFieldName("value"))
+				getter := member.ChildByFieldName("value")
+				value = nodeGetterResult(getter)
+				if value == nil && getter != nil && (getter.Type() == nodeCallExpression || getter.Type() == goNodeIdentifier || getter.Type() == nodeMemberExpression) {
+					value, called = getter, true
+				}
 			}
 		case nodeMethodDefinition:
 			if name := member.ChildByFieldName(nodeFieldName); name != nil && name.Content(src) == "get" {
@@ -148,7 +163,7 @@ func nodeDescriptorValue(descriptor *sitter.Node, src []byte) *sitter.Node {
 			}
 		}
 	})
-	return value
+	return value, called
 }
 
 // nodeGetterResult is the expression a getter with a single return yields:
@@ -178,9 +193,16 @@ func nodeGetterResult(getter *sitter.Node) *sitter.Node {
 // getters indexes the module's property-defined exports on first use.
 func (m *nodeShapeModule) getters() map[string]*sitter.Node {
 	if m.getterValues == nil {
-		m.getterValues, _ = nodeGetterExports(m.topLevel(), m.src)
+		m.getterValues, _, m.invokedGetterValues = nodeGetterExports(m.topLevel(), m.src)
 	}
 	return m.getterValues
+}
+
+// invokedGetters indexes the module's exports whose getter is computed, by
+// the expression that computes it.
+func (m *nodeShapeModule) invokedGetters() map[string]*sitter.Node {
+	m.getters()
+	return m.invokedGetterValues
 }
 
 // definedMembers indexes, by the name of the object, the members the module
@@ -190,7 +212,10 @@ func (m *nodeShapeModule) getters() map[string]*sitter.Node {
 func (m *nodeShapeModule) definedMembers() map[string]map[string]*sitter.Node {
 	if m.defined == nil {
 		m.defined = make(map[string]map[string]*sitter.Node)
-		nodeDefinedProperties(m.topLevel(), m.src, func(target, name string, value, _ *sitter.Node) {
+		nodeDefinedProperties(m.topLevel(), m.src, func(target, name string, value, _ *sitter.Node, called bool) {
+			if called {
+				return
+			}
 			members := m.defined[target]
 			if members == nil {
 				members = make(map[string]*sitter.Node)

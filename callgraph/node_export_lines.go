@@ -89,7 +89,7 @@ func NodeModuleExports(filePath string) (*NodeExports, error) {
 	nodeModuleExportsValues(root, src, out)
 	var statements []*sitter.Node
 	nodeEachNamedChild(root, func(stmt *sitter.Node) { statements = append(statements, stmt) })
-	if _, sites := nodeGetterExports(statements, src); len(sites) > 0 {
+	if _, sites, _ := nodeGetterExports(statements, src); len(sites) > 0 {
 		for name, site := range sites {
 			if _, seen := out.Lines[name]; !seen {
 				out.Lines[name] = nodeLine(site)

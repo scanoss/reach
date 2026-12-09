@@ -444,6 +444,9 @@ func (q *nodeValueQuery) nameStrings(m *nodeShapeModule, n *sitter.Node, depth i
 		}
 		return out
 	}
+	if held, ok := q.env.lookup(nodeParamKey{fn: nodeFunctionStart(m, binding.param), name: name}); ok {
+		return []string{held} // what the call being read passes
+	}
 	c := q.s.sites
 	if c == nil {
 		return nil

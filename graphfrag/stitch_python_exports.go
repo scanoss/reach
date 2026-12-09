@@ -28,6 +28,9 @@ type pythonPublicDecl struct {
 	// rust marks a Rust crate's export, whose declaration may be another
 	// crate's (declared).
 	rust bool
+	// node marks a Node package's export, which may name another package's
+	// public path (`express.urlencoded` is `body-parser.urlencoded`).
+	node bool
 }
 
 // pythonPublicNames indexes the closure's Python public paths.
@@ -40,8 +43,9 @@ func indexPythonPublicNames(closure []ComponentKey, fragments map[ComponentKey]F
 	for _, key := range closure {
 		fragment := fragments[key]
 		rust := strings.HasPrefix(fragment.GraphAlgoVersion, rustGraphAlgoPrefix)
+		node := strings.HasPrefix(fragment.GraphAlgoVersion, nodeGraphAlgoPrefix)
 		for public, decl := range fragment.Exports {
-			out[public] = append(out[public], pythonPublicDecl{component: key, decl: decl, rust: rust})
+			out[public] = append(out[public], pythonPublicDecl{component: key, decl: decl, rust: rust, node: node})
 		}
 		if !strings.HasPrefix(fragment.GraphAlgoVersion, pythonGraphAlgoPrefix) {
 			continue
@@ -116,11 +120,26 @@ const maxForeignExportHops = 3
 // re-exports a dependency's type (`pub use rand_core::OsRng;` in rand) under
 // the key that dependency gives it, so a key its own crate does not declare is
 // looked up in the closure, directly or through the exports of the crate that
-// declares it. Python and Node exports always name their own component's
+// declares it. A Node package may name another package's public path: express
+// re-exports body-parser's parser (`exports.urlencoded =
+// bodyParser.urlencoded`), so its exports list express.urlencoded as
+// body-parser.urlencoded, which body-parser's exports resolve
+// (graph-algo-node-18). Python exports always name their own component's
 // declarations, and stay there.
 func (p pythonPublicNames) declared(key string, from pythonPublicDecl, functionsBySignature map[string][]graphNode, hierarchy *typeHierarchy, hops int) []graphNode {
 	nodes := declarationNodes(key, from.component, functionsBySignature, hierarchy)
-	if len(nodes) > 0 || !from.rust || hops >= maxForeignExportHops {
+	if len(nodes) > 0 || hops >= maxForeignExportHops {
+		return nodes
+	}
+	if from.node {
+		for _, d := range p[key] {
+			if d.component != from.component {
+				nodes = append(nodes, p.declared(d.decl, d, functionsBySignature, hierarchy, hops+1)...)
+			}
+		}
+		return nodes
+	}
+	if !from.rust {
 		return nodes
 	}
 	for _, node := range functionsBySignature[key] {

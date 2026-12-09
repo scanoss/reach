@@ -64,7 +64,53 @@ func (r *nodePackageCalls) publishValues(module nodePublicModule, names []string
 		if name != nodeDefaultExport {
 			steps = []nodeAccessStep{{name: name}}
 		}
-		e.expand(steps, r.shapes.query().member(root, name, 0), 0, 1)
+		values := r.shapes.query().member(root, name, 0)
+		if name == nodeDefaultExport {
+			e.emitDefault(values)
+			e.publishWhole(mod, values)
+		}
+		e.expand(steps, values, 0, 1)
+	}
+}
+
+// emitDefault lists the function a module's own value is under the key a
+// call of the module makes (`acme.default`), when the exports' own listing
+// did not: body-parser's `module.exports = deprecate.function(bodyParser)`.
+func (e *nodeValueExports) emitDefault(values []nodeShapeValue) {
+	public := e.spec + "." + nodeDefaultExport
+	if _, taken := e.out[public]; taken || e.skip[public] {
+		return
+	}
+	for _, v := range values {
+		if key := e.r.functionKey(v); key != "" {
+			e.out[public] = key
+			*e.count++
+			return
+		}
+	}
+}
+
+// publishWhole lists, under the public module's specifier, the exports of
+// another module of the package the module's own value is: express's
+// index.js is `module.exports = require('./lib/express')`, so a caller's
+// express.urlencoded and express.query read lib/express.js's exports
+// (graph-algo-node-18; they were listed under express/lib/express only).
+func (e *nodeValueExports) publishWhole(mod *nodeShapeModule, values []nodeShapeValue) {
+	for _, v := range values {
+		if !v.module || v.m == mod {
+			continue
+		}
+		names := nodeExportedNames(v.m.path, map[string]bool{}, 0)
+		sorted := make([]string, 0, len(names))
+		for name := range names {
+			if name != nodeDefaultExport {
+				sorted = append(sorted, name)
+			}
+		}
+		sort.Strings(sorted)
+		for _, name := range sorted {
+			e.expand([]nodeAccessStep{{name: name}}, e.r.shapes.query().member(v, name, 0), 0, 1)
+		}
 	}
 }
 
@@ -99,6 +145,26 @@ func (e *nodeValueExports) emit(steps []nodeAccessStep, values []nodeShapeValue)
 			return
 		}
 	}
+	e.emitForeign(public, values)
+}
+
+// emitForeign lists under public the key of another package's value among
+// values, for a path that leads to no function of this package: express's
+// `exports.urlencoded = bodyParser.urlencoded` lists express.urlencoded as
+// body-parser.urlencoded, which body-parser's own exports resolve
+// (graph-algo-node-18). A call through express then reaches body-parser's
+// function instead of no function at all.
+func (e *nodeValueExports) emitForeign(public string, values []nodeShapeValue) {
+	for _, v := range values {
+		if v.external == nil {
+			continue
+		}
+		if id, ok := v.external.key(); ok && id.String() != public {
+			e.out[public] = id.String()
+			*e.count++
+			return
+		}
+	}
 }
 
 // emitMember lists the function values under the key of a member path, for
@@ -120,6 +186,7 @@ func (e *nodeValueExports) emitMember(steps []nodeAccessStep, values []nodeShape
 			return
 		}
 	}
+	e.emitForeign(public, values)
 }
 
 // expand lists what values, reached by steps, lead to: the function they
@@ -133,7 +200,11 @@ func (e *nodeValueExports) expand(steps []nodeAccessStep, values []nodeShapeValu
 	switch {
 	case hops > 0:
 		e.emit(steps, values)
-	case len(steps) > 1:
+	case len(steps) > 0:
+		// A member the exports' own listing left out (publishModule): one
+		// deeper than it reads, a member of a bundle's namespace, or an
+		// export only the value flow reads (a computed getter, another
+		// package's value).
 		e.emitMember(steps, values)
 	}
 	access := &nodeValueAccess{module: e.spec, steps: steps}
