@@ -97,6 +97,13 @@ type Fragment struct {
 	// rules versions use it to report the highest contributing version.
 	RulesVersion string
 
+	// GoImports maps each Go package of the component to the import paths its
+	// files import, blank and dot imports included (the fragment's `imports`,
+	// graph-fragment-1.32+). Nil when the fragment is not Go or its producer
+	// recorded no imports: the stitch then cannot tell which packages a program
+	// links.
+	GoImports map[string][]string
+
 	Functions         []Function
 	InternalEdges     []InternalEdge
 	ExternalCalls     []ExternalCall

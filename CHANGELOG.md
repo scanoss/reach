@@ -49,6 +49,16 @@ pull requests.
 - vulnreach: a `{versions: [...]}` affected item requires quoted version strings, as the
   rule-level `versions` does; a bare `1.10` is a YAML number that read back as `1.1`.
 
+- Go (stitch only, no graph-algo change): package initializers ran for any package an edge
+  entered, also one the program never imports. A name_only guess (`.Close()` on an unknown
+  receiver) lands on every method of the name in the closure, so it entered runc's CLI
+  `package main`, whose `<varinit:start>` holds a urfave/cli `Action` body, and GO-2021-0070,
+  GO-2022-0452, GO-2021-0105, GO-2022-0775 and GO-2022-0803 read unknown (oracle: 21 tests).
+  The stitch now reads each Go fragment's import specs (graph-fragment-1.32+, kept when a
+  served graph is decoded) and runs the initializers only of packages in the import closure of
+  the root's packages; a dependency's `package main` is never in it. A closure with a Go
+  fragment that records no imports keeps every initializer, as before. cosmossdk.io/math
+  GO-2024-3279 still reads reachable: the program imports it.
 - Go (stitch only, no graph-algo change): the standard library callback catalogue was keyed
   by package, so every call into `encoding/binary`, `encoding/base64`, `encoding/hex`,
   `encoding/pem`, `encoding/csv`, `errors` or `sort` gave name_only edges to every `Read`,
