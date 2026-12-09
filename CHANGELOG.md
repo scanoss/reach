@@ -9,6 +9,14 @@ pull requests.
 
 ### Added
 
+- vulnreach: `pkg:github` components (C and C++). `affected.ParseEcosystem("github")` is
+  `affected.GitHub`, whose versions have no ordering: a card lists each affected version (a
+  point interval `{introduced: v, last_affected: v}`) and the rule-level `versions` names the
+  universe it classified. A version in the universe and not listed is `not_affected`; one
+  outside it is `unknown`, never not affected. Cards gain target `file` (the defining file in
+  the upstream repository) and `vuln.git_ranges` (provenance), and load from
+  `cards/c/github/...` and `cards/cpp/github/...`. Existing ecosystems are unchanged.
+
 - vulnreach: a call chain frame carries the call that leaves it, as the crypto chains do:
   `call_site_line`, `parameters`, `argument_expression`, `resolved_value` and
   `entry_declared_type`, and the card conditions judged on that call (`conditions`: the value
