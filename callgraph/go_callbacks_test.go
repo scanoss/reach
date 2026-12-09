@@ -235,3 +235,43 @@ func build(c *cobra.Command, h *holder) {
 		}
 	}
 }
+
+// A handler passed to a catalog registration call (http.HandleFunc, also
+// through http.HandlerFunc(h) or as a method value) is an entry point the
+// framework calls, not a value the registrar calls: no reference edge from
+// the registrar, so its chains start at the handler. A function value passed
+// to any other call still gets its edge.
+func TestBuilder_GoRegisteredHandlerIsNoValueReference(t *testing.T) {
+	t.Parallel()
+	graph := buildGoCallbackGraph(t, `package main
+
+import "net/http"
+
+type api struct{}
+
+func (a *api) sign(w http.ResponseWriter, r *http.Request) {}
+
+func digest(w http.ResponseWriter, r *http.Request) {}
+func legacy(w http.ResponseWriter, r *http.Request) {}
+func job()                                          {}
+func reg(f func())                                  { f() }
+
+func main() {
+	a := &api{}
+	http.HandleFunc("/digest", digest)
+	http.Handle("/legacy", http.HandlerFunc(legacy))
+	http.HandleFunc("/sign", a.sign)
+	reg(job)
+	http.ListenAndServe(":8080", nil)
+}
+`)
+	checkCallbackEdges(t, graph, callbackCase{
+		want: []string{"app.main -> app.job"},
+		not:  []string{"app.main -> app.digest", "app.main -> app.legacy", "app.main -> app.(*api).sign"},
+	})
+	for _, id := range []string{"app.digest", "app.legacy", "app.(*api).sign"} {
+		if fn := graph.Functions[id]; fn == nil || fn.EntryKind == "" {
+			t.Errorf("%s is no entry point", id)
+		}
+	}
+}
