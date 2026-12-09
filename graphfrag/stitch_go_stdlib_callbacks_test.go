@@ -54,3 +54,28 @@ func TestFlipGoReceiverPointer(t *testing.T) {
 		}
 	}
 }
+
+func TestGoStdlibCallbacksForKeysByFunction(t *testing.T) {
+	for key, want := range map[string]bool{
+		"io.Copy":                                    true,
+		"fmt.Sprintf":                                true,
+		"encoding/binary.Read":                       true,
+		"encoding/binary.Write":                      true,
+		"encoding/binary.(ByteOrder).PutUint16":      false,
+		"encoding/binary.Uvarint":                    false,
+		"encoding/base64.(*Encoding).EncodeToString": false,
+		"encoding/base64.NewEncoder":                 true,
+		"encoding/hex.EncodeToString":                false,
+		"encoding/pem.Decode":                        false,
+		"encoding/pem.Encode":                        true,
+		"errors.New":                                 false,
+		"errors.Is":                                  true,
+		"sort.Strings":                               false,
+		"sort.Sort":                                  true,
+		"strings.ToUpper":                            false,
+	} {
+		if got := len(goStdlibCallbacksFor(key)) > 0; got != want {
+			t.Errorf("goStdlibCallbacksFor(%q) calls back = %v, want %v", key, got, want)
+		}
+	}
+}

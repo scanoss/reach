@@ -63,42 +63,86 @@ func goCallbacks(sets ...[]goCallbackMethod) []goCallbackMethod {
 	return out
 }
 
+// goStdlibCallbackEntry is what one standard library package calls back:
+// the interface methods, and the functions and methods of the package that
+// take the values they are called on. A nil funcs is the whole package: most
+// of io's or fmt's API takes a reader, a writer or an operand to format.
+type goStdlibCallbackEntry struct {
+	methods []goCallbackMethod
+	funcs   map[string]bool
+}
+
+func goEntry(methods ...[]goCallbackMethod) goStdlibCallbackEntry {
+	return goStdlibCallbackEntry{methods: goCallbacks(methods...)}
+}
+
+// only narrows an entry to the named functions and methods of its package.
+// `binary.BigEndian.PutUint16(b, v)` and `base64.StdEncoding.EncodeToString
+// (b)` take bytes and call nothing back; only binary.Read and binary.Write
+// take an io.Reader or io.Writer. Keyed by the package alone, every such call
+// gave name_only edges to every Read, Write and Close of the program
+// (go-proxyproto GHSA-xcf7-q56x-78gh: a package variable's PutUint16 led to
+// (*Conn).Read).
+func (e goStdlibCallbackEntry) only(names ...string) goStdlibCallbackEntry {
+	e.funcs = make(map[string]bool, len(names))
+	for _, n := range names {
+		e.funcs[n] = true
+	}
+	return e
+}
+
 // goStdlibCallbacks is, per standard library package, the interface methods
 // its functions and methods call on the values they are given.
-var goStdlibCallbacks = map[string][]goCallbackMethod{
-	"io":             goIOCallbacks,
-	"io/ioutil":      goIOCallbacks,
-	"bufio":          goIOCallbacks,
-	"fmt":            goCallbacks(goIOCallbacks, goFormatCallbacks),
-	"log":            goCallbacks(goIOCallbacks, goFormatCallbacks),
-	"log/slog":       goCallbacks(goIOCallbacks, goFormatCallbacks, goTextCallbacks, []goCallbackMethod{{"LogValue", 0}, {"Handle", 2}, {"Enabled", 2}}),
-	"errors":         goErrorCallbacks,
-	"sort":           goSortCallbacks,
-	"container/heap": goCallbacks(goSortCallbacks, []goCallbackMethod{{"Push", 1}, {"Pop", 0}}),
-	"encoding/json":  goCallbacks(goIOCallbacks, goTextCallbacks, []goCallbackMethod{{"MarshalJSON", 0}, {"UnmarshalJSON", 1}}),
-	"encoding/xml": goCallbacks(goIOCallbacks, goTextCallbacks, []goCallbackMethod{
+var goStdlibCallbacks = map[string]goStdlibCallbackEntry{
+	"io":             goEntry(goIOCallbacks),
+	"io/ioutil":      goEntry(goIOCallbacks),
+	"bufio":          goEntry(goIOCallbacks),
+	"fmt":            goEntry(goIOCallbacks, goFormatCallbacks),
+	"log":            goEntry(goIOCallbacks, goFormatCallbacks),
+	"log/slog":       goEntry(goIOCallbacks, goFormatCallbacks, goTextCallbacks, []goCallbackMethod{{"LogValue", 0}, {"Handle", 2}, {"Enabled", 2}}),
+	"errors":         goEntry(goErrorCallbacks).only("Is", "As", "Unwrap", "Join"),
+	"sort":           goEntry(goSortCallbacks).only("Sort", "Stable", "IsSorted", "Reverse"),
+	"container/heap": goEntry(goSortCallbacks, []goCallbackMethod{{"Push", 1}, {"Pop", 0}}),
+	"encoding/json":  goEntry(goIOCallbacks, goTextCallbacks, []goCallbackMethod{{"MarshalJSON", 0}, {"UnmarshalJSON", 1}}),
+	"encoding/xml": goEntry(goIOCallbacks, goTextCallbacks, []goCallbackMethod{
 		{"MarshalXML", 2}, {"UnmarshalXML", 2}, {"MarshalXMLAttr", 1}, {"UnmarshalXMLAttr", 1},
 	}),
-	"encoding/gob":    goCallbacks(goIOCallbacks, goBinaryCallbacks, []goCallbackMethod{{"GobEncode", 0}, {"GobDecode", 1}}),
-	"encoding/binary": goCallbacks(goIOCallbacks, goBinaryCallbacks),
-	"encoding/base64": goIOCallbacks,
-	"encoding/hex":    goIOCallbacks,
-	"encoding/pem":    goIOCallbacks,
-	"encoding/csv":    goIOCallbacks,
-	"compress/gzip":   goIOCallbacks,
-	"compress/flate":  goIOCallbacks,
-	"compress/zlib":   goIOCallbacks,
-	"archive/tar":     goIOCallbacks,
-	"archive/zip":     goIOCallbacks,
-	"crypto/tls":      goIOCallbacks,
-	"mime/multipart":  goIOCallbacks,
-	"net/http": goCallbacks(goIOCallbacks, []goCallbackMethod{
+	"encoding/gob":    goEntry(goIOCallbacks, goBinaryCallbacks, []goCallbackMethod{{"GobEncode", 0}, {"GobDecode", 1}}),
+	"encoding/binary": goEntry(goIOCallbacks, goBinaryCallbacks).only("Read", "Write", "ReadUvarint", "ReadVarint"),
+	"encoding/base64": goEntry(goIOCallbacks).only("NewEncoder", "NewDecoder"),
+	"encoding/base32": goEntry(goIOCallbacks).only("NewEncoder", "NewDecoder"),
+	"encoding/hex":    goEntry(goIOCallbacks).only("NewEncoder", "NewDecoder", "Dumper"),
+	"encoding/pem":    goEntry(goIOCallbacks).only("Encode"),
+	// A csv Reader or Writer calls the io value it was made with from its
+	// own methods.
+	"encoding/csv":   goEntry(goIOCallbacks).only("NewReader", "NewWriter", "Read", "ReadAll", "Write", "WriteAll", "Flush"),
+	"compress/gzip":  goEntry(goIOCallbacks),
+	"compress/flate": goEntry(goIOCallbacks),
+	"compress/zlib":  goEntry(goIOCallbacks),
+	"archive/tar":    goEntry(goIOCallbacks),
+	"archive/zip":    goEntry(goIOCallbacks),
+	"crypto/tls":     goEntry(goIOCallbacks),
+	"mime/multipart": goEntry(goIOCallbacks),
+	"net/http": goEntry(goIOCallbacks, []goCallbackMethod{
 		{"ServeHTTP", 2}, {"RoundTrip", 1}, {"Header", 0}, {"WriteHeader", 1},
 	}),
-	"net/http/httptest": goCallbacks(goIOCallbacks, []goCallbackMethod{{"ServeHTTP", 2}}),
-	"database/sql":      {{"Scan", 1}, {"Value", 0}},
-	"text/template":     goCallbacks(goIOCallbacks, goFormatCallbacks),
-	"html/template":     goCallbacks(goIOCallbacks, goFormatCallbacks),
+	"net/http/httptest": goEntry(goIOCallbacks, []goCallbackMethod{{"ServeHTTP", 2}}),
+	"database/sql":      goEntry([]goCallbackMethod{{"Scan", 1}, {"Value", 0}}),
+	"text/template":     goEntry(goIOCallbacks, goFormatCallbacks),
+	"html/template":     goEntry(goIOCallbacks, goFormatCallbacks),
+}
+
+// goStdlibCallbacksFor is what a call of key, a standard library function or
+// method, calls back; nil for one that calls nothing back.
+func goStdlibCallbacksFor(key string) []goCallbackMethod {
+	entry, ok := goStdlibCallbacks[goStdlibPackage(key)]
+	if !ok {
+		return nil
+	}
+	if entry.funcs != nil && !entry.funcs[key[strings.LastIndex(key, ".")+1:]] {
+		return nil
+	}
+	return entry.methods
 }
 
 // goStdlibPackage is the standard library package a Go function key names,
@@ -158,7 +202,7 @@ func goStdlibCallbackCandidates(resolve edgeResolver, functionsByNode map[graphN
 		if len(targets.nodes) > 0 || e.internal {
 			return targets
 		}
-		callbacks := goStdlibCallbacks[goStdlibPackage(e.target)]
+		callbacks := goStdlibCallbacksFor(e.target)
 		if len(callbacks) == 0 {
 			return targets
 		}

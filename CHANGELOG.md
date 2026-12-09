@@ -49,6 +49,16 @@ pull requests.
 - vulnreach: a `{versions: [...]}` affected item requires quoted version strings, as the
   rule-level `versions` does; a bare `1.10` is a YAML number that read back as `1.1`.
 
+- Go (stitch only, no graph-algo change): the standard library callback catalogue was keyed
+  by package, so every call into `encoding/binary`, `encoding/base64`, `encoding/hex`,
+  `encoding/pem`, `encoding/csv`, `errors` or `sort` gave name_only edges to every `Read`,
+  `Write`, `Close`, `Error` or `Less` of the program. `binary.BigEndian.PutUint16(b, v)` takes
+  bytes and calls nothing back. Those packages now call back only from the functions that take
+  the value they call: `binary.Read`/`Write`/`ReadUvarint`/`ReadVarint`, the `NewEncoder`/
+  `NewDecoder` of base64, base32 and hex, `pem.Encode`, the csv reader and writer, `errors.Is`/
+  `As`/`Unwrap`/`Join` and `sort.Sort`/`Stable`/`IsSorted`/`Reverse`. go-proxyproto
+  GHSA-xcf7-q56x-78gh: a package variable's `PutUint16` no longer leads to `(*Conn).Read`
+  (oracle: 6 tests back to unreachable).
 - Java: a `java.lang` type used without an import resolved to the file's own package, or to
   its first on-demand import, as an exact call: `throw new IllegalArgumentException(..)` in
   package `demo` called `demo.(IllegalArgumentException).<init>#1`. Every compilation unit
