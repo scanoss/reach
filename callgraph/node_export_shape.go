@@ -160,7 +160,10 @@ type nodeShapeModule struct {
 	// getterValues and defined are built on first use; see getters and
 	// definedMembers (node_export_getters.go).
 	getterValues map[string]*sitter.Node
-	defined      map[string]map[string]*sitter.Node
+	// invokedGetterValues holds the exports whose getter is computed; see
+	// invokedGetters.
+	invokedGetterValues map[string]*sitter.Node
+	defined             map[string]map[string]*sitter.Node
 	// rebound is built on first use; see reassigned (node_value_shapes.go).
 	rebound map[nodeScopedName][]*sitter.Node
 	// elements is built on first use; see elementWrites

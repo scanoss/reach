@@ -59,6 +59,9 @@ type nodeShapeValue struct {
 	// member its class lacks is looked for on the instances the method is
 	// called on (receiverValues).
 	method *sitter.Node
+	// env holds the strings the call that returned this function bound its
+	// maker's parameters to (node_value_context.go); nil otherwise.
+	env *nodeStringEnv
 }
 
 func (v nodeShapeValue) same(o nodeShapeValue) bool {
@@ -121,6 +124,9 @@ type nodeValueQuery struct {
 	active map[nodeParamKey]bool
 	// cut is set when the question ran out of budget.
 	cut bool
+	// env binds the parameters of the calls being read to the one string
+	// each was passed (node_value_context.go).
+	env *nodeStringEnv
 }
 
 func (s *NodeShapes) query() *nodeValueQuery {
@@ -412,8 +418,12 @@ const nodeAssignmentFanout = 4
 // declared is the value a declaration gives its name: its initialiser, or
 // the member of it a destructuring pattern reads. A `let` or `var` that is
 // assigned again (`let mailer; .. mailer = new Mailer()`) holds any of the
-// values it is given, when each one is known; one unknown value, or an
-// exported `let`, and what it holds is not known.
+// values it is given: each known one is listed, and one the source says
+// nothing about (a parameter, a cache lookup `parsers[name]`) adds nothing,
+// so `var parse = qs.parse; if (f) parse = options` still calls qs.parse
+// (graph-algo-node-18; it held nothing known before). An assignment in a
+// `switch` case the discriminant's only string can never select is not
+// read (switchCaseExcluded). An exported `let` holds nothing known.
 func (q *nodeValueQuery) declared(m *nodeShapeModule, scope *sitter.Node, decl nodeShapeDecl, use *sitter.Node, depth int) []nodeShapeValue {
 	if decl.mutable && decl.exported {
 		return nil
@@ -426,18 +436,15 @@ func (q *nodeValueQuery) declared(m *nodeShapeModule, scope *sitter.Node, decl n
 		if decl.value != nil {
 			assigned = append([]*sitter.Node{decl.value}, assigned...)
 		}
+		killed := nodeLastDominatingAssignment(assigned, use)
 		for _, value := range assigned {
-			if value == nil {
-				return nil
-			}
-			if nodeIsNothing(value) || nodeAssignedLater(value, use) {
+			if value == nil || nodeIsNothing(value) || nodeAssignedLater(value, use) || q.switchCaseExcluded(m, value, depth) {
 				continue
 			}
-			held := q.values(m, value, depth+1)
-			if len(held) == 0 {
-				return nil
+			if killed != nil && value.StartByte() < killed.StartByte() && sameSyntaxNode(nodeEnclosingFunction(value), nodeEnclosingFunction(use)) {
+				continue // `h = make(); h = other(); h.f()` reads other() only
 			}
-			out = appendNodeValues(out, held...)
+			out = appendNodeValues(out, q.values(m, value, depth+1)...)
 		}
 		return out
 	}
@@ -453,6 +460,41 @@ func (q *nodeValueQuery) declared(m *nodeShapeModule, scope *sitter.Node, decl n
 		out = appendNodeValues(out, q.member(v, decl.member, depth+1)...)
 	}
 	return out
+}
+
+// nodeLastDominatingAssignment is the last of assigned that runs on every
+// path to use before it: an assignment written as a statement of its own
+// (`h = other();`) directly in a block that holds use, in use's function.
+// What was assigned before it in that function is no longer held at use.
+func nodeLastDominatingAssignment(assigned []*sitter.Node, use *sitter.Node) *sitter.Node {
+	if use == nil {
+		return nil
+	}
+	var last *sitter.Node
+	for _, value := range assigned {
+		if value == nil || value.StartByte() >= use.StartByte() {
+			continue
+		}
+		assignment := value.Parent()
+		if assignment == nil || assignment.Type() != nodeAssignmentExpression {
+			continue
+		}
+		stmt := assignment.Parent()
+		if stmt == nil || stmt.Type() != nodeExpressionStatement || stmt.Parent() == nil || stmt.EndByte() > use.StartByte() {
+			continue
+		}
+		block := stmt.Parent()
+		if block.Type() != nodeStatementBlock && block.Type() != nodeProgram {
+			continue
+		}
+		if !nodeRangeWithin(use, block) || !sameSyntaxNode(nodeEnclosingFunction(value), nodeEnclosingFunction(use)) {
+			continue
+		}
+		if last == nil || value.StartByte() > last.StartByte() {
+			last = value
+		}
+	}
+	return last
 }
 
 // nodeShapeDecl is what a scope declares a name as: the function or class
@@ -645,6 +687,9 @@ func (q *nodeValueQuery) callValues(m *nodeShapeModule, call *sitter.Node, depth
 		return out
 	}
 	callee := unwrapNodeCallee(fn)
+	if args.NamedChildCount() > 0 && q.wrapsFunction(m, callee, depth) {
+		return q.values(m, args.NamedChild(0), depth+1)
+	}
 	if callee.Type() == nodeMemberExpression {
 		if property := callee.ChildByFieldName("property"); property != nil && property.Content(m.src) == "bind" {
 			return q.values(m, callee.ChildByFieldName("object"), depth+1)
@@ -652,7 +697,14 @@ func (q *nodeValueQuery) callValues(m *nodeShapeModule, call *sitter.Node, depth
 	}
 	var out []nodeShapeValue
 	for _, f := range q.values(m, callee, depth+1) {
-		out = appendNodeValues(out, q.results(f, depth+1)...)
+		env := q.bindArguments(m, call, f, f.env, depth)
+		if env == f.env {
+			out = appendNodeValues(out, q.results(f, depth+1)...)
+			continue
+		}
+		bound := f
+		bound.env = env
+		out = appendNodeValues(out, q.results(bound, depth+1)...)
 	}
 	return out
 }
@@ -689,13 +741,15 @@ func (q *nodeValueQuery) results(v nodeShapeValue, depth int) []nodeShapeValue {
 		return nil
 	}
 	if body.Type() != nodeStatementBlock {
-		return q.values(v.m, body, depth+1)
+		return q.withEnv(v.env, func() []nodeShapeValue { return closeOver(q.values(v.m, body, depth+1), v, v.env) })
 	}
-	var out []nodeShapeValue
-	for _, returned := range v.m.returnedValues(body) {
-		out = appendNodeValues(out, q.values(v.m, returned, depth+1)...)
-	}
-	return out
+	return q.withEnv(v.env, func() []nodeShapeValue {
+		var out []nodeShapeValue
+		for _, returned := range v.m.returnedValues(body) {
+			out = appendNodeValues(out, closeOver(q.values(v.m, returned, depth+1), v, v.env)...)
+		}
+		return out
+	})
 }
 
 // instances is what constructing each of values builds.
@@ -889,6 +943,15 @@ func (q *nodeValueQuery) moduleMember(v nodeShapeValue, name string, depth int) 
 	}
 	if name == nodeDefaultExport {
 		return []nodeShapeValue{v}
+	}
+	if getter := v.m.invokedGetters()[name]; getter != nil {
+		// `Object.defineProperty(exports, name, { get: makeGetter(name) })`:
+		// reading the export calls what the getter expression is.
+		var out []nodeShapeValue
+		for _, get := range q.values(v.m, getter, depth+1) {
+			out = appendNodeValues(out, q.results(get, depth+1)...)
+		}
+		return out
 	}
 	if value := assignedExportPath(v.m, name, nil); value != nil {
 		return q.values(v.m, q.s.followExportAlias(v.m, value, 0), depth+1)

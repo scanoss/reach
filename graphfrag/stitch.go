@@ -808,7 +808,7 @@ func buildAdjacency(
 				}
 				scope = nodeLinks.scope(key)
 			}
-			resolve = nodeNameOnlyCandidates(nodeUnresolvedAsNameOnly(resolve, key, nodePkgs, byMethodArity, scope), key, byMethodArity, scope)
+			resolve = nodeNameOnlyCandidates(nodeUnresolvedAsNameOnly(resolve, key, nodePkgs, byMethodArity, scope, deps), key, byMethodArity, scope)
 		}
 
 		immediate, unresolved := fallback.tracking(resolve)

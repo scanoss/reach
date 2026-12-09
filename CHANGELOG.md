@@ -9,6 +9,33 @@ pull requests.
 
 ### Fixed
 
+- Node: an application that only requires express read qs's GHSA-hrpp-h998-j3pp `unreachable`
+  although `express.urlencoded({ extended: true })`, `bodyParser.urlencoded(..)` and
+  `bodyParser()` reach `qs.parse`. That verdict is unsound: `unreachable` claims every route
+  was in the graph. Four gaps, all fixed:
+  - A variable assigned an unknown value on one path and a known function on another
+    (`var queryparse = qs.parse; if (..) queryparse = options`, a parser cache
+    `var mod = parsers[name]; .. mod = require('qs')`) now holds the known one. It held
+    nothing, so the call through it had no edge.
+  - body-parser defines each parser export with a getter a factory builds
+    (`get: createParserGetter('urlencoded')`), which loads the module through a `switch` on
+    the name. A call passing a string literal is now read with that string bound, so
+    `body-parser.urlencoded` is the urlencoded parser alone. Before, it was no export.
+  - depd's `deprecate.function(fn)` and `util.deprecate(fn)` are now read as `fn`, so
+    `bodyParser()` joins `bodyParser`. Wrapping no longer counts as calling: before, loading
+    body-parser reached every parser.
+  - Exports now list a member whose value is another package's under that package's public
+    path (`express.urlencoded` is `body-parser.urlencoded`). They also list the exports of
+    an entry module that is another module (`module.exports = require('./lib/express')`)
+    under the package's own specifier.
+
+  Separately, the stitch now treats an exact call into a dependency that resolves to nothing,
+  and whose name that dependency does not declare, differently. Its candidates are the
+  functions of that name in the dependency's own closure, so on a stored graph a finding
+  behind such a re-export reads `unknown` (`unresolved_dispatch`) instead of `unreachable`.
+  The Node graph algorithm id is now `graph-algo-node-18`; stored npm graphs must be mined
+  again.
+
 - Go: a handler passed to a catalogued registration call (`http.HandleFunc("/x", h)`, also
   `http.Handle("/x", http.HandlerFunc(h))` and a method value) got a reference edge from the
   registering function under v0.60.0's function-value rule, so its chains started at `main`
