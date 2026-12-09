@@ -16,6 +16,13 @@ import (
 //     an unqualified call through the file's using declarations and
 //     directives, a qualified one also inside an inline namespace
 //     (zz::fast defined as zz::v2::fast), a method also in the class's bases.
+//     A class or namespace the closure does not know by the name written
+//     (`Stream` under `using zz::Stream;`, or inside `namespace zz`) is read
+//     in the caller's enclosing namespaces and through its file's usings.
+//   - A method called on a class the closure does not know by any of those
+//     names (a template parameter, a type the graph could not resolve) may
+//     run any closure method of its name: those join as ambiguous candidates,
+//     so a finding reached only through them is unknown, never unreachable.
 //   - Overloads: the builder keeps an overload under the name of the first
 //     declaration read and links that one to it. A call joins the overload
 //     whose parameter count is its argument count, and that link is split by
@@ -48,6 +55,10 @@ type cppLinkFacts struct {
 	// byMember maps the last part of each qualified link name to the names:
 	// the inline namespace lookup's candidates. Built on first use.
 	byMember map[string][]string
+	// scopes are the classes and namespaces the closure knows: each
+	// definition's scope and the scopes enclosing it, and every class of the
+	// hierarchy. Built on first use.
+	scopes map[string]bool
 }
 
 func newCPPLinkFacts() *cppLinkFacts {
@@ -239,6 +250,12 @@ func overloadedDeclaration(fn *Function, prefix string, signatures map[string]bo
 // name it names where it is written; the overrides of it in the classes
 // derived from its class; and, for a construction, the destructors.
 func (idx *nativeLinkIndex) cppLinkTargets(name string, arity int, caller graphNode) []nativeLinkGroup {
+	scope, member := splitCPPName(name)
+	if scope != "" && len(idx.byName[name]) == 0 {
+		if q := idx.qualifyScope(scope, caller); q != scope {
+			scope, name = q, q+"::"+member
+		}
+	}
 	var groups []nativeLinkGroup
 	resolved := idx.cppResolve(name, caller)
 	for _, n := range resolved {
@@ -247,7 +264,6 @@ func (idx *nativeLinkIndex) cppLinkTargets(name string, arity int, caller graphN
 	if len(resolved) == 0 {
 		groups = append(groups, idx.macroTargets(name)...)
 	}
-	scope, member := splitCPPName(name)
 	switch {
 	case scope == "" || strings.HasPrefix(member, "~"):
 	case lastPart(scope) == member:
@@ -255,7 +271,88 @@ func (idx *nativeLinkIndex) cppLinkTargets(name string, arity int, caller graphN
 	default:
 		groups = append(groups, idx.overrideGroups(scope, member, arity, resolved)...)
 	}
+	if len(groups) == 0 && idx.unknownClass(scope, member) {
+		groups = idx.anyMethodGroups(member, arity)
+	}
 	return groups
+}
+
+// knownScope reports a class or namespace the closure knows by name.
+func (idx *nativeLinkIndex) knownScope(scope string) bool {
+	if idx.cpp.scopes == nil {
+		idx.cpp.scopes = map[string]bool{}
+		for n := range idx.byName {
+			for s, _ := splitCPPName(n); s != ""; s, _ = splitCPPName(s) {
+				idx.cpp.scopes[s] = true
+			}
+		}
+		for class, bases := range idx.cpp.bases {
+			idx.cpp.scopes[class] = true
+			for _, b := range bases {
+				idx.cpp.scopes[b] = true
+			}
+		}
+	}
+	return idx.cpp.scopes[scope]
+}
+
+// qualifyScope names the class or namespace a scope written in the caller
+// stands for: the scope itself when the closure knows it; else, inside each
+// namespace or class enclosing the caller, innermost first; else through
+// the caller's file's using directives and declarations. A scope none of
+// them names a known one stays as written.
+func (idx *nativeLinkIndex) qualifyScope(scope string, caller graphNode) string {
+	if idx.knownScope(scope) {
+		return scope
+	}
+	var candidates []string
+	callerName, _, _ := splitNativeKey(caller.Function)
+	for s, _ := splitCPPName(cppLinkName(callerName)); s != ""; s, _ = splitCPPName(s) {
+		candidates = append(candidates, s+"::"+scope)
+	}
+	first, rest, nested := strings.Cut(scope, "::")
+	if file, ok := idx.cpp.files[caller]; ok {
+		for _, entry := range idx.cpp.usings[caller.Component][file] {
+			switch {
+			case strings.HasSuffix(entry, "::"):
+				candidates = append(candidates, entry+scope)
+			case lastPart(entry) == first && nested:
+				candidates = append(candidates, entry+"::"+rest)
+			case lastPart(entry) == first:
+				candidates = append(candidates, entry)
+			}
+		}
+	}
+	for _, c := range candidates {
+		if c = cppLinkName(c); idx.knownScope(c) {
+			return c
+		}
+	}
+	return scope
+}
+
+// unknownClass reports a method call on a class the closure does not know
+// by any name it could stand for; std's classes are known not to be the
+// closure's.
+func (idx *nativeLinkIndex) unknownClass(scope, member string) bool {
+	if scope == "" || strings.HasPrefix(member, "~") || lastPart(scope) == member || idx.knownScope(scope) {
+		return false
+	}
+	return scope != "std" && !strings.HasPrefix(scope, "std::")
+}
+
+// anyMethodGroups are the closure's methods named member, of any class, as
+// one group of unresolved candidates.
+func (idx *nativeLinkIndex) anyMethodGroups(member string, arity int) []nativeLinkGroup {
+	idx.inlineNamespaced(member) // builds byMember
+	var defs []graphNode
+	for _, n := range idx.cpp.byMember[member] {
+		defs = append(defs, idx.definitions(n, arity)...)
+	}
+	if len(defs) == 0 {
+		return nil
+	}
+	return []nativeLinkGroup{{defs: defs, unresolved: true}}
 }
 
 // cppResolve lists the names with definitions a C++ call's name stands for:

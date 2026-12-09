@@ -112,6 +112,7 @@ func (b *Builder) resolveCPPCalls(graph *CallGraph, kb *contracts.KnowledgeBase)
 // reads across files.
 type cppBuildFacts struct {
 	classes      []cppClassFacts
+	aliases      []cppAliasFacts
 	usings       map[string][]string
 	projectFiles map[string]bool
 }
@@ -128,6 +129,7 @@ func (f *cppBuildFacts) add(analysis *FileAnalysis, projectLocal bool) {
 		return
 	}
 	f.classes = append(f.classes, analysis.cppFacts.classes...)
+	f.aliases = append(f.aliases, analysis.cppFacts.aliases...)
 	if len(analysis.cppFacts.usings) > 0 {
 		f.usings[analysis.FilePath] = analysis.cppFacts.usings
 	}
@@ -146,6 +148,7 @@ type cppResolver struct {
 	graph        *CallGraph
 	kb           *contracts.KnowledgeBase
 	classes      map[string]*cppClass
+	aliases      map[string]cppAlias
 	usings       map[string][]string
 	projectFiles map[string]bool
 	// defs indexes the project definitions by "Type|Name", the type
@@ -172,6 +175,7 @@ func newCPPResolver(graph *CallGraph, kb *contracts.KnowledgeBase, facts *cppBui
 		graph:        graph,
 		kb:           kb,
 		classes:      make(map[string]*cppClass),
+		aliases:      make(map[string]cppAlias),
 		usings:       facts.usings,
 		projectFiles: facts.projectFiles,
 		defs:         make(map[string][]*FunctionDecl),
@@ -203,6 +207,14 @@ func newCPPResolver(graph *CallGraph, kb *contracts.KnowledgeBase, facts *cppBui
 				class.bases = append(class.bases, base)
 			}
 		}
+	}
+	for _, a := range facts.aliases {
+		if _, seen := r.aliases[a.name]; seen {
+			continue
+		}
+		parts := cppSplitScope(a.name)
+		scope := strings.Join(parts[:len(parts)-1], "::")
+		r.aliases[a.name] = cppAlias{target: a.target, ctx: cppLookupContext{scopes: cppEnclosingScopes(scope), usings: r.usings[a.file]}}
 	}
 	for _, fn := range graph.Functions {
 		if fn.cpp == nil || !r.projectFiles[fn.FilePath] {
@@ -351,15 +363,25 @@ func (r *cppResolver) classOf(t cppTypeRef, arrow bool) string {
 	if t.class != "" {
 		return t.class
 	}
-	text := cppBareType(t.text)
+	text, ctx, _ := r.classText(t, arrow)
+	return r.resolveClass(text, ctx)
+}
+
+// classText is the type a value of type t is, as written, read through
+// type aliases and, when arrow, the smart pointer to it; aliased reports an
+// alias read. A smart pointer read without arrow is "".
+func (r *cppResolver) classText(t cppTypeRef, arrow bool) (text string, ctx cppLookupContext, aliased bool) {
+	text, ctx, aliased = r.expandAlias(cppBareType(t.text), t.ctx)
 	if cppSmartPointer(cppStripTemplateArgs(text)) {
 		args := cppTemplateArgs(text)
 		if !arrow || len(args) == 0 {
-			return ""
+			return "", ctx, aliased
 		}
-		text = cppBareType(args[0])
+		var pointee bool
+		text, ctx, pointee = r.expandAlias(cppBareType(args[0]), ctx)
+		aliased = aliased || pointee
 	}
-	return r.resolveClass(text, t.ctx)
+	return text, ctx, aliased
 }
 
 // cppSmartPointer reports the owning smart pointers whose `->` reaches the
@@ -663,6 +685,12 @@ func (r *cppResolver) resolveMember(fn *FunctionDecl, call *FunctionCall) *Funct
 	t, byValue := r.exprType(fn, facts.receiver)
 	class := r.classOf(t, facts.arrow)
 	if class == "" {
+		// A dependency's class written through an alias: the call is on
+		// the aliased type, as written where the alias is declared.
+		if text, _, aliased := r.classText(t, facts.arrow); aliased && t.class == "" && text != "" && text != call.Callee.Type {
+			call.Callee.Type = text
+			r.rewritten++
+		}
 		return r.exact(call)
 	}
 	name := call.Callee.Name

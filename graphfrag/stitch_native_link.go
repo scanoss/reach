@@ -240,6 +240,9 @@ func (idx *nativeLinkIndex) definitions(name string, arity int) []graphNode {
 type nativeLinkGroup struct {
 	defs     []graphNode
 	dispatch string
+	// unresolved marks the candidates of a call whose class is unknown:
+	// ambiguous even when there is one.
+	unresolved bool
 }
 
 // linkTargets are the definitions one call links to, grouped: each group is
@@ -320,9 +323,9 @@ func addNativeLinkEdges(closure []ComponentKey, fragments map[ComponentKey]Fragm
 					edges = append(edges, adjacencyEdge{target: d, entryCall: c.EntryCall, line: c.CallSite, resolution: resolution, declaredType: declared})
 				}
 				switch {
-				case len(edges) == 1:
+				case len(edges) == 1 && !group.unresolved:
 					adjacency[caller] = append(adjacency[caller], edges[0])
-				case len(edges) > 1:
+				case len(edges) > 0:
 					ambiguous[caller] = append(ambiguous[caller], edges...)
 					symbolAmbiguous[caller] = append(symbolAmbiguous[caller], edges...)
 				}

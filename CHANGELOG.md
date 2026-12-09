@@ -75,6 +75,19 @@ pull requests.
 
 ### Fixed
 
+- vulnreach: a C++ call on a receiver whose class is written other than fully qualified no
+  longer reads as unreachable (reach#131 shipped in v0.68.0). The native link pass reads the
+  class a call names in the caller's enclosing namespaces and through its file's using
+  declarations and directives (`using zz::Codec; Codec* c; c->decode()`, `using namespace zz;`,
+  a reference, `std::unique_ptr<Codec>`, a call inside `namespace zz { ... }`), then
+  dispatches to the overrides as for `zz::Codec*`. A receiver written as a type alias
+  (`using Src = zz::Codec;`, `typedef zz::Codec Src;`) is typed as the aliased class by the
+  builder (graph-algo-cpp-8: stored C++ graphs are stale and must be mined again). A method
+  call on a class the closure knows by no name (a template parameter, a type the graph could
+  not resolve; std's classes excepted) joins every closure method of its name as ambiguous
+  candidates: a target reached only through them is `unknown` (`ambiguous_symbol`), never
+  unreachable.
+
 - vulnreach: a card's `vuln.git_ranges` events (`introduced`, `fixed`, `last_affected`,
   `limit`) may be lists of commits, as the vuln_rules generator writes them (an OSV range can
   carry several events of a kind); a plain string still reads as one commit. Every generated
