@@ -759,6 +759,11 @@ type FileAnalysis struct {
 	// cppFacts holds the classes a C++ file defines and the namespaces its
 	// using-directives name, for resolveCPPCalls. C++ only.
 	cppFacts *cppFileFacts
+	// cNonFunctions are the names the file declares as something other than
+	// a function: macros, enumerators, variables outside a function
+	// (cNonFunctionNames). A reference to one of them anywhere in the build
+	// is no function. C and C++ only.
+	cNonFunctions map[string]bool
 	// csharpValueNames are the fields and properties the file's types
 	// declare. A receiver spelled with one of them is a value, not a type,
 	// so it gets no owner alternatives. C# only.

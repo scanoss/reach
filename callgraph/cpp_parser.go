@@ -104,6 +104,11 @@ func (p *CPPParser) parseFile(filePath, packagePath string) (*FileAnalysis, erro
 	collectCPPStaticFunctions(tree.RootNode(), src, staticFunctions)
 	collectCPPDeclaredTypes(tree.RootNode(), src, "", analysis.DeclaredTypes)
 	p.walkFile(tree.RootNode(), src, filePath, packagePath, "", staticFunctions, analysis.DeclaredTypes, analysis)
+	if varinit := cppFileVarinit(tree.RootNode(), src, filePath, packagePath, staticFunctions, analysis.DeclaredTypes); varinit != nil {
+		analysis.Functions = append(analysis.Functions, *varinit)
+	}
+	analysis.cNonFunctions = cNonFunctionNames(tree.RootNode(), src)
+	dropNonFunctionReferences(analysis.Functions, analysis.cNonFunctions)
 	analysis.CStrings = cStringLiterals(tree.RootNode(), src)
 	analysis.cppFacts = collectCPPFileFacts(tree.RootNode(), src, filePath, analysis.CIncludes)
 	return analysis, nil
@@ -332,6 +337,13 @@ func (p *CPPParser) parseFunction(node *sitter.Node, src []byte, filePath, packa
 		}
 	}
 	p.walkCalls(body, src, filePath, packagePath, staticFunctions, localTypes, variableTypes, &decl.Calls)
+	var inits *sitter.Node
+	for i := 0; i < int(node.NamedChildCount()); i++ {
+		if child := node.NamedChild(i); child.Type() == cppNodeFieldInitializers {
+			inits = child
+		}
+	}
+	decl.ImplicitCalls = cppValueReferences(body, inits, src, filePath, packagePath, staticFunctions, localTypes, cppFunctionLocals(decl))
 	decl.ReturnSources = p.extractReturnSources(body, src, filePath, packagePath, staticFunctions, localTypes, variableTypes)
 	return decl
 }

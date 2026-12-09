@@ -179,6 +179,7 @@ func appendExternalCalls(frag *Fragment, calls []GraphFragmentExternal, in inter
 			CandidateModules:         ec.CandidateModules,
 			ReceiverProducer:         in.get(ec.ReceiverProducer),
 			CandidateOwners:          ec.CandidateOwners,
+			Kind:                     in.get(ec.Kind),
 		})
 	}
 }

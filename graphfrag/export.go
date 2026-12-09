@@ -310,7 +310,14 @@ import (
 // the producer's judgement that an application function nothing calls is
 // dead code rather than a root (callgraph.Tracer.DeadIfUncalled). A fragment
 // before 1.41 carries none, and every function nothing calls may be a root.
-const SchemaVersion = "graph-fragment-1.41"
+//
+// 1.42 adds kind to an external call: address_taken for a C or C++ function
+// named as a value (a table of handlers, a callback argument, a stored
+// pointer) that the fragment does not define, rather than called
+// (graph-algo-c-5, graph-algo-cpp-6). It is keyed as a call of the name in
+// the same place would be, and a stitch follows it as it follows that call.
+// An external call before 1.42, and every other one, carries none.
+const SchemaVersion = "graph-fragment-1.42"
 
 // GraphAlgoVersion identifies the callgraph-CONSTRUCTION algorithm version. It
 // is independent of the binary version (cf_version) and the wire schema
@@ -1778,6 +1785,9 @@ type GraphFragmentExternal struct {
 	// the caller-local guess; the stitch reads these to find the owner a
 	// dependency declares. Omitted otherwise.
 	CandidateOwners []string `json:"candidate_owners,omitempty"`
+	// Kind (1.42, C and C++) is address_taken for a function named as a
+	// value, not called (callgraph.AddressTakenKind). Omitted for a call.
+	Kind string `json:"kind,omitempty"`
 }
 
 // GraphFragmentCryptoOp is one crypto finding annotation attached to a function

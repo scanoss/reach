@@ -80,7 +80,8 @@ func appendCallbackReference(out []FunctionCall, ref *FunctionCall) []FunctionCa
 
 // indexCallbackReference records a reference edge as an exact call edge when
 // its target is a declared function. A target that is not declared adds
-// nothing: a reference never expands to overloads, subtypes or name matches.
+// nothing, but in C and C++, where it is an external call: a reference never
+// expands to subtypes or name matches.
 func (b *Builder) indexCallbackReference(graph *CallGraph, callerKey string, call *FunctionCall, idx dispatchIndexes) {
 	key := call.Callee.String()
 	if decl, declared := graph.Functions[key]; declared && b.ecosystem == ecosystemRust && decl.EntryKind != "" {
@@ -97,6 +98,20 @@ func (b *Builder) indexCallbackReference(graph *CallGraph, callerKey string, cal
 		key = goMethodOn(graph, call.Callee.Package+"."+call.Callee.Type, call.Callee.Name).String()
 	}
 	if _, declared := graph.Functions[key]; !declared {
+		if b.ecosystem == ecosystemC || b.ecosystem == ecosystemCPP {
+			// A C or C++ function the graph does not declare is one of
+			// another directory or component: the reference is an external
+			// call keyed as a call of the name would be, address_taken in
+			// the fragment (graph-algo-c-5, graph-algo-cpp-6). A name a
+			// file of the build declares as a macro, an enumerator or a
+			// variable is none.
+			if b.cNonFunctions[call.Callee.Name] {
+				return
+			}
+			idx.addCallerIndexed(graph.Callers, key, callerKey)
+			recordCallEdgeResolution(graph, callerKey, key, EdgeKindExact, "", call)
+			return
+		}
 		if b.ecosystem != ecosystemPython {
 			return
 		}
@@ -108,4 +123,11 @@ func (b *Builder) indexCallbackReference(graph *CallGraph, callerKey string, cal
 	}
 	idx.addCallerIndexed(graph.Callers, key, callerKey)
 	recordCallEdgeResolution(graph, callerKey, key, EdgeKindExact, "", call)
+	if call.cpp != nil {
+		// The other definitions of an overloaded name.
+		for _, edge := range call.cpp.edges {
+			idx.addCallerIndexed(graph.Callers, edge.key, callerKey)
+			recordCallEdgeResolution(graph, callerKey, edge.key, edge.kind, edge.declaredType, call)
+		}
+	}
 }
