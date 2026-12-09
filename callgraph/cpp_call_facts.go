@@ -134,9 +134,11 @@ type cppFunctionFacts struct {
 }
 
 // cppFileFacts is what one C++ file declares for the resolution of calls in
-// any file: its classes, and the namespaces its using-directives name.
+// any file: its classes, its type aliases, and the namespaces its
+// using-directives name.
 type cppFileFacts struct {
 	classes []cppClassFacts
+	aliases []cppAliasFacts
 	usings  []string
 }
 
@@ -398,11 +400,13 @@ func cppFunctionLocals(decl *FunctionDecl) map[string]bool {
 	return locals
 }
 
-// collectCPPFileFacts reads the classes a file defines, under the scope
-// collectCPPDeclaredTypes names them by, and its using-directives.
+// collectCPPFileFacts reads the classes and type aliases a file defines,
+// under the scope collectCPPDeclaredTypes names them by, and its
+// using-directives.
 func collectCPPFileFacts(root *sitter.Node, src []byte, filePath string, includes []CInclude) *cppFileFacts {
 	facts := &cppFileFacts{}
 	collectCPPClasses(root, src, "", filePath, &facts.classes)
+	collectCPPAliases(root, src, "", filePath, &facts.aliases)
 	for _, include := range includes {
 		if ns, ok := strings.CutPrefix(include.Text, cppUsingNamespaceDirective); include.Using && ok {
 			if ns = cppCanonicalType(strings.TrimSuffix(strings.TrimSpace(ns), ";")); ns != "" {

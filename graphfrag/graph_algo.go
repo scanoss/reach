@@ -849,7 +849,17 @@ const cGraphAlgoPrefix = "graph-algo-c-"
 // native link pass reads them to dispatch a call on a class to the
 // overrides another fragment defines (graphfrag stitch_native_cpp.go). A
 // stored graph-algo-cpp-6 graph lacks them and must be mined again.
-const GraphAlgoVersionCPP = cppGraphAlgoPrefix + "7"
+//
+// graph-algo-cpp-8: a receiver whose type is written as a type alias the
+// project declares (`using A = T;`, `typedef T A;`, at file, namespace or
+// class scope) is typed as the aliased type: a call on a project class
+// resolves to its definition, and one on a dependency's class is keyed on
+// the aliased type as the alias writes it (zz::Stream for `using Src =
+// zz::Stream;`), so the native link pass can dispatch it to the overrides
+// another fragment defines. A stored graph-algo-cpp-7 graph keys such a
+// call on the alias, which names no class of the closure, and must be mined
+// again.
+const GraphAlgoVersionCPP = cppGraphAlgoPrefix + "8"
 
 // cppGraphAlgoPrefix starts every C++ graph algorithm id: a fragment stamped
 // with one is a C++ graph.
