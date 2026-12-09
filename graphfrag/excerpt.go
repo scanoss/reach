@@ -102,6 +102,9 @@ func (x *SourceExcerpts) file(path string) *sourceFile {
 }
 
 func (x *SourceExcerpts) load(path string) *sourceFile {
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
 	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil || !x.allowed(resolved) {
 		return &sourceFile{unavailable: ExcerptNoSource}

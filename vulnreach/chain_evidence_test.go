@@ -233,3 +233,42 @@ func goSourceVerdictDirs(t *testing.T, lib, app map[string]string, target string
 		return filepath.Join(root, "app")
 	}
 }
+
+// A graph mined from a dependency's archive names its files as the archive lays them
+// out; the installed copy is found by the longest suffix of the path, when the frame's
+// function is declared on its line there.
+func TestAttachExcerptsArchiveLayout(t *testing.T) {
+	site := t.TempDir()
+	writeGoTree(t, site, map[string]string{"yaml/__init__.py": "import os\ndef load(stream, Loader=None):\n    return stream\n"})
+	frame := func(file string, line int) Frame {
+		return Frame{Component: "pkg:pypi/pyyaml@5.3.1", Function: "yaml.load", Name: "yaml.load", File: file, Line: line}
+	}
+	chain := Chain{Frames: []Frame{
+		frame("lib/yaml/__init__.py", 2), // the sdist's layout
+		frame("yaml/__init__.py", 2),     // as installed
+		frame("lib/yaml/__init__.py", 1), // another variant: load is not on line 1 here
+		frame("../../outside/yaml/__init__.py", 2),
+	}}
+	AttachExcerpts([]AdvisoryVerdict{{CallChains: []Chain{chain}}}, func(string) string { return site })
+	for i, want := range []bool{true, true, false, false} {
+		f := chain.Frames[i]
+		if (f.Excerpt != nil) != want {
+			t.Errorf("frame %d (%s line %d): excerpt %+v, unavailable %q", i, f.File, f.Line, f.Excerpt, f.ExcerptUnavailable)
+		}
+		if !want && f.ExcerptUnavailable != gf.ExcerptNoSource {
+			t.Errorf("frame %d: unavailable %q, want no_source", i, f.ExcerptUnavailable)
+		}
+	}
+}
+
+func TestShortName(t *testing.T) {
+	for name, want := range map[string]string{
+		"yaml.load": "load", "github.com/golang-jwt/jwt/v5.*Parser.ParseUnverified": "ParseUnverified",
+		"yaml.constructor.(FullConstructor).construct_python_object": "construct_python_object",
+		"app/index.<module>": "", "body-parser/lib/types/urlencoded.queryparse@146:10": "", "main": "main",
+	} {
+		if got := shortName(name); got != want {
+			t.Errorf("shortName(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

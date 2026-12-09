@@ -50,6 +50,10 @@ func TestSourceExcerptsWindow(t *testing.T) {
 			t.Errorf("focus %d: %+v (%s), want %+v", tc.focus, got, why, tc.want)
 		}
 	}
+	t.Chdir(root)
+	if got, why := NewSourceExcerpts([]string{"."}, nil).Excerpt("a.py", 1); got == nil {
+		t.Errorf("a relative root and path: %s", why)
+	}
 	if _, why := x.Excerpt(path, 11); why != ExcerptOutOfRange {
 		t.Errorf("line 11: %q, want out_of_range", why)
 	}

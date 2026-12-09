@@ -4,8 +4,11 @@
 package vulnreach
 
 import (
+	"cmp"
+	"os"
 	"path/filepath"
 	"strings"
+	"unicode"
 
 	gf "github.com/scanoss/reach/graphfrag"
 )
@@ -143,19 +146,79 @@ func AttachExcerpts(verdicts []AdvisoryVerdict, dir func(component string) strin
 		for _, c := range v.CallChains {
 			for i := range c.Frames {
 				f := &c.Frames[i]
-				path := ""
-				if d := dirs[f.Component]; d != "" && f.File != "" {
-					path = f.File
-					if !filepath.IsAbs(path) {
-						path = filepath.Join(d, filepath.FromSlash(path))
-					}
-				}
 				focus := f.CallSiteLine
 				if focus == 0 {
 					focus = f.Line
 				}
-				f.Excerpt, f.ExcerptUnavailable = src.Excerpt(path, focus)
+				f.Excerpt, f.ExcerptUnavailable = src.Excerpt(localPath(src, dirs[f.Component], f), focus)
 			}
 		}
 	}
+}
+
+// localPath is the file of frame f under dir, "" when there is none. A graph built
+// elsewhere names a dependency's files as the archive it was built from lays them out
+// (lib/yaml/__init__.py in PyYAML's sdist, golang-jwt/jwt/v5@v5.2.1/parser.go in a
+// module zip), not as they are installed here. So when the path is not under dir as
+// written, the longest suffix of it that is names the file, provided the frame's
+// function is declared on its line there: the installed file may be another variant
+// with other line numbers.
+func localPath(src *gf.SourceExcerpts, dir string, f *Frame) string {
+	if dir == "" || f.File == "" {
+		return ""
+	}
+	if filepath.IsAbs(f.File) {
+		return f.File
+	}
+	parts := strings.Split(filepath.ToSlash(filepath.Clean(filepath.FromSlash(f.File))), "/")
+	if parts[0] == ".." {
+		return ""
+	}
+	whole := filepath.Join(dir, filepath.FromSlash(f.File))
+	if regular(whole) {
+		return whole
+	}
+	for i := 1; i < len(parts); i++ {
+		path := filepath.Join(dir, filepath.Join(parts[i:]...))
+		if !regular(path) {
+			continue
+		}
+		if declares(src, path, f) {
+			return path
+		}
+		return ""
+	}
+	return ""
+}
+
+func regular(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular()
+}
+
+// declares reports whether f's function name is on line f.Line of path. A name the
+// check cannot read (an anonymous function, a module body) passes.
+func declares(src *gf.SourceExcerpts, path string, f *Frame) bool {
+	name := shortName(cmp.Or(f.Name, f.Function))
+	if name == "" {
+		return true
+	}
+	x, _ := src.Excerpt(path, f.Line)
+	return x != nil && strings.Contains(x.Lines[x.FocusLine-x.StartLine], name)
+}
+
+// shortName is the last identifier of a function name ("load" of "yaml.load",
+// "ParseUnverified" of "jwt/v5.*Parser.ParseUnverified"), "" when that is no plain
+// identifier ("<module>", "queryparse@146:10").
+func shortName(name string) string {
+	if i := strings.LastIndexAny(name, "./"); i >= 0 {
+		name = name[i+1:]
+	}
+	name = strings.TrimSuffix(strings.TrimPrefix(name, "("), ")")
+	for _, r := range name {
+		if r != '_' && r != '$' && !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			return ""
+		}
+	}
+	return name
 }
