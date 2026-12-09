@@ -6,6 +6,7 @@ package vulnreach
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -30,9 +31,17 @@ const (
 )
 
 // Target is a function an advisory marks as vulnerable, by graph function key.
+// A C or C++ target names the function by its link name (C) or qualified
+// name (C++, "(ns::Class).method" with an optional "#arity") and the file
+// that defines it in the upstream repository, because a graph key depends on
+// where the component's copy sits.
 type Target struct {
 	Function string
 	Role     string
+	// File is the path of the file that defines the function, relative to
+	// the root of the upstream repository (lib/lz4.c). Set on C and C++
+	// targets, empty otherwise.
+	File string
 	// The fields below are the generator's validation record (vuln_rules
 	// internal/validate). They are optional; a target without them was not
 	// checked against a graph.
@@ -67,11 +76,24 @@ type Provenance struct {
 	Partial bool
 	// Unvalidated says no graph was available to check the targets.
 	Unvalidated bool
+	// GitRanges are the advisory's GIT ranges the affected versions were
+	// classified from, kept as provenance (C and C++ cards).
+	GitRanges []GitRange
 	// NoSink, when set, says the advisory was analysed and has no
 	// function-level sink (a dependency bump, a build or configuration
 	// change), and why. Such a card has no targets and is reported
 	// NotAnalyzed with ReasonNoSink.
 	NoSink string
+}
+
+// GitRange is one OSV GIT range of an advisory: the repository and its
+// commit events.
+type GitRange struct {
+	Repo         string
+	Introduced   string
+	Fixed        string
+	LastAffected string
+	Limit        string
 }
 
 // Card is one advisory.
@@ -155,6 +177,17 @@ func parseCard(rec cardmatch.RuleRecord) (*Card, error) {
 	if c.Affected, err = parseAffected("affected", rec.Extra["affected"]); err != nil {
 		return nil, err
 	}
+	if v, ok := rec.Extra["versions"]; ok && v != nil {
+		// The classified universe of an ecosystem without a version
+		// ordering (pkg:github): a version in it the affected list does not
+		// name is not affected; one outside it is unknown.
+		if c.Affected.Universe, err = versionList("versions", v); err != nil {
+			return nil, err
+		}
+		if len(c.Affected.Universe) == 0 {
+			return nil, errAt("versions", "want at least one version")
+		}
+	}
 	if c.Targets, err = parseTargets("targets", rec.Extra["targets"]); err != nil {
 		return nil, err
 	}
@@ -223,7 +256,67 @@ func parseProvenance(meta map[string]any) (Provenance, error) {
 	if p.FixCommits, err = stringList(MetadataKey+".fix_commits", meta["fix_commits"]); err != nil {
 		return p, err
 	}
+	if p.GitRanges, err = parseGitRanges(MetadataKey+".git_ranges", meta["git_ranges"]); err != nil {
+		return p, err
+	}
 	return p, nil
+}
+
+// versionList reads a list of versions. Each must be a quoted string: a
+// bare 1.10 is a float in YAML and reads back as 1.1.
+func versionList(path string, v any) ([]string, error) {
+	list, ok := v.([]any)
+	if !ok {
+		return nil, errAt(path, "want a list, got %s", describe(v))
+	}
+	out := make([]string, len(list))
+	for i, item := range list {
+		s, ok := item.(string)
+		if !ok || strings.TrimSpace(s) == "" {
+			return nil, errAt(fmt.Sprintf("%s[%d]", path, i), "want a quoted version string, got %s", describe(item))
+		}
+		out[i] = strings.TrimSpace(s)
+	}
+	return out, nil
+}
+
+var gitRangeKeys = []string{"repo", "introduced", "fixed", "last_affected", "limit"}
+
+// parseGitRanges reads the provenance list of GIT ranges: mappings of repo
+// and commit events, every value a string.
+func parseGitRanges(path string, v any) ([]GitRange, error) {
+	if v == nil {
+		return nil, nil
+	}
+	list, ok := v.([]any)
+	if !ok {
+		return nil, errAt(path, "want a list, got %s", describe(v))
+	}
+	out := make([]GitRange, 0, len(list))
+	for i, item := range list {
+		p := fmt.Sprintf("%s[%d]", path, i)
+		m, ok := item.(map[string]any)
+		if !ok {
+			return nil, errAt(p, "want a mapping, got %s", describe(item))
+		}
+		fields := map[string]string{}
+		for key, val := range m {
+			if !slices.Contains(gitRangeKeys, key) {
+				return nil, errAt(p+"."+key, "unknown key: want %s", strings.Join(gitRangeKeys, ", "))
+			}
+			s, ok := val.(string)
+			if !ok {
+				return nil, errAt(p+"."+key, "want a string, got %s", describe(val))
+			}
+			fields[key] = s
+		}
+		if fields["repo"] == "" {
+			return nil, errAt(p+".repo", "the repository is required")
+		}
+		out = append(out, GitRange{Repo: fields["repo"], Introduced: fields["introduced"], Fixed: fields["fixed"],
+			LastAffected: fields["last_affected"], Limit: fields["limit"]})
+	}
+	return out, nil
 }
 
 var affectedItemKeys = map[string]bool{"type": true, "introduced": true, "fixed": true, "last_affected": true, "limit": true, "events": true, "versions": true}
@@ -360,7 +453,7 @@ func parseTargets(path string, v any) ([]Target, error) {
 		}
 		for key := range m {
 			if !targetKeys[key] {
-				return nil, errAt(p+"."+key, "unknown key: want function, role, as_generated, resolution, resolved, reason or candidates")
+				return nil, errAt(p+"."+key, "unknown key: want function, file, role, as_generated, resolution, resolved, reason or candidates")
 			}
 		}
 		fn, _ := m["function"].(string)
@@ -371,11 +464,17 @@ func parseTargets(path string, v any) ([]Target, error) {
 		if role != RoleRootCause && role != RoleTrigger {
 			return nil, errAt(p+".role", "want %s or %s, got %q", RoleRootCause, RoleTrigger, role)
 		}
-		if seen[fn] {
+		file, isString := m["file"].(string)
+		if _, has := m["file"]; has && (!isString || file == "") {
+			return nil, errAt(p+".file", "want a file path, got %s", describe(m["file"]))
+		}
+		// Two C statics of one name in two files are two targets.
+		id := fn + "\x00" + file
+		if seen[id] {
 			return nil, errAt(p+".function", "%q is listed twice", fn)
 		}
-		seen[fn] = true
-		t := Target{Function: fn, Role: role}
+		seen[id] = true
+		t := Target{Function: fn, Role: role, File: file}
 		t.AsGenerated, _ = m["as_generated"].(string)
 		t.Resolution, _ = m["resolution"].(string)
 		t.Reason, _ = m["reason"].(string)
@@ -393,13 +492,13 @@ func parseTargets(path string, v any) ([]Target, error) {
 
 // targetKeys are the keys a target mapping may carry.
 var targetKeys = map[string]bool{
-	"function": true, "role": true, "as_generated": true, "resolution": true,
+	"function": true, "file": true, "role": true, "as_generated": true, "resolution": true,
 	"resolved": true, "reason": true, "candidates": true,
 }
 
 // CardmatchOptions are the cardmatch options vulnerability cards load with.
 func CardmatchOptions() cardmatch.Options {
-	return cardmatch.Options{MetadataKey: MetadataKey, ExtraRuleKeys: []string{"affected", "targets", "conditions"}}
+	return cardmatch.Options{MetadataKey: MetadataKey, ExtraRuleKeys: []string{"affected", "versions", "targets", "conditions"}}
 }
 
 // CardSet is the cards of a cards directory.

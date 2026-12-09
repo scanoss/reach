@@ -24,8 +24,8 @@ application call sites ─────────┴──▶ appreach.Closure.
 ## Card schema
 
 A card file is a `scanoss-cards/3` file ([CARDMATCH.md](CARDMATCH.md)) loaded
-with `Options{MetadataKey: "vuln", ExtraRuleKeys: ["affected", "targets",
-"conditions"]}` (`vulnreach.CardmatchOptions`). One rule is one advisory of one
+with `Options{MetadataKey: "vuln", ExtraRuleKeys: ["affected", "versions",
+"targets", "conditions"]}` (`vulnreach.CardmatchOptions`). One rule is one advisory of one
 package. Files live at `cards/<language>/<ecosystem>/<package>/<ADVISORY>.cards`.
 
 ```yaml
@@ -69,6 +69,7 @@ card is invalid reads as having none.
 | `purl` | yes | The package, without a version (`@` is an error). |
 | `severity`, `message` | no | Carried to the report. |
 | `affected` | yes | A list of intervals, see below. |
+| `versions` | no | For `pkg:github` (C and C++): every version the affected list was classified against, see [GitHub components](#github-components-c-and-c). |
 | `targets` | yes, unless `vuln.partial: true` | Functions that carry the flaw, by graph function key, with a `role`. |
 | `conditions` | no | The condition tree. Absent: the flaw is exploitable whenever a target runs. |
 | `vuln.id` | yes | Advisory id. |
@@ -77,6 +78,7 @@ card is invalid reads as having none.
 | `vuln.validated_against` | no | `purl@version` of the graph the targets were resolved against when the card was made. |
 | `vuln.partial` | no | Some targets the generator found did not resolve; the card may miss part of the flaw. |
 | `vuln.unvalidated` | no | No graph was available to check the targets. |
+| `vuln.git_ranges` | no | Provenance: the advisory's OSV GIT ranges the affected versions were classified from, `[{repo, introduced, fixed, last_affected, limit}]`, `repo` required. |
 
 Keys inside `vuln:` that this package does not know are ignored (provenance
 may grow); unknown keys in `affected`, `targets` and `conditions` are errors.
@@ -102,6 +104,34 @@ pre, post and dev releases, local segments); Maven uses a port of
 `GIT` range, a version that does not parse, an event that does not parse, or
 an ecosystem without an ordering is unknown, never "not affected".
 
+#### GitHub components (C and C++)
+
+A C or C++ component is a repository, `pkg:github/<owner>/<repo>`, and its
+versions are the SCANOSS spellings of tags and short commit hashes, which
+have no ordering. Such a card lists each affected version as a point
+interval and names, in the rule-level `versions`, every version it
+classified:
+
+```yaml
+    purl: pkg:github/lz4/lz4
+    affected:
+      - {introduced: "1.9.2", last_affected: "1.9.2"}
+      - {introduced: "1.9.3", last_affected: "1.9.3"}
+    versions: ["1.8.2", "1.9.2", "1.9.3", "1.9.4"]
+    targets:
+      - {function: LZ4_decompress_generic, file: lib/lz4.c, role: root_cause}
+    vuln:
+      id: CVE-2021-3520
+      git_ranges: [{repo: github.com/lz4/lz4, introduced: "641b453", fixed: "5ff8396"}]
+```
+
+A version is affected when a point interval or a `{versions: [...]}` item
+names it, not affected when `versions` holds it and nothing names it, and
+unknown otherwise: a version newer than the card was never classified. Any
+interval that is not a point (`fixed`, `limit`, `GIT`) cannot be read
+without an ordering, so with one present an unnamed version is unknown.
+Files live at `cards/c/github/<owner>/<repo>/` and `cards/cpp/github/...`.
+
 ### `targets`
 
 `function` is a function key of the stitched graph (`pkg.(Type).method#arity`
@@ -110,6 +140,14 @@ arity: use the keys of the graph the card is validated against). `role`:
 
 - `root_cause`: the function that holds the flaw.
 - `trigger`: a function callers use to reach it (the public API).
+
+A C or C++ target also has `file`: the path of the defining file from the
+root of the upstream repository (`lib/lz4.c`). A graph key depends on where
+the component's copy sits (`lz4.X` in the repository, `myapp/third_party/lz4/lib.X`
+vendored), so such a target names the function instead: its C link name, or
+its C++ qualified name (`(ns::Class).method` or `ns::Class::method`, with an
+optional `#arity`). Two targets may share a function name in different
+files (two `static` functions).
 
 The generator (scanoss/vuln_rules) also writes its validation record on each
 target. These keys are optional and informational, except `resolved`:

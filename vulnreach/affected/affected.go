@@ -26,6 +26,11 @@ const (
 	PyPI   Ecosystem = "PyPI"
 	Maven  Ecosystem = "Maven"
 	Crates Ecosystem = "crates.io"
+	// GitHub is a repository named by pkg:github/<owner>/<repo>, which C and
+	// C++ components are. Its versions (SCANOSS spellings of tags, short
+	// commit hashes) have no ordering: an advisory lists them one by one
+	// and names the universe it classified (Affected.Universe).
+	GitHub Ecosystem = "GitHub"
 )
 
 // ParseEcosystem reads an OSV ecosystem name or a purl type.
@@ -41,6 +46,8 @@ func ParseEcosystem(name string) (Ecosystem, bool) {
 		return Maven, true
 	case "crates.io", "cargo":
 		return Crates, true
+	case "github":
+		return GitHub, true
 	}
 	return "", false
 }
@@ -72,6 +79,11 @@ type Affected struct {
 	// Versions are versions the advisory lists one by one. OSV keeps them
 	// beside ranges, as a union.
 	Versions []string `json:"versions,omitempty" yaml:"versions,omitempty"`
+	// Universe, for an ecosystem without a version ordering (GitHub), is
+	// every version the advisory was classified against. A version in it
+	// that no range or listed version names is not affected; a version
+	// outside it was never classified and is Unknown.
+	Universe []string `json:"universe,omitempty" yaml:"universe,omitempty"`
 }
 
 // Status is whether a version is affected.
@@ -133,6 +145,9 @@ func (e Event) fields() int {
 // answer Unknown unless another one proves it affected.
 func (a Affected) Contains(eco Ecosystem, version string) Status {
 	version = strings.TrimSpace(version)
+	if eco == GitHub {
+		return a.containsEnumerated(version)
+	}
 	cmp, ok := comparatorFor(eco)
 	if !ok {
 		return Unknown
@@ -162,6 +177,63 @@ func (a Affected) Contains(eco Ecosystem, version string) Status {
 		return Unknown
 	}
 	return NotAffected
+}
+
+// containsEnumerated decides a version of an ecosystem without an ordering
+// by name alone: affected when a listed version or a point range
+// ({introduced: v, last_affected: v}) names it, not affected when the
+// universe holds it and no range could hold it, else Unknown.
+func (a Affected) containsEnumerated(version string) Status {
+	if version == "" {
+		return Unknown
+	}
+	for _, v := range a.Versions {
+		if strings.TrimSpace(v) == version {
+			return InRange
+		}
+	}
+	undecided := false
+	for _, r := range a.Ranges {
+		point, ok := r.point()
+		switch {
+		case !ok:
+			// An interval with no ordering to read it by may hold the version.
+			undecided = true
+		case point == version:
+			return InRange
+		}
+	}
+	if undecided {
+		return Unknown
+	}
+	for _, v := range a.Universe {
+		if strings.TrimSpace(v) == version {
+			return NotAffected
+		}
+	}
+	return Unknown
+}
+
+// point is the one version of a range that opens and closes on it
+// ({introduced: v, last_affected: v}), as enumerated advisories list each
+// affected version.
+func (r Range) point() (string, bool) {
+	if r.Type == TypeGit || len(r.Events) != 2 {
+		return "", false
+	}
+	var introduced, last string
+	for _, e := range r.Events {
+		switch {
+		case e.Introduced != "":
+			introduced = e.Introduced
+		case e.LastAffected != "":
+			last = e.LastAffected
+		}
+	}
+	if introduced == "" || introduced == "0" || introduced != last {
+		return "", false
+	}
+	return strings.TrimSpace(introduced), true
 }
 
 // contains reports whether version lies in the range.

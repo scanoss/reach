@@ -187,3 +187,85 @@ func TestParseEcosystem(t *testing.T) {
 		t.Error("gem parsed")
 	}
 }
+
+func TestParseEcosystemGitHub(t *testing.T) {
+	for _, name := range []string{"github", "GitHub", " github "} {
+		if eco, ok := ParseEcosystem(name); !ok || eco != GitHub {
+			t.Errorf("ParseEcosystem(%q) = %q, %v", name, eco, ok)
+		}
+	}
+}
+
+// A GitHub advisory names its affected versions one by one, as point ranges
+// in SCANOSS spelling, and the universe it classified. A version is affected
+// when named, not affected when classified and not named, and unknown when
+// never classified: a SCANOSS version newer than the card must not read safe.
+func TestContainsGitHubEnumerated(t *testing.T) {
+	point := func(v string) Range {
+		return Range{Type: TypeEcosystem, Events: []Event{{Introduced: v}, {LastAffected: v}}}
+	}
+	lz4 := Affected{
+		Ranges:   []Range{point("1.9.3"), point("1.9.2")},
+		Versions: []string{"0774d05"},
+		Universe: []string{"1.8.2", "1.9.0", "1.9.1", "1.9.2", "1.9.3", "1.9.4", "1.10.0", "0774d05", "8301a21"},
+	}
+	for _, tc := range []struct {
+		version string
+		want    Status
+	}{
+		{"1.9.3", InRange},
+		{" 1.9.2 ", InRange},
+		{"0774d05", InRange},
+		{"1.9.4", NotAffected},
+		{"1.8.2", NotAffected},
+		{"8301a21", NotAffected},
+		{"1.10.1", Unknown}, // newer than the card: never classified
+		{"v1.9.3", Unknown}, // not the SCANOSS spelling
+		{"", Unknown},
+	} {
+		if got := lz4.Contains(GitHub, tc.version); got != tc.want {
+			t.Errorf("Contains(GitHub, %q) = %v, want %v", tc.version, got, tc.want)
+		}
+	}
+
+	// Without a universe nothing is provably not affected.
+	noUniverse := Affected{Ranges: []Range{point("1.9.3")}}
+	if got := noUniverse.Contains(GitHub, "1.9.4"); got != Unknown {
+		t.Errorf("no universe: 1.9.4 = %v, want unknown", got)
+	}
+	if got := noUniverse.Contains(GitHub, "1.9.3"); got != InRange {
+		t.Errorf("no universe: 1.9.3 = %v, want affected", got)
+	}
+
+	// An interval cannot be read without an ordering: a classified version
+	// it might hold is unknown, not not-affected.
+	interval := Affected{
+		Ranges:   []Range{{Type: TypeEcosystem, Events: []Event{{Introduced: "1.9.0"}, {Fixed: "1.9.4"}}}},
+		Universe: []string{"1.9.2", "1.9.4"},
+	}
+	if got := interval.Contains(GitHub, "1.9.2"); got != Unknown {
+		t.Errorf("interval: 1.9.2 = %v, want unknown", got)
+	}
+	git := Affected{
+		Ranges:   []Range{{Type: TypeGit, Events: []Event{{Introduced: "641b453"}, {Fixed: "5ff8396"}}}},
+		Universe: []string{"1.9.2"},
+	}
+	if got := git.Contains(GitHub, "1.9.2"); got != Unknown {
+		t.Errorf("GIT range: 1.9.2 = %v, want unknown", got)
+	}
+}
+
+// The universe is read only for GitHub: an ordered ecosystem keeps deciding by
+// its ranges.
+func TestContainsOrderedIgnoresUniverse(t *testing.T) {
+	a := Affected{
+		Ranges:   []Range{{Type: TypeEcosystem, Events: []Event{{Introduced: "0"}, {Fixed: "1.0.0"}}}},
+		Universe: []string{"0.5.0"},
+	}
+	if got := a.Contains(NPM, "2.0.0"); got != NotAffected {
+		t.Errorf("npm 2.0.0 = %v, want not affected", got)
+	}
+	if got := a.Contains(NPM, "0.5.0"); got != InRange {
+		t.Errorf("npm 0.5.0 = %v, want affected", got)
+	}
+}

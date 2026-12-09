@@ -110,6 +110,13 @@ func TestCardErrors(t *testing.T) {
 		{"arg no values", "vuln.X-1", validBody + "    conditions: {arg_value: {target: t, index: 0}}\n", "at least one of in and not_in"},
 		{"arg bad outcome", "vuln.X-1", validBody + "    conditions: {arg_value: {target: t, index: 0, in: [a], if_absent: maybe}}\n", "conditions.arg_value.if_absent"},
 		{"arg unknown key", "vuln.X-1", validBody + "    conditions: {arg_value: {target: t, index: 0, in: [a], regex: x}}\n", "conditions.arg_value.regex: unknown key"},
+		{"empty file", "vuln.X-1", strings.Replace(validBody, "role: trigger}", `role: trigger, file: ""}`, 1), "targets[0].file: want a file path"},
+		{"file not a string", "vuln.X-1", strings.Replace(validBody, "role: trigger}", "role: trigger, file: [a]}", 1), "targets[0].file: want a file path"},
+		{"dup native target", "vuln.X-1", strings.Replace(validBody, "role: trigger}]", "role: trigger, file: a.c}, {function: \"acme.(run)#1\", file: a.c, role: root_cause}]", 1), "targets[1].function"},
+		{"empty versions", "vuln.X-1", validBody + "    versions: []\n", "versions: want at least one version"},
+		{"versions not strings", "vuln.X-1", validBody + "    versions: [\"1.0\", 1.10]\n", "versions[1]: want a quoted version string, got a number"},
+		{"git range no repo", "vuln.X-1", strings.Replace(validBody, "vuln: {id: X-1}", "vuln: {id: X-1, git_ranges: [{fixed: abc}]}", 1), "vuln.git_ranges[0].repo: the repository is required"},
+		{"git range unknown key", "vuln.X-1", strings.Replace(validBody, "vuln: {id: X-1}", "vuln: {id: X-1, git_ranges: [{repo: r, until: abc}]}", 1), "vuln.git_ranges[0].until: unknown key"},
 		{"negative index", "vuln.X-1", validBody + "    conditions: {arg_value: {target: t, index: -1, in: [a]}}\n", "index: want a non-negative integer"},
 	}
 	for _, tc := range cases {
@@ -232,5 +239,92 @@ func TestRuleIDDefinedTwiceIsRefused(t *testing.T) {
 	}
 	if _, err := LoadDir(dir); err == nil || !strings.Contains(err.Error(), "defined twice") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// A C card names a pkg:github component, its affected versions in SCANOSS
+// spelling with the universe they were classified from, and targets by link
+// name and upstream file.
+func TestLoadNativeCard(t *testing.T) {
+	set, err := LoadDir("testdata/native-cards")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(set.Invalid) != 0 || len(set.Cards) != 1 {
+		t.Fatalf("cards = %d, invalid = %v", len(set.Cards), set.Invalid)
+	}
+	c := set.Cards[0]
+	if c.Advisory != "CVE-2021-3520" || c.PURL != "pkg:github/lz4/lz4" || c.Severity != "CRITICAL" {
+		t.Errorf("identity = %+v", c)
+	}
+	want := []Target{
+		{Function: "LZ4_decompress_generic", File: "lib/lz4.c", Role: RoleRootCause},
+		{Function: "LZ4_decompress_safe", File: "lib/lz4.c", Role: RoleTrigger},
+	}
+	if len(c.Targets) != len(want) || c.Targets[0] != want[0] || c.Targets[1] != want[1] {
+		t.Errorf("targets = %+v", c.Targets)
+	}
+	if len(c.Provenance.GitRanges) != 1 || c.Provenance.GitRanges[0] != (GitRange{Repo: "github.com/lz4/lz4", Introduced: "641b453", Fixed: "5ff8396"}) {
+		t.Errorf("git ranges = %+v", c.Provenance.GitRanges)
+	}
+	eco := ecosystemOf(c.PURL)
+	if eco != affected.GitHub {
+		t.Fatalf("ecosystem of %s = %q", c.PURL, eco)
+	}
+	for version, status := range map[string]affected.Status{
+		"1.9.3": affected.InRange, "1.9.2": affected.InRange, "1.9.4": affected.NotAffected,
+		"1.8.2": affected.NotAffected, "1.10.0": affected.Unknown,
+	} {
+		if got := c.Affected.Contains(eco, version); got != status {
+			t.Errorf("%s = %v, want %v", version, got, status)
+		}
+	}
+	in, unknown, out := CardsAffecting(set.Cards, eco, "1.10.0")
+	if len(in) != 0 || len(unknown) != 1 || len(out) != 0 {
+		t.Errorf("1.10.0: in %d, unknown %d, out %d; an unclassified version is unknown", len(in), len(unknown), len(out))
+	}
+}
+
+// One cards directory holds the ecosystems side by side: a C card under
+// cards/c/github and a Python one load together.
+func TestLoadDirMixedLanguages(t *testing.T) {
+	dir := t.TempDir()
+	for _, f := range []struct{ from, to string }{
+		{"testdata/native-cards/c/github/lz4/lz4/CVE-2021-3520.cards", "cards/c/github/lz4/lz4/CVE-2021-3520.cards"},
+		{"testdata/cards/python/pyyaml/GHSA-8q59-q68h-6hv4.cards", "cards/python/pyyaml/GHSA-8q59-q68h-6hv4.cards"},
+	} {
+		data, err := os.ReadFile(f.from)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, f.to)
+		if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set, err := LoadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(set.Invalid) != 0 || len(set.Cards) != 2 {
+		t.Fatalf("cards = %d, invalid = %v", len(set.Cards), set.Invalid)
+	}
+	if len(set.ForPurl("pkg:github/lz4/lz4")) != 1 || len(set.ForPurl("pkg:pypi/pyyaml")) != 1 {
+		t.Error("ForPurl")
+	}
+}
+
+func TestNativeTargetsOfOneNameInTwoFiles(t *testing.T) {
+	body := strings.Replace(validBody, `    targets: [{function: "acme.(run)#1", role: trigger}]`,
+		`    targets: [{function: helper, file: lib/a.c, role: root_cause}, {function: helper, file: lib/b.c, role: root_cause}]`, 1)
+	set, err := loadOne(t, "vuln.X-1", body)
+	if err != nil || len(set.Cards) != 1 {
+		t.Fatalf("set = %+v, err = %v", set, err)
+	}
+	if ts := set.Cards[0].Targets; len(ts) != 2 || ts[0].File != "lib/a.c" || ts[1].File != "lib/b.c" {
+		t.Errorf("targets = %+v", ts)
 	}
 }
