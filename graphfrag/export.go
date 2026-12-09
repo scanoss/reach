@@ -529,7 +529,12 @@ const SchemaVersion = "graph-fragment-1.41"
 // argument does not rule out), an enum constant passing null (null joins the
 // accessor's set), and an enum nested in a class named by its simple name.
 // A variadic constructor leaves the set unresolved.
-const GraphAlgoVersion = "graph-algo-45"
+//
+// graph-algo-46: a Java static final constant a type inherits from a source
+// superclass or interface folds like one it declares: a bare `NAME` in a
+// subclass (or `Sub.NAME`) becomes the FIELD with its literal, the nearest
+// supertype first. A stored graph keeps the bare name as an EXPRESSION.
+const GraphAlgoVersion = "graph-algo-46"
 
 // GraphFragmentExport is the on-the-wire JSON shape emitted by
 // `crypto-finder scan --export-graph-fragment` for a single component. It is a

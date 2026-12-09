@@ -189,6 +189,7 @@ func recordJavaStringConstants(member *sitter.Node, src []byte, analysis *FileAn
 			DeclaredType: declaredType,
 			FilePath:     analysis.FilePath,
 			Line:         int(declarator.StartPoint().Row) + 1,
+			javaPrivate:  javaHasModifier(member, src, "private"),
 		})
 		if !ok {
 			continue

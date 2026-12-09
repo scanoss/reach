@@ -32,6 +32,9 @@ type NamedValue struct {
 	// unresolvable marks a key that two source files declare differently, or
 	// that a file may write at runtime.
 	unresolvable bool
+	// javaPrivate marks a Java constant declared private: a subclass does
+	// not inherit it.
+	javaPrivate bool
 }
 
 // NamedValueWrite is a NamedValue key a file may change at runtime: through
