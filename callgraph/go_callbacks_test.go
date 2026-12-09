@@ -108,14 +108,14 @@ func viaLiteral(g *errgroup.Group) {
 			want: []string{"app.start -> app.task", "app.start -> app.tick"},
 		},
 		{
-			name: "unknown registrar",
+			name: "any registrar: the callee holds the value to call it",
 			source: `func reg(f func()) { f() }
 
 func start() {
 	reg(job)
 }
 `,
-			not: []string{"app.start -> app.job"},
+			want: []string{"app.start -> app.job"},
 		},
 		{
 			name: "function literal and call result arguments",
@@ -164,16 +164,24 @@ func start() {
 			not: []string{"app.start -> app.job"},
 		},
 		{
-			name: "method value is left unresolved",
+			name: "method value on a value of a declared type",
 			source: `type T struct{}
 
 func (T) m() {}
 
+type P struct{}
+
+func (*P) n() {}
+
 func start(t T) {
 	once.Do(t.m)
+	p := &P{}
+	reg(p.n)
 }
+
+func reg(f func()) { f() }
 `,
-			not: []string{"app.start -> app.(T).m"},
+			want: []string{"app.start -> app.(T).m", "app.start -> app.(*P).n"},
 		},
 	}
 	for _, tc := range tests {

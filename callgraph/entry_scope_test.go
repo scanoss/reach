@@ -152,9 +152,10 @@ func digest(data []byte) []byte { s := sha256.Sum256(data); return s[:] }
 	}
 }
 
-// TestUncalledRoots_GoFunctionValueStaysARoot: a function handed out as a
-// value has no call edge; it is not dead code.
-func TestUncalledRoots_GoFunctionValueStaysARoot(t *testing.T) {
+// TestUncalledRoots_GoFunctionValueIsReachedFromItsRegistrar: a function
+// handed out as a value has no call edge, but the code that hands it over
+// reaches it.
+func TestUncalledRoots_GoFunctionValueIsReachedFromItsRegistrar(t *testing.T) {
 	t.Parallel()
 	trace := scopeCase{ecosystem: "go", parser: goParser, target: "digest", files: map[string]string{
 		"go.mod": goMod,
@@ -173,13 +174,17 @@ func onStart() { digest(nil) }
 func digest(data []byte) []byte { s := sha256.Sum256(data); return s[:] }
 `,
 	}}.trace(t)
-	wantNoCallersRoot(t, trace, "onStart")
-	// onStart survived the dead-code judgement of a module with an entry
-	// point: something may run it, so the finding is not reached only from
-	// code nothing calls.
-	if trace.NoCallersOnly {
-		t.Error("NoCallersOnly = true, want false for a root the dead-code judgement kept")
+	// main hands onStart to register, which keeps it to call: the value is
+	// a reference from main, so the finding is reached from main itself.
+	for _, chain := range trace.Chains {
+		if BaseFunctionName(chain.Steps[0].Function.Name) == "main" {
+			if trace.NoCallersOnly {
+				t.Error("NoCallersOnly = true, want false: main reaches the finding")
+			}
+			return
+		}
 	}
+	t.Fatalf("chains rooted at %v, want one rooted at main", rootNames(trace))
 }
 
 // TestUncalledRoots_GoInitIsARoot: the runtime runs init without a call.

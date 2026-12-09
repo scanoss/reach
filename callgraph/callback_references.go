@@ -91,6 +91,11 @@ func (b *Builder) indexCallbackReference(graph *CallGraph, callerKey string, cal
 		// would read it unreachable.
 		return
 	}
+	if _, declared := graph.Functions[key]; !declared && b.ecosystem == ecosystemGo && call.Callee.Type != "" {
+		// A Go method value names its receiver's type, T or *T, not the
+		// spelling the method is declared with.
+		key = goMethodOn(graph, call.Callee.Package+"."+call.Callee.Type, call.Callee.Name).String()
+	}
 	if _, declared := graph.Functions[key]; !declared {
 		if b.ecosystem != ecosystemPython {
 			return

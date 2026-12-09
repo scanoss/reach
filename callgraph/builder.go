@@ -17,6 +17,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+	"unicode"
 
 	"github.com/rs/zerolog/log"
 
@@ -3714,19 +3715,98 @@ func respellGoPointerReceivers(graph *CallGraph, ecosystem string) {
 
 // goFirstValueReturn picks the component of a declared return that carries the
 // value: the first non-error entry of a multi-value return, or the return
-// itself.
+// itself. Named results (`(cfg *Config, err error)`, `(a, b T)`) give their
+// types, not their names.
 func goFirstValueReturn(returnType string) string {
 	raw := strings.TrimSpace(returnType)
 	if !strings.HasPrefix(raw, "(") {
 		return raw
 	}
 	inner := strings.TrimSuffix(strings.TrimPrefix(raw, "("), ")")
-	for _, p := range strings.Split(inner, ",") {
-		if p = strings.TrimSpace(p); p != "" && p != "error" {
+	for _, p := range goResultTypes(splitTopLevelCommas(inner)) {
+		if p != "" && p != "error" {
 			return p
 		}
 	}
 	return ""
+}
+
+// goResultTypes returns the type of each result of a parenthesized result
+// list split at its top-level commas. Go never mixes named and unnamed
+// results, so one `name Type` entry makes the whole list named; then a bare
+// name takes the type of the next entry that states one (`a, b T`).
+func goResultTypes(parts []string) []string {
+	named := false
+	for _, p := range parts {
+		if _, _, ok := goNamedResult(p); ok {
+			named = true
+			break
+		}
+	}
+	out := make([]string, len(parts))
+	if !named {
+		for i, p := range parts {
+			out[i] = strings.TrimSpace(p)
+		}
+		return out
+	}
+	pending := 0
+	for i, p := range parts {
+		_, typ, ok := goNamedResult(p)
+		if !ok {
+			continue
+		}
+		for j := pending; j <= i; j++ {
+			out[j] = typ
+		}
+		pending = i + 1
+	}
+	return out
+}
+
+// goNamedResult splits `name Type` into its name and type; ok is false for a
+// bare type or a bare name.
+func goNamedResult(part string) (name, typ string, ok bool) {
+	part = strings.TrimSpace(part)
+	i := strings.IndexAny(part, " \t")
+	if i <= 0 {
+		return "", "", false
+	}
+	name, typ = part[:i], strings.TrimSpace(part[i:])
+	if typ == "" || goTypeKeywords[name] {
+		return "", "", false
+	}
+	for _, r := range name {
+		if r != '_' && !unicode.IsLetter(r) && !unicode.IsDigit(r) {
+			return "", "", false
+		}
+	}
+	return name, typ, true
+}
+
+// goTypeKeywords start a type literal that has a space in it (`chan T`,
+// `func() T`), which is no `name Type` pair.
+var goTypeKeywords = map[string]bool{"chan": true, "func": true, "map": true, "struct": true, "interface": true}
+
+// splitTopLevelCommas splits s at the commas outside any brackets, braces or
+// parentheses (`func(a, b int)` and `map[K]V` stay whole).
+func splitTopLevelCommas(s string) []string {
+	var parts []string
+	depth, start := 0, 0
+	for i, r := range s {
+		switch r {
+		case '(', '[', '{':
+			depth++
+		case ')', ']', '}':
+			depth--
+		case ',':
+			if depth == 0 {
+				parts = append(parts, s[start:i])
+				start = i + 1
+			}
+		}
+	}
+	return append(parts, s[start:])
 }
 
 // goContractMethod spells a method on a type the way the Go KBs key it:

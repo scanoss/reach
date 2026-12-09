@@ -211,7 +211,8 @@ func (s *goEntryScope) origin(expr *sitter.Node, depth int) goOrigin {
 		return s.selectorOrigin(expr, depth)
 	case goNodeCallExpression:
 		return s.origin(expr.ChildByFieldName(goFieldFunction), depth+1)
-	case goNodeCompositeLiteral, goNodeGenericType:
+	case goNodeCompositeLiteral, goNodeGenericType, goNodeTypeAssertion:
+		// `T{...}`, `G[T]`, and `x.(T)`: the type the expression states.
 		return s.origin(expr.ChildByFieldName(goFieldType), depth+1)
 	case goNodeUnaryExpression:
 		return s.origin(expr.ChildByFieldName("operand"), depth+1)

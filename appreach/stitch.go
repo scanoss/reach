@@ -215,6 +215,7 @@ func (c *Closure) Run(ctx context.Context, cfg RunConfig) (*Outcome, error) {
 		SelectorCalls:            cfg.SelectorCalls,
 		SuppressedSummaryOnly:    true,
 		EnteredComponents:        cfg.EnteredComponents,
+		GoPackageInit:            true,
 	})
 	if err != nil {
 		return nil, &RunError{Stage: "stitch", Err: err}

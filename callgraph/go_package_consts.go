@@ -48,6 +48,10 @@ type goPackageEntry struct {
 	conditional bool
 	kind        goDeclKind
 	value       string
+	// varType is a var's type as written, from its declaration (`var x T`)
+	// or the type its initializer states (`= &T{...}`, `= T(v)`); "" when
+	// neither names one.
+	varType string
 }
 
 // goPackageIndex lists, per package clause, every package-level name the .go
@@ -99,6 +103,45 @@ func (x *goPackageIndex) lookup(parser *sitter.Parser, file, pkg string, test bo
 		return "", false
 	}
 	return found.value, true
+}
+
+// varType resolves name, used in file, to the type of the package variable
+// of that name, with sameFile set when file declares it. It answers only when
+// exactly one file of the package built under every configuration declares
+// the name at package level, as a var whose type its declaration states.
+func (x *goPackageIndex) varType(parser *sitter.Parser, file, pkg string, test bool, name string) (typ string, sameFile, ok bool) {
+	x.once.Do(func() { x.build(parser) })
+	if x.unknown {
+		return "", false, false
+	}
+	var found *goPackageEntry
+	entries := x.byPackage[pkg][name]
+	for i := range entries {
+		e := &entries[i]
+		if e.test && !test {
+			continue
+		}
+		if found != nil {
+			return "", false, false
+		}
+		found = e
+	}
+	if found == nil || found.conditional || found.kind != goDeclVar || found.varType == "" {
+		return "", false, false
+	}
+	return found.varType, found.file == file, true
+}
+
+// goPackageVarType is the type a package-level var declaration states, read
+// while its tree is open.
+func goPackageVarType(d goDecl, src []byte) string {
+	if d.kind != goDeclVar || d.tuple || d.spec == nil {
+		return ""
+	}
+	if t := d.spec.ChildByFieldName(goFieldType); t != nil {
+		return strings.TrimSpace(t.Content(src))
+	}
+	return goSyntacticType(d.init, src)
 }
 
 func (x *goPackageIndex) build(parser *sitter.Parser) {
@@ -172,6 +215,7 @@ func (x *goPackageIndex) addFile(path, name string, root *sitter.Node, src []byt
 		for _, d := range decls {
 			names[ident] = append(names[ident], goPackageEntry{
 				file: path, test: test, conditional: conditional, kind: d.kind, value: d.value,
+				varType: goPackageVarType(d, src),
 			})
 		}
 	}
@@ -246,5 +290,17 @@ func (p *GoParser) bindCrossFile(filePath, pkg string) {
 			return "", false
 		}
 		return index.lookup(p.parser, file, pkg, test, name)
+	}
+	p.consts.packageVar = func(name string) string {
+		if pkg == "" || goUniverseValues[name] || goPredeclaredIdentifiers[name] {
+			return ""
+		}
+		typ, sameFile, ok := index.varType(p.parser, file, pkg, test, name)
+		if !ok || (!sameFile && strings.Contains(typ, ".")) {
+			// A type another file qualifies names that file's import, which
+			// this file may spell otherwise or not import at all.
+			return ""
+		}
+		return typ
 	}
 }
