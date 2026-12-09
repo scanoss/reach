@@ -62,7 +62,7 @@ func (b *Builder) recordNodePackageExports(graph *CallGraph, shapes *NodeShapes)
 	out := make(map[string]string)
 	conflict := make(map[string]bool)
 	for _, pkg := range pkgs {
-		for _, module := range nodePublicModules(pkg, b.nodePackageDirs[pkg], b.nodeRelativeLoaders) {
+		for _, module := range nodePublicModules(pkg, b.nodePackageDirs[pkg], b.nodeRelativeLoaders, b.nodeSourceFiles) {
 			r.publishModule(module, out, conflict)
 		}
 	}
@@ -71,7 +71,7 @@ func (b *Builder) recordNodePackageExports(graph *CallGraph, shapes *NodeShapes)
 	}
 	for _, pkg := range pkgs {
 		count := 0
-		for _, module := range nodePublicModules(pkg, b.nodePackageDirs[pkg], b.nodeRelativeLoaders) {
+		for _, module := range nodePublicModules(pkg, b.nodePackageDirs[pkg], b.nodeRelativeLoaders, b.nodeSourceFiles) {
 			names := nodeExportedNames(module.file, map[string]bool{}, 0)
 			names[nodeDefaultExport] = true
 			sorted := make([]string, 0, len(names))
@@ -180,11 +180,11 @@ func nodeExportedNames(file string, seen map[string]bool, depth int) map[string]
 // dir by a specifier: with package.json "exports", the subpaths it lists
 // (a pattern such as "./*" expanded over the files it matches); without, the
 // package itself through "main" (else index), each directory with an index
-// module, and each file that re-exports or requires a relative module at its
-// top level (loaders lists them). Any other file a caller names by its own
-// path needs no entry: what it exports it declares, keyed by that path
-// already.
-func nodePublicModules(pkg, dir string, loaders map[string]bool) []nodePublicModule {
+// module, each file that re-exports or requires a relative module at its
+// top level (loaders lists them), then the build's other files of the package
+// (files lists every file parsed): one may export a function under a name
+// other than its declaration's.
+func nodePublicModules(pkg, dir string, loaders, files map[string]bool) []nodePublicModule {
 	var manifest struct {
 		Exports json.RawMessage `json:"exports"`
 	}
@@ -195,7 +195,7 @@ func nodePublicModules(pkg, dir string, loaders map[string]bool) []nodePublicMod
 	if len(manifest.Exports) > 0 && string(manifest.Exports) != nodeLiteralNull {
 		var subpaths map[string]json.RawMessage
 		if json.Unmarshal(manifest.Exports, &subpaths) != nil || !nodeHasSubpathKeys(subpaths) {
-			if file := nodePackageEntry(dir, "."); file != "" {
+			if file := nodeParsedPackageEntry(dir, ".", files); file != "" {
 				out = append(out, nodePublicModule{spec: pkg, file: file})
 			}
 			return out
@@ -206,15 +206,15 @@ func nodePublicModules(pkg, dir string, loaders map[string]bool) []nodePublicMod
 		}
 		sort.Strings(keys)
 		for _, key := range keys {
-			target, ok := nodeConditionTarget(subpaths[key])
-			if !ok {
+			targets := nodeConditionTargets(subpaths[key])
+			if len(targets) == 0 {
 				continue
 			}
 			if strings.Contains(key, "*") {
-				out = append(out, nodeWildcardModules(pkg, dir, key, target, nodePublicModuleCap-len(out))...)
+				out = append(out, nodeWildcardModules(pkg, dir, key, targets[0], nodePublicModuleCap-len(out))...)
 				continue
 			}
-			if file := nodeSourceFile(dir, target); file != "" && nodeSourceFileName(file) {
+			if file := nodeParsedTarget(dir, targets, files); file != "" && nodeSourceFileName(file) {
 				out = append(out, nodePublicModule{spec: pkg + strings.TrimPrefix(key, "."), file: file})
 			}
 		}
@@ -224,7 +224,19 @@ func nodePublicModules(pkg, dir string, loaders map[string]bool) []nodePublicMod
 		out = append(out, nodePublicModule{spec: pkg, file: file})
 	}
 	out = append(out, nodeDirectoryIndexes(pkg, dir)...)
-	return append(out, nodeReExportingFiles(pkg, dir, loaders, nodePublicModuleCap-len(out))...)
+	out = append(out, nodeReExportingFiles(pkg, dir, loaders, nodePublicModuleCap-len(out))...)
+	// Any other file is public too: `require('acme/lib/patterns').path` of
+	// `exports.path = function makePathPattern` names a function its module
+	// declares under another name, which only this table joins. publishModule
+	// lists only the keys that differ, so a file that renames nothing adds
+	// nothing.
+	others := make(map[string]bool, len(files))
+	for file := range files {
+		if !loaders[file] {
+			others[file] = true
+		}
+	}
+	return append(out, nodeReExportingFiles(pkg, dir, others, nodePublicModuleCap-len(out))...)
 }
 
 // nodeReExportingFiles lists the package's files among loaders, other than

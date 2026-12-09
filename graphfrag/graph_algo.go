@@ -601,7 +601,27 @@ const rustGraphAlgoPrefix = "graph-algo-rs-"
 //     fallback for dynamic writes, bounded to the object written), and the
 //     exports list those functions under `[*]` (`express.(default()).[*]`),
 //     which a stitch reads for a member call no export names.
-const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "19"
+//
+// graph-algo-node-20: three library shapes an executable oracle (package
+// tests run against the installed library) found read unreachable while the
+// tests ran the function:
+//   - a package "exports" condition Node takes first may name a bundle the
+//     build skips as built output, which published no export of the
+//     package; the first condition target the build parsed is the entry
+//     instead (axios: `require` is dist/node/axios.cjs, `default` is
+//     ./index.js, whose default export is `bind(Axios.prototype.request,
+//     context)`);
+//   - a package without "exports" publishes every file the build parsed, not
+//     only its entry, directory indexes and relative loaders, so a function a
+//     deep module exports under another name joins its call
+//     (`require('robots-txt-guard/lib/patterns').path` is
+//     `exports.path = function makePathPattern`); only keys that differ are
+//     listed;
+//   - a call of a member of a parameter that no argument names
+//     (`conn._handle(p)`, in the function that takes conn or a closure of it)
+//     reaches what that function writes into the member (`conn._handle =
+//     handle`): mysql2's enableCompression.
+const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "20"
 
 // nodeGraphAlgoPrefix starts every Node graph algorithm id: a fragment
 // stamped with one is a Node graph.

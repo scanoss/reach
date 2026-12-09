@@ -114,6 +114,23 @@ pull requests.
   of the same stem keeps its extension in its key, so the written form is tried first).
   Stitch-time: stored graphs are unchanged, no graph algorithm id changes.
 
+- Node: three library shapes an executable oracle (package tests run against the installed
+  library, coverage compared with the verdict) found read unreachable while the tests ran the
+  function. Node graph algorithm id `graph-algo-node-20`; mining-time, so Node graphs re-mine.
+  - A package whose "exports" sends the condition Node takes first to a bundle the build skips
+    as built output (axios: `require` is `dist/node/axios.cjs`) published no export: the first
+    condition target the build parsed is the entry (`default` is `./index.js`). axios's default
+    export, `bind(Axios.prototype.request, context)`, now joins `require('axios')(..)`,
+    `axios.get(..)` and the ESM import.
+  - A package without "exports" publishes every file the build parsed, not only its entry,
+    directory indexes and relative loaders: `require('robots-txt-guard/lib/patterns').path(..)`
+    joins `exports.path = function makePathPattern`. Only keys that differ from the declaration
+    are listed (+18% exports on mathjs, unchanged on axios and mysql2; build time +3-10%).
+  - A call of a member of a parameter that no argument names (`conn._handle(p)`, in the
+    function that takes `conn` or a closure inside it) reaches what that function writes into
+    the member (`conn._handle = handle`): mysql2's `enableCompression` reaches
+    `handleCompressedPacket`.
+
 - Java: a `java.lang` type used without an import resolved to the file's own package, or to
   its first on-demand import, as an exact call: `throw new IllegalArgumentException(..)` in
   package `demo` called `demo.(IllegalArgumentException).<init>#1`. Every compilation unit

@@ -243,6 +243,15 @@ func (r *nodePackageCalls) entry(pkg, subpath string) string {
 // declared, otherwise "main" (or index) for the package itself and the file
 // the subpath names for any other.
 func nodePackageEntry(dir, subpath string) string {
+	return nodeParsedPackageEntry(dir, subpath, nil)
+}
+
+// nodeParsedPackageEntry is nodePackageEntry preferring a file the build
+// parsed: an "exports" condition Node takes first may name a bundle the build
+// skips as built output (axios's `require` is dist/node/axios.cjs), whose
+// exports then name nothing, while a later condition names the sources it
+// was bundled from (`default` is ./index.js). parsed nil prefers nothing.
+func nodeParsedPackageEntry(dir, subpath string, parsed map[string]bool) string {
 	var manifest struct {
 		Main    string          `json:"main"`
 		Exports json.RawMessage `json:"exports"`
@@ -251,11 +260,7 @@ func nodePackageEntry(dir, subpath string) string {
 		return "" // Node refuses a package whose manifest does not parse
 	}
 	if len(manifest.Exports) > 0 && string(manifest.Exports) != nodeLiteralNull {
-		target, ok := nodeExportTarget(manifest.Exports, subpath)
-		if !ok {
-			return ""
-		}
-		return nodeSourceFile(dir, target)
+		return nodeParsedTarget(dir, nodeExportTargets(manifest.Exports, subpath), parsed)
 	}
 	if subpath == "." {
 		if manifest.Main != "" {
@@ -266,6 +271,28 @@ func nodePackageEntry(dir, subpath string) string {
 		return nodeSourceFile(dir, "index.js")
 	}
 	return nodeSourceFile(dir, subpath)
+}
+
+// nodeParsedTarget is the source file of the first of targets the build
+// parsed, else of the first that names one.
+func nodeParsedTarget(dir string, targets []string, parsed map[string]bool) string {
+	first := ""
+	for _, target := range targets {
+		file := nodeSourceFile(dir, target)
+		if file == "" {
+			continue
+		}
+		if parsed[filepath.Clean(file)] {
+			return file
+		}
+		if first == "" {
+			first = file
+		}
+		if parsed == nil {
+			break
+		}
+	}
+	return first
 }
 
 // UnminifiedNodeFile returns file's unminified sibling (a.min.js -> a.js) when
@@ -286,6 +313,17 @@ func UnminifiedNodeFile(root, file string) string {
 // target string, a condition object, a subpath object, or an array of
 // alternatives.
 func nodeExportTarget(exports json.RawMessage, subpath string) (string, bool) {
+	targets := nodeExportTargets(exports, subpath)
+	if len(targets) == 0 {
+		return "", false
+	}
+	return targets[0], true
+}
+
+// nodeExportTargets is every target "exports" maps subpath to, the one a
+// Node resolver picks first: the conditions a build of the same package for
+// another runtime takes follow it, in the order written.
+func nodeExportTargets(exports json.RawMessage, subpath string) []string {
 	var object map[string]json.RawMessage
 	if json.Unmarshal(exports, &object) == nil {
 		for key := range object {
@@ -295,49 +333,65 @@ func nodeExportTarget(exports json.RawMessage, subpath string) (string, bool) {
 			// A subpath object: only the subpaths it lists can be imported.
 			value, found := object[subpath]
 			if !found {
-				return "", false
+				return nil
 			}
-			return nodeConditionTarget(value)
+			return nodeConditionTargets(value)
 		}
 	}
 	if subpath != "." {
-		return "", false
+		return nil
 	}
-	return nodeConditionTarget(exports)
+	return nodeConditionTargets(exports)
 }
 
 func nodeConditionTarget(value json.RawMessage) (string, bool) {
-	var target string
-	if json.Unmarshal(value, &target) == nil {
-		return target, target != ""
-	}
-	var alternatives []json.RawMessage
-	if json.Unmarshal(value, &alternatives) == nil {
-		for _, alternative := range alternatives {
-			if target, ok := nodeConditionTarget(alternative); ok {
-				return target, true
-			}
-		}
+	targets := nodeConditionTargets(value)
+	if len(targets) == 0 {
 		return "", false
 	}
-	var conditions map[string]json.RawMessage
-	if json.Unmarshal(value, &conditions) != nil {
-		return "", false
-	}
-	// A manifest that lists `default` before `node` means the first: an
-	// object's keys are read in the order written, which a map loses.
-	keys := nodeObjectKeys(value)
-	for _, pass := range []bool{false, true} {
-		for _, condition := range keys {
-			if !nodeExportConditions[condition] && (!pass || condition != nodeImportCondition) {
-				continue
+	return targets[0], true
+}
+
+// nodeConditionTargets lists the targets of a condition value in the order a
+// resolver prefers them: the first is the one Node loads.
+func nodeConditionTargets(value json.RawMessage) []string {
+	var out []string
+	seen := make(map[string]bool)
+	var walk func(json.RawMessage)
+	walk = func(value json.RawMessage) {
+		var target string
+		if json.Unmarshal(value, &target) == nil {
+			if target != "" && !seen[target] {
+				seen[target] = true
+				out = append(out, target)
 			}
-			if target, ok := nodeConditionTarget(conditions[condition]); ok {
-				return target, true
+			return
+		}
+		var alternatives []json.RawMessage
+		if json.Unmarshal(value, &alternatives) == nil {
+			for _, alternative := range alternatives {
+				walk(alternative)
+			}
+			return
+		}
+		var conditions map[string]json.RawMessage
+		if json.Unmarshal(value, &conditions) != nil {
+			return
+		}
+		// A manifest that lists `default` before `node` means the first: an
+		// object's keys are read in the order written, which a map loses.
+		keys := nodeObjectKeys(value)
+		for _, pass := range []bool{false, true} {
+			for _, condition := range keys {
+				if !nodeExportConditions[condition] && (!pass || condition != nodeImportCondition) {
+					continue
+				}
+				walk(conditions[condition])
 			}
 		}
 	}
-	return "", false
+	walk(value)
+	return out
 }
 
 // nodeObjectKeys lists the keys of a JSON object in the order it writes

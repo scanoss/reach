@@ -43,7 +43,9 @@ func nodeSourceVerdict(t *testing.T, lib, app map[string]string, target string) 
 	t.Helper()
 	appDir := t.TempDir()
 	libDir := filepath.Join(appDir, "node_modules", nodeLibName)
-	lib["package.json"] = `{"name": "` + nodeLibName + `", "version": "` + nodeLibVersion + `", "main": "index.js"}`
+	if _, ok := lib["package.json"]; !ok {
+		lib["package.json"] = `{"name": "` + nodeLibName + `", "version": "` + nodeLibVersion + `", "main": "index.js"}`
+	}
 	app["package.json"] = `{"name": "app", "version": "1.0.0", "dependencies": {"` + nodeLibName + `": "` + nodeLibVersion + `"}}`
 	writeGoTree(t, libDir, lib)
 	writeGoTree(t, appDir, app)

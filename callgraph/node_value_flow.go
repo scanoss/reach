@@ -638,6 +638,52 @@ func (f *nodeValueFlow) memberCall(m *nodeShapeModule, q *nodeValueQuery, call, 
 			}
 		}
 	}
+	if !found {
+		found = f.parameterMemberCall(m, q, call, object, name, fn)
+	}
+	return found
+}
+
+// parameterMemberCall is a call of a member of a parameter (`conn.m(p)`, in
+// the function that takes conn or a closure inside it) that no caller's
+// argument names: what the function that takes the parameter writes into
+// that member (`conn.m = handle`). mysql2's enableCompression(connection)
+// stores its handler on the connection it is given and calls it from the
+// packet parser's callback; the call reached nothing, since the connection
+// comes from outside the package.
+func (f *nodeValueFlow) parameterMemberCall(m *nodeShapeModule, q *nodeValueQuery, call, object *sitter.Node, member, fn string) bool {
+	if object.Type() != goNodeIdentifier {
+		return false
+	}
+	param := object.Content(m.src)
+	owner := object.Parent()
+	for ; owner != nil; owner = owner.Parent() {
+		if (nodeIsFunction(owner) || owner.Type() == nodeMethodDefinition) && m.parameters(owner)[param] {
+			break
+		}
+	}
+	if owner == nil {
+		return false
+	}
+	body := owner.ChildByFieldName("body")
+	if body == nil {
+		return false
+	}
+	found := false
+	nodeWalkSkippingFunctions(body, func(n *sitter.Node) {
+		if n.Type() != nodeAssignmentExpression {
+			return
+		}
+		left, right := n.ChildByFieldName("left"), n.ChildByFieldName("right")
+		if left == nil || right == nil || left.Type() != nodeMemberExpression {
+			return
+		}
+		written, name, ok := nodeReadMember(left, m.src)
+		if !ok || written == nil || written.Type() != goNodeIdentifier || written.Content(m.src) != param || strings.TrimPrefix(name, "#") != member {
+			return
+		}
+		found = f.invoke(m, q.values(m, right, 0), call, fn, 0) || found
+	})
 	return found
 }
 
