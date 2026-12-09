@@ -149,6 +149,18 @@ its C++ qualified name (`(ns::Class).method` or `ns::Class::method`, with an
 optional `#arity`). Two targets may share a function name in different
 files (two `static` functions).
 
+A target with `file` resolves by name, not by key. A fragment function
+matches when the name its key ends with is the target's: for C, the part
+after the last dot (`lz4/lib.X`, or `lz4/lib/lz4.c.X` for a static); for C++,
+the parenthesised scope joined to the method (`lib.(zz::Decoder).decode` is
+`zz::Decoder::decode`). With `#arity` only that overload matches; without
+it every overload does, and the match is lenient when they differ. The
+function's file must be the target's: through `Input.UpstreamPaths` exactly
+when the caller maps the file (a SCANOSS match's `OssFilePath`), else when one
+path ends with the other at a directory boundary (`third_party/lz4/lib/lz4.c`
+and `lz4.c` both match `lib/lz4.c`; `hc.c` does not match `lz4hc.c`). So a
+file-scoped static resolves only through its own file.
+
 The generator (scanoss/vuln_rules) also writes its validation record on each
 target. These keys are optional and informational, except `resolved`:
 
