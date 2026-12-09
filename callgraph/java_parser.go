@@ -3892,6 +3892,11 @@ func resolveJavaObjectCallee(object, method string, analysis *FileAnalysis, varT
 	if target, ok := resolveDeclaredJavaObjectCallee(simpleClass, method, analysis); ok {
 		return target
 	}
+	// The implicit `import java.lang.*` cannot be shadowed by another
+	// on-demand import: a name both supply does not compile (JLS 7.5.2).
+	if implicitJavaLangType(object, analysis) {
+		return FunctionID{Package: javaLangPackage, Type: object, Name: method}
+	}
 	if target, ok := resolveWildcardJavaObjectCallee(simpleClass, method, analysis); ok {
 		return target
 	}
@@ -3992,12 +3997,25 @@ func resolveJavaVariableTypeCallee(object, method string, analysis *FileAnalysis
 // with a type parameter or local class (JLS 7.3), the file's own package
 // otherwise.
 func javaFallbackTypePackage(typeName string, analysis *FileAnalysis) string {
-	if javaLangTypes[typeName] && analysis != nil && !analysis.TypeNamesAtRisk[typeName] {
-		if _, declared := analysis.ClassBases[typeName]; !declared {
-			return javaLangPackage
-		}
+	if implicitJavaLangType(typeName, analysis) {
+		return javaLangPackage
 	}
 	return javaAnalysisPackagePath(analysis)
+}
+
+// implicitJavaLangType reports that the simple name typeName denotes the
+// java.lang type as far as this file can tell: no single-type import, type
+// declared in the unit (nested ones included), type parameter or local class
+// takes it. A type of the same package declared in another file is settled
+// across the graph by reanchorGuessedJavaOwners.
+func implicitJavaLangType(typeName string, analysis *FileAnalysis) bool {
+	if !javaLangTypes[typeName] || analysis == nil || analysis.TypeNamesAtRisk[typeName] {
+		return false
+	}
+	if _, imported := analysis.Imports[typeName]; imported {
+		return false
+	}
+	return len(declaredJavaTypeNames(typeName, analysis)) == 0
 }
 
 // resolveDeclaredJavaObjectCallee resolves a receiver naming a type declared in

@@ -8,13 +8,12 @@ import "strings"
 // recordJavaOwnerAlternatives marks each call whose owner type the parser
 // guessed. A type imported only on demand (`import com.nimbusds.jwt.*;`) is
 // resolved per file, without knowing which package declares it, so the parser
-// keys it on the file's own package or on the first on-demand import. Only
-// the whole graph knows which of those packages declares the type;
-// reanchorGuessedJavaOwners reads the alternatives recorded here.
+// keys it on the file's own package or on the first on-demand import. A
+// java.lang name is keyed on java.lang, though a type of the file's package
+// declared in another file shadows it. Only the whole graph knows which of
+// those packages declares the type; reanchorGuessedJavaOwners reads the
+// alternatives recorded here.
 func recordJavaOwnerAlternatives(analysis *FileAnalysis) {
-	if len(analysis.WildcardImports) == 0 {
-		return
-	}
 	for i := range analysis.Functions {
 		calls := analysis.Functions[i].Calls
 		for j := range calls {
@@ -38,7 +37,8 @@ func javaOwnerAlternatives(callee FunctionID, analysis *FileAnalysis) []string {
 		return nil
 	}
 	own := javaAnalysisPackagePath(analysis)
-	guessed := callee.Package == own
+	javaLang := callee.Package == javaLangPackage && javaLangTypes[typ]
+	guessed := javaLang || (callee.Package == own && len(analysis.WildcardImports) > 0)
 	alternatives := []string{joinJavaPackage(own, typ)}
 	for _, wildcard := range analysis.WildcardImports {
 		guessed = guessed || callee.Package == wildcard
@@ -46,6 +46,9 @@ func javaOwnerAlternatives(callee FunctionID, analysis *FileAnalysis) []string {
 	}
 	if !guessed {
 		return nil
+	}
+	if javaLang {
+		alternatives = append(alternatives, javaLangPackage+"."+typ)
 	}
 	return alternatives
 }

@@ -1043,15 +1043,49 @@ func (s *overloadSelector) recordedAncestorNamed(argFQN, param string) bool {
 	return false
 }
 
-// javaLangTypes are the java.lang types a source file uses without importing.
-var javaLangTypes = map[string]bool{
-	"Object": true, "String": true, "CharSequence": true, "Number": true,
-	"Integer": true, "Long": true, "Short": true, "Byte": true, "Character": true,
-	"Boolean": true, "Double": true, "Float": true, "Void": true, "Class": true,
-	"Iterable": true, "Comparable": true, "Runnable": true, "AutoCloseable": true,
-	"Cloneable": true, "Throwable": true, "Exception": true, "RuntimeException": true,
-	"Error": true, "StringBuilder": true, "StringBuffer": true, "Enum": true,
-	"Record": true, "Thread": true, "ClassLoader": true, "Process": true,
+// javaLangTypes are the public top-level types of java.lang, which every
+// compilation unit imports on demand (JLS 7.3). The list is the language rule
+// itself, not knowledge of a library: the source build has no JDK index.
+var javaLangTypes = javaTypeNameSet(
+	// Interfaces and annotation interfaces.
+	"Appendable", "AutoCloseable", "CharSequence", "Cloneable", "Comparable",
+	"Iterable", "Readable", "Runnable", "ProcessHandle",
+	"Deprecated", "FunctionalInterface", "Override", "SafeVarargs", "SuppressWarnings",
+	// Classes.
+	"Boolean", "Byte", "Character", "Class", "ClassLoader", "ClassValue", "Compiler",
+	"Double", "Enum", "Float", "InheritableThreadLocal", "Integer", "Long", "Math",
+	"Module", "ModuleLayer", "Number", "Object", "Package", "Process", "ProcessBuilder",
+	"Record", "Runtime", "RuntimePermission", "SecurityManager", "Short",
+	"StackTraceElement", "StackWalker", "StrictMath", "String", "StringBuffer",
+	"StringBuilder", "System", "Thread", "ThreadGroup", "ThreadLocal", "Throwable", "Void",
+	// Exceptions.
+	"ArithmeticException", "ArrayIndexOutOfBoundsException", "ArrayStoreException",
+	"ClassCastException", "ClassNotFoundException", "CloneNotSupportedException",
+	"EnumConstantNotPresentException", "Exception", "IllegalAccessException",
+	"IllegalArgumentException", "IllegalCallerException", "IllegalMonitorStateException",
+	"IllegalStateException", "IllegalThreadStateException", "IndexOutOfBoundsException",
+	"InstantiationException", "InterruptedException", "LayerInstantiationException",
+	"MatchException", "NegativeArraySizeException", "NoSuchFieldException",
+	"NoSuchMethodException", "NullPointerException", "NumberFormatException",
+	"ReflectiveOperationException", "RuntimeException", "SecurityException",
+	"StringIndexOutOfBoundsException", "TypeNotPresentException",
+	"UnsupportedOperationException", "WrongThreadException",
+	// Errors.
+	"AbstractMethodError", "AssertionError", "BootstrapMethodError",
+	"ClassCircularityError", "ClassFormatError", "Error", "ExceptionInInitializerError",
+	"IllegalAccessError", "IncompatibleClassChangeError", "InstantiationError",
+	"InternalError", "LinkageError", "NoClassDefFoundError", "NoSuchFieldError",
+	"NoSuchMethodError", "OutOfMemoryError", "StackOverflowError", "ThreadDeath",
+	"UnknownError", "UnsatisfiedLinkError", "UnsupportedClassVersionError",
+	"VerifyError", "VirtualMachineError",
+)
+
+func javaTypeNameSet(names ...string) map[string]bool {
+	set := make(map[string]bool, len(names))
+	for _, name := range names {
+		set[name] = true
+	}
+	return set
 }
 
 // resolveQualified picks the fully qualified name a type written as simple in
