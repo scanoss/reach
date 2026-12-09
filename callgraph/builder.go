@@ -139,6 +139,9 @@ type Builder struct {
 	// re-export a relative module at their top level, for
 	// recordNodePackageExports.
 	nodeRelativeLoaders map[string]bool
+	// nodeSourceFiles holds every Node file the build parsed, for
+	// recordNodePackageExports.
+	nodeSourceFiles map[string]bool
 	// pythonDependencyNames are the top-level module names of the build's
 	// versioned (dependency) packages, which a vendored project may not claim.
 	pythonDependencyNames map[string]bool
@@ -319,6 +322,7 @@ func (b *Builder) BuildFromDirectories(packages, typeOnlyPackages []PackageDir) 
 	b.pythonDependencyNames = pythonDependencyTopLevelNames(packages)
 	b.nodePackageDirs = nodePackageDirs(b.ecosystem, packages)
 	b.nodeRelativeLoaders = nil
+	b.nodeSourceFiles = nil
 	b.artifacts = newArtifactScopeFor(b.ecosystem, b.artifactGraph)
 	graph.artifacts = b.artifacts
 	log.Info().Int("packages", len(packages)).Msg("Parsing source files for call graph")
@@ -1043,6 +1047,12 @@ func (b *Builder) skipSourceFile(analysis *FileAnalysis) bool {
 // into the graph: C++ project-local linkage tracking and Python re-export
 // accumulation.
 func (b *Builder) applyEcosystemAnalysisHooks(graph *CallGraph, analysis *FileAnalysis, projectLocal bool) {
+	if b.ecosystem == ecosystemNode {
+		if b.nodeSourceFiles == nil {
+			b.nodeSourceFiles = make(map[string]bool)
+		}
+		b.nodeSourceFiles[filepath.Clean(analysis.FilePath)] = true
+	}
 	if b.ecosystem == ecosystemNode && nodeLoadsRelativeModule(analysis.NodeImports) {
 		if b.nodeRelativeLoaders == nil {
 			b.nodeRelativeLoaders = make(map[string]bool)

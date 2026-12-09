@@ -514,6 +514,8 @@ exports.Legacy = Legacy;
 		"fakecrypto.(direct).<init>":        "",
 		"fakecrypto.(client()).<result>":    "",
 		"fakecrypto.(Totp>open()).validate": "",
+		// require('fakecrypto/vs') is VerifyStream: vs.js is public at its path.
+		"fakecrypto/vs.default": "fakecrypto/vs.VerifyStream",
 	}
 	for public, decl := range want {
 		if got := graph.NodePackageExports[public]; got != decl {

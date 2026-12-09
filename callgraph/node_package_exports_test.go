@@ -66,6 +66,12 @@ module.exports = new PG(Client)
 				"pg/lib.(Client).<init>":  "pg/lib/client.(Client).constructor",
 				"pg/lib.(Client).connect": "pg/lib/client.(Client).connect",
 				"pg/lib.<module>":         "pg/lib/index.<module>",
+				// A file the package loads by its own path is public too.
+				"pg/lib/client.(default).<init>":  "pg/lib/client.(Client).constructor",
+				"pg/lib/client.(default).connect": "pg/lib/client.(Client).connect",
+				"pg/lib/client.connect":           "pg/lib/client.(Client).connect",
+				"pg/lib/client.constructor":       "pg/lib/client.(Client).constructor",
+				"pg/lib/client.default":           "pg/lib/client.(Client).constructor",
 			},
 		},
 		{
@@ -93,7 +99,7 @@ module.exports = { hotp, totp, verify };
 				"package.json": `{"name":"dflt","main":"lib/main.js"}`,
 				"lib/main.js":  "module.exports = function (x) { return x; };\n",
 			},
-			want: map[string]string{"dflt.default": "dflt/lib/main.exports"},
+			want: map[string]string{"dflt.default": "dflt/lib/main.exports", "dflt/lib/main.default": "dflt/lib/main.exports"},
 		},
 		{
 			// web-push: `sendNotification: webPush.sendNotification.bind(webPush)`.
@@ -108,6 +114,11 @@ module.exports = { hotp, totp, verify };
 				"wp.<module>": "wp/index.<module>",
 				"wp.send":     "wp/lib.(Lib).send",
 				"wp.setKey":   "wp/lib.(Lib).setKey",
+				// require('wp/lib') is the class itself.
+				"wp/lib.(default).send":   "wp/lib.(Lib).send",
+				"wp/lib.(default).setKey": "wp/lib.(Lib).setKey",
+				"wp/lib.send":             "wp/lib.(Lib).send",
+				"wp/lib.setKey":           "wp/lib.(Lib).setKey",
 			},
 		},
 		{
@@ -286,6 +297,12 @@ Object.defineProperty(exports, "Signer", { enumerable: true, get: function () { 
 				"acme/lib.(Signer).<init>": "acme/lib/sign.(Signer).constructor",
 				"acme/lib.(Signer).sign":   "acme/lib/sign.(Signer).sign",
 				"acme/lib.<module>":        "acme/lib/index.<module>",
+				// require('acme/lib/sign') names the class at its own path.
+				"acme/lib/sign.(Signer).<init>":    "acme/lib/sign.(Signer).constructor",
+				"acme/lib/sign.(Signer).sign":      "acme/lib/sign.(Signer).sign",
+				"acme/lib/sign.Signer":             "acme/lib/sign.(Signer).constructor",
+				"acme/lib/sign.Signer.constructor": "acme/lib/sign.(Signer).constructor",
+				"acme/lib/sign.Signer.sign":        "acme/lib/sign.(Signer).sign",
 			},
 		},
 		{
