@@ -145,6 +145,7 @@ func (p *GoParser) SplitDirectory(dir string, keep func(path string) bool) ([]st
 	if err != nil {
 		return nil, nil, fmt.Errorf("reading directory %s: %w", dir, err)
 	}
+	index := newGoPackageIndex(dir)
 	files := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		name := entry.Name()
@@ -152,12 +153,12 @@ func (p *GoParser) SplitDirectory(dir string, keep func(path string) bool) ([]st
 			continue
 		}
 		fullPath := filepath.Join(dir, name)
-		if keep != nil && !keep(fullPath) {
+		if keep != nil && !keep(fullPath) || goFileNeverBuilt(fullPath, index.minor) {
 			continue
 		}
 		files = append(files, fullPath)
 	}
-	return files, newGoPackageIndex(dir), nil
+	return files, index, nil
 }
 
 // ParseSplitFiles implements directoryFileSplitter: it parses files of dir
