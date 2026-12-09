@@ -161,6 +161,40 @@ path ends with the other at a directory boundary (`third_party/lz4/lib/lz4.c`
 and `lz4.c` both match `lib/lz4.c`; `hc.c` does not match `lz4hc.c`). So a
 file-scoped static resolves only through its own file.
 
+#### Linking C and C++ calls
+
+A C graph keys a call it could not resolve in the caller's directory by the
+caller's directory: the application's call to `LZ4_decompress_safe` is
+`myapp/src.LZ4_decompress_safe`, and a C++ call to `zz::free_decode` is
+`app.(zz).free_decode`. No key of the library is spelled so. `Analyze` links
+these calls by symbol name, as a linker does (`StitchOptions.NativeLink`,
+`graphfrag/stitch_native_link.go`): an external call of a C or C++ fragment
+that no key of the closure defines joins every definition of its link name in
+the closure's C and C++ fragments, the application's own included (a call into
+another directory of the same tree). The link name is the C callee as written
+(a call through a pointer or a member links nothing) or the C++ qualified
+name; of several C++ overloads, those of the call's arity stay. A file-scoped
+static never links. Every component copy is linked as if statically, so a
+link does not need a dependency edge.
+
+- One definition: an exact edge.
+- Several definitions (two copies of zlib both define `inflate`, or the
+  application and a component define the same global): an edge to each, not
+  traversed. A real link picks one by link order, which a source scan cannot
+  know, so a target reached only through such a call is `unknown` with
+  `ambiguous_symbol`.
+- A call to a name nothing defines that is a function-like macro is expanded
+  one level: the identifiers the macro's body calls are linked as above.
+  `Input.NativeMacros` holds the macros, by name, with the identifiers each
+  body calls; `cpreproc.FunctionMacrosInDir` reads them from a source tree
+  (the application's and the components'). Deeper expansion and token pasting
+  are not read.
+
+The link is stitch-time only: no stored graph and no graph algorithm id
+changes. A chain still starts at the application function that makes a call
+into a dependency (application functions that call only within their own
+directory are not in the application's fragment).
+
 The generator (scanoss/vuln_rules) also writes its validation record on each
 target. These keys are optional and informational, except `resolved`:
 
@@ -311,6 +345,7 @@ exhaustive. Without a chain, each of these makes the verdict `unknown` instead:
 | The dependency has no graph | `dependency_without_graph` |
 | The application reaches a target only through a dependency without a graph | `dependency_without_graph` |
 | Only through an interface call with several implementations | `ambiguous_dispatch` |
+| Only through a C or C++ call whose symbol several components define | `ambiguous_symbol` |
 | Only through a call linked by name | `unresolved_dispatch` |
 | The route search hit a cap | `search_capped` |
 

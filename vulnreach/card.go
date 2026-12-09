@@ -345,7 +345,7 @@ func parseAffected(path string, v any) (affected.Affected, error) {
 			if len(m) != 1 {
 				return out, errAt(p, "versions stands alone")
 			}
-			versions, err := stringList(p+".versions", vs)
+			versions, err := versionList(p+".versions", vs)
 			if err != nil {
 				return out, err
 			}

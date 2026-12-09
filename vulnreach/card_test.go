@@ -114,6 +114,7 @@ func TestCardErrors(t *testing.T) {
 		{"file not a string", "vuln.X-1", strings.Replace(validBody, "role: trigger}", "role: trigger, file: [a]}", 1), "targets[0].file: want a file path"},
 		{"dup native target", "vuln.X-1", strings.Replace(validBody, "role: trigger}]", "role: trigger, file: a.c}, {function: \"acme.(run)#1\", file: a.c, role: root_cause}]", 1), "targets[1].function"},
 		{"empty versions", "vuln.X-1", validBody + "    versions: []\n", "versions: want at least one version"},
+		{"affected versions not strings", "vuln.X-1", strings.Replace(validBody, `[{introduced: "0", fixed: "1.0"}]`, `[{versions: ["1.9", 1.10]}]`, 1), "affected[0].versions[1]: want a quoted version string, got a number"},
 		{"versions not strings", "vuln.X-1", validBody + "    versions: [\"1.0\", 1.10]\n", "versions[1]: want a quoted version string, got a number"},
 		{"git range no repo", "vuln.X-1", strings.Replace(validBody, "vuln: {id: X-1}", "vuln: {id: X-1, git_ranges: [{fixed: abc}]}", 1), "vuln.git_ranges[0].repo: the repository is required"},
 		{"git range unknown key", "vuln.X-1", strings.Replace(validBody, "vuln: {id: X-1}", "vuln: {id: X-1, git_ranges: [{repo: r, until: abc}]}", 1), "vuln.git_ranges[0].until: unknown key"},

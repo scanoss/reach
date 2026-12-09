@@ -22,6 +22,16 @@ pull requests.
   `third_party/lz4/lib`, a graph built from `lib/`). `AnnotatePaths` and
   `Input.UpstreamPaths` take an exact fragment-file → upstream-file map (a SCANOSS match's
   `OssFilePath`) that decides the files it maps. Targets without `file` resolve as before.
+- vulnreach: C and C++ calls link by symbol name across the closure (graphfrag
+  `StitchOptions.NativeLink`, set by `Analyze`). A call the graph keyed in the caller's own
+  directory (`myapp/src.LZ4_decompress_safe`, `app.(zz).free_decode`) joins the closure's
+  definitions of its C link name or C++ qualified name; file-scoped statics never link.
+  Several definitions are ambiguous edges: a target reached only through one is `unknown`
+  with the new reason `ambiguous_symbol` (`appreach.ReasonAmbiguousSymbol`). A call through a
+  function-like macro expands one level with `Input.NativeMacros`, which
+  `cpreproc.FunctionMacros` and `cpreproc.FunctionMacrosInDir` read from source.
+  `graphfrag.NativeLinkName` is the link-name reader the target resolution uses. Stitch-time
+  only: no graph algorithm id changes.
 
 - vulnreach: a call chain frame carries the call that leaves it, as the crypto chains do:
   `call_site_line`, `parameters`, `argument_expression`, `resolved_value` and
@@ -35,6 +45,9 @@ pull requests.
   arguments.
 
 ### Fixed
+
+- vulnreach: a `{versions: [...]}` affected item requires quoted version strings, as the
+  rule-level `versions` does; a bare `1.10` is a YAML number that read back as `1.1`.
 
 - Java: a `java.lang` type used without an import resolved to the file's own package, or to
   its first on-demand import, as an exact call: `throw new IllegalArgumentException(..)` in

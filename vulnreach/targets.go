@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/scanoss/reach/appreach"
+	gf "github.com/scanoss/reach/graphfrag"
 	"github.com/scanoss/reach/vulnreach/affected"
 )
 
@@ -168,7 +169,7 @@ func newFunctionIndex(frag Fragment) *functionIndex {
 		for name := range names {
 			idx.canonical[name] = append(idx.canonical[name], fn.Signature)
 		}
-		if name, _ := nativeName(fn.Signature); name != "" {
+		if name, _ := gf.NativeLinkName(fn.Signature); name != "" {
 			if idx.native == nil {
 				idx.native = map[string][]string{}
 			}
@@ -291,7 +292,7 @@ func canonicalName(key string) string {
 // upstream file can. The match is lenient when the target gives no arity and
 // the functions found differ in it (C++ overloads).
 func (idx *functionIndex) resolveNative(target Target, paths map[string]string) (keys []string, lenient bool) {
-	name, arity := nativeName(target.Function)
+	name, arity := gf.NativeLinkName(target.Function)
 	if name == "" {
 		return nil, false
 	}
@@ -311,51 +312,10 @@ func (idx *functionIndex) resolveNative(target Target, paths map[string]string) 
 	return keys, arity < 0 && len(arities) > 1
 }
 
-// nativeName is the name a C or C++ function links by, and its arity (-1
-// when the spelling gives none). It reads a graph key
-// ("lz4/lib.LZ4_decompress_generic", "lib/codec.cpp.(zz).helper",
-// "lib.(zz::Decoder).decode#2") or a card's spelling
-// ("LZ4_decompress_generic", "(zz::Decoder).decode", "zz::Decoder::decode"):
-// the module, directory and file prefix of a key is dropped and a scope in
-// parentheses is joined to the name with "::".
-func nativeName(key string) (name string, arity int) {
-	key = strings.TrimSpace(key)
-	arity = -1
-	if m := arityRe.FindString(key); m != "" {
-		n := 0
-		for _, r := range m[1:] {
-			n = n*10 + int(r-'0')
-		}
-		arity = n
-		key = strings.TrimSuffix(key, m)
-	}
-	if open := strings.Index(key, "("); open >= 0 {
-		end := strings.Index(key[open:], ").")
-		if end < 0 {
-			return "", arity
-		}
-		scope, method := key[open+1:open+end], key[open+end+2:]
-		if method == "" {
-			return "", arity
-		}
-		name = method
-		if scope != "" {
-			name = scope + "::" + method
-		}
-	} else if strings.Contains(key, "::") {
-		name = key
-	} else {
-		// A C name, or a C++ function of the global namespace: the key's
-		// last dot-separated part (C identifiers have no dots).
-		name = key[strings.LastIndex(key, ".")+1:]
-	}
-	return strings.TrimPrefix(name, "::"), arity
-}
-
 // functionArity is the arity a function's key records, else the number of
 // its parameters.
 func functionArity(fn Function) int {
-	if _, arity := nativeName(fn.Signature); arity >= 0 {
+	if _, arity := gf.NativeLinkName(fn.Signature); arity >= 0 {
 		return arity
 	}
 	return len(fn.ParameterTypes)
