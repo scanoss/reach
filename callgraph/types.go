@@ -268,8 +268,9 @@ type FunctionDecl struct {
 	returnedTypes []string
 	// variantOf is the key of the declaration this one is another body of:
 	// the same name defined again under a build condition the scan cannot
-	// decide (an #if/#else branch, a second backend file). The builder kept
-	// it under a key of its own (rekeyCRedefinition), and
+	// decide (an #if/#else branch, a second backend file, a Go file behind
+	// another build constraint). The builder kept it under a key of its own
+	// (rekeyRedefinition), and
 	// linkRedefinitionVariants gives it an edge from the declaration callers
 	// name.
 	variantOf string
