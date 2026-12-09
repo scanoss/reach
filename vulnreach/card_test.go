@@ -6,6 +6,7 @@ package vulnreach
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -117,6 +118,8 @@ func TestCardErrors(t *testing.T) {
 		{"affected versions not strings", "vuln.X-1", strings.Replace(validBody, `[{introduced: "0", fixed: "1.0"}]`, `[{versions: ["1.9", 1.10]}]`, 1), "affected[0].versions[1]: want a quoted version string, got a number"},
 		{"versions not strings", "vuln.X-1", validBody + "    versions: [\"1.0\", 1.10]\n", "versions[1]: want a quoted version string, got a number"},
 		{"git range no repo", "vuln.X-1", strings.Replace(validBody, "vuln: {id: X-1}", "vuln: {id: X-1, git_ranges: [{fixed: abc}]}", 1), "vuln.git_ranges[0].repo: the repository is required"},
+		{"git range repo list", "vuln.X-1", strings.Replace(validBody, "vuln: {id: X-1}", "vuln: {id: X-1, git_ranges: [{repo: [a, b]}]}", 1), "vuln.git_ranges[0].repo: want a string"},
+		{"git range event not a string", "vuln.X-1", strings.Replace(validBody, "vuln: {id: X-1}", "vuln: {id: X-1, git_ranges: [{repo: r, fixed: [{a: b}]}]}", 1), "vuln.git_ranges[0].fixed: want a string or a list of strings"},
 		{"git range unknown key", "vuln.X-1", strings.Replace(validBody, "vuln: {id: X-1}", "vuln: {id: X-1, git_ranges: [{repo: r, until: abc}]}", 1), "vuln.git_ranges[0].until: unknown key"},
 		{"negative index", "vuln.X-1", validBody + "    conditions: {arg_value: {target: t, index: -1, in: [a]}}\n", "index: want a non-negative integer"},
 	}
@@ -265,7 +268,7 @@ func TestLoadNativeCard(t *testing.T) {
 	if len(c.Targets) != len(want) || c.Targets[0] != want[0] || c.Targets[1] != want[1] {
 		t.Errorf("targets = %+v", c.Targets)
 	}
-	if len(c.Provenance.GitRanges) != 1 || c.Provenance.GitRanges[0] != (GitRange{Repo: "github.com/lz4/lz4", Introduced: "641b453", Fixed: "5ff8396"}) {
+	if len(c.Provenance.GitRanges) != 1 || !reflect.DeepEqual(c.Provenance.GitRanges[0], GitRange{Repo: "github.com/lz4/lz4", Introduced: []string{"641b453"}, Fixed: []string{"5ff8396"}}) {
 		t.Errorf("git ranges = %+v", c.Provenance.GitRanges)
 	}
 	eco := ecosystemOf(c.PURL)
@@ -327,5 +330,24 @@ func TestNativeTargetsOfOneNameInTwoFiles(t *testing.T) {
 	}
 	if ts := set.Cards[0].Targets; len(ts) != 2 || ts[0].File != "lib/a.c" || ts[1].File != "lib/b.c" {
 		t.Errorf("targets = %+v", ts)
+	}
+}
+
+// The vuln_rules generator writes every event of a git range as a list (a
+// merged OSV range can carry several introduced commits): such a card is
+// valid.
+func TestCardGitRangesAsLists(t *testing.T) {
+	body := strings.Replace(validBody, "vuln: {id: X-1}",
+		`vuln: {id: X-1, git_ranges: [{repo: github.com/o/r, introduced: ["0", abc], fixed: [def]}]}`, 1)
+	set, err := loadOne(t, "vuln.X-1", body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(set.Invalid) != 0 || len(set.Cards) != 1 {
+		t.Fatalf("cards = %d, invalid = %v", len(set.Cards), set.Invalid)
+	}
+	want := GitRange{Repo: "github.com/o/r", Introduced: []string{"0", "abc"}, Fixed: []string{"def"}}
+	if got := set.Cards[0].Provenance.GitRanges; len(got) != 1 || !reflect.DeepEqual(got[0], want) {
+		t.Errorf("git ranges = %+v", got)
 	}
 }

@@ -56,6 +56,10 @@ pull requests.
 
 ### Fixed
 
+- vulnreach: a card's `vuln.git_ranges` events (`introduced`, `fixed`, `last_affected`,
+  `limit`) may be lists of commits, as the vuln_rules generator writes them (an OSV range can
+  carry several events of a kind); a plain string still reads as one commit. Every generated
+  C/C++ card was invalid before (`want a string, got a list`), so reach reported it `no_card`.
 - vulnreach: a `{versions: [...]}` affected item requires quoted version strings, as the
   rule-level `versions` does; a bare `1.10` is a YAML number that read back as `1.1`.
 
