@@ -62,7 +62,10 @@ type goPackageEntry struct {
 // The index is safe for concurrent lookups: the first one builds it, with its
 // caller's parser, and the others wait for it.
 type goPackageIndex struct {
-	dir   string
+	dir string
+	// minor is the module's go 1.N directive (goModuleMinor): the files it
+	// rules out of every build are left out of the index too.
+	minor int
 	once  sync.Once
 	built bool
 	// unknown is set when a sibling could not be read in full: it may declare
@@ -72,7 +75,7 @@ type goPackageIndex struct {
 }
 
 func newGoPackageIndex(dir string) *goPackageIndex {
-	return &goPackageIndex{dir: filepath.Clean(dir)}
+	return &goPackageIndex{dir: filepath.Clean(dir), minor: goModuleMinor(dir)}
 }
 
 // lookup resolves name, used in file (declared in package pkg), to a literal
@@ -157,6 +160,9 @@ func (x *goPackageIndex) build(parser *sitter.Parser) {
 			continue
 		}
 		path := filepath.Join(x.dir, name)
+		if goFileNeverBuilt(path, x.minor) {
+			continue
+		}
 		src, err := readBounded(path)
 		if err != nil {
 			x.unknown = true

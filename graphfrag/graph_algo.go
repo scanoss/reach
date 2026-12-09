@@ -675,7 +675,16 @@ const nodeGraphAlgoPrefix = "graph-algo-node-"
 // package variable, and a local bound from a function with named results
 // (`(cfg *Config, err error)`) are typed, so their method calls link. A stored
 // graph-algo-go-19 graph lacks those edges and must be mined again.
-const GraphAlgoVersionGo = goGraphAlgoPrefix + "20"
+// graph-algo-go-21: a file whose build constraint is false for every
+// toolchain the module's go directive allows (`//go:build !go1.20` in a
+// `go 1.23` module) is not parsed. A function the files kept declare more
+// than once (build-tagged variants) keeps one declaration per file, the
+// first under the plain key and each other under a key scoped to its file,
+// reached by an exact edge from the first, as graph-algo-c-4 reaches C's
+// #if bodies. Before, the variants' calls were unioned into one declaration
+// and read in the first one's file, so a finding carried the wrong file. A
+// stored graph-algo-go-20 graph must be mined again.
+const GraphAlgoVersionGo = goGraphAlgoPrefix + "21"
 
 // goGraphAlgoPrefix starts every Go graph algorithm id: a fragment stamped
 // with one is a Go graph.

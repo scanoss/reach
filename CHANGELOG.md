@@ -9,6 +9,15 @@ pull requests.
 
 ### Fixed
 
+- Go: a file a `//go:build` line excludes was scanned, and a function it declares under the
+  same name as a built file was merged with it. The merged body's calls were all read in
+  one file, so a finding carried the other file's location and text, and the built
+  variant's own finding could be lost. A file whose constraint is false for every toolchain
+  the module's `go` directive allows (`//go:build !go1.20` in a `go 1.23` module) is now
+  skipped. Variants the scan cannot decide (GOOS, GOARCH, custom tags, newer releases) each
+  stay a declaration of their own file, reached through the name as C's `#if` bodies are.
+  Go graph algorithm id `graph-algo-go-21`.
+
 - C and C++: a function defined in both branches of an `#if` (or in two backend files) was
   reached only in its first body. A call or a reference such as a dispatch table names the
   first declaration, and the other body, often the real implementation behind an
