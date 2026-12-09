@@ -7,6 +7,19 @@ pull requests.
 
 ## [Unreleased]
 
+### Added
+
+- vulnreach: a call chain frame carries the call that leaves it, as the crypto chains do:
+  `call_site_line`, `parameters`, `argument_expression`, `resolved_value` and
+  `entry_declared_type`, and the card conditions judged on that call (`conditions`: the value
+  passed and the outcome it gives). An `arg_value` result lists the calls it read (`sites`).
+  A chain carries its `root_kind`. `AttachExcerpts` adds the source around each frame's call
+  (`excerpt`, or `excerpt_unavailable`) from local source directories. All fields are
+  additive; verdicts and graph algorithm ids do not change. graphfrag: `SourceExcerpts` (the
+  excerpt reader crypto-finder used), `ExportParameters`, `Result.RootKind`, and
+  `CallFrame.EntryLine`, the line of the call into a frame also when its edge kept no
+  arguments.
+
 ### Fixed
 
 - Go: a file a `//go:build` line excludes was scanned, and a function it declares under the

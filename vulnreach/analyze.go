@@ -105,16 +105,43 @@ type Frame struct {
 	File      string `json:"file,omitempty"`
 	Line      int    `json:"line,omitempty"`
 	// Resolution says how the call into this frame was resolved when it is
-	// not exact.
-	Resolution string `json:"resolution,omitempty"`
+	// not exact (the crypto chains' entry_resolution), and EntryDeclaredType
+	// the static type that dispatch was resolved over.
+	Resolution        string `json:"resolution,omitempty"`
+	EntryDeclaredType string `json:"entry_declared_type,omitempty"`
+
+	// The call that leaves this frame, into the next frame of the chain; all
+	// absent on the last frame and when the graph kept no call site.
+	// CallSiteLine is its line in File. Parameters are its arguments, and
+	// ArgumentExpression and ResolvedValue the first argument that has an
+	// expression and that argument's constant value, as the crypto chains
+	// carry them.
+	CallSiteLine       int                  `json:"call_site_line,omitempty"`
+	ArgumentExpression string               `json:"argument_expression,omitempty"`
+	ResolvedValue      string               `json:"resolved_value,omitempty"`
+	Parameters         []gf.ExportParameter `json:"parameters,omitempty"`
+	// Conditions are the card conditions judged on that call: the value it
+	// passes and what the condition made of it.
+	Conditions []FrameCondition `json:"conditions,omitempty"`
+
+	// Excerpt is the source around CallSiteLine (around Line on the last
+	// frame), or ExcerptUnavailable why there is none (graphfrag
+	// ExcerptNoSource, ExcerptUnreadable, ExcerptOutOfRange). Both are set by
+	// AttachExcerpts, where the sources are; Analyze leaves them empty.
+	Excerpt            *gf.ExportExcerpt `json:"excerpt,omitempty"`
+	ExcerptUnavailable string            `json:"excerpt_unavailable,omitempty"`
 }
 
 // Chain is a call chain from an entry point of the application to a target.
 type Chain struct {
 	// Target is the function key the chain ends in.
-	Target string  `json:"target"`
-	Role   string  `json:"role"`
-	Frames []Frame `json:"frames"`
+	Target string `json:"target"`
+	Role   string `json:"role"`
+	// RootKind says what the first frame is: graphfrag RootKindMain,
+	// RootKindFrameworkEntry or RootKindNoCallers; empty when the
+	// application's graph recorded no entry kinds.
+	RootKind string  `json:"root_kind,omitempty"`
+	Frames   []Frame `json:"frames"`
 }
 
 // TargetStatus is what became of one card target in the dependency's graph.
@@ -416,7 +443,7 @@ func decide(a *analysis, closure *appreach.Closure, out *appreach.Outcome, facts
 		switch verdict.Reachability {
 		case appreach.VerdictReachable:
 			reach = appreach.VerdictReachable
-			found = append(found, renderChains(chains[rt.FindingID], rt)...)
+			found = append(found, renderChains(out.Result, chains[rt.FindingID], rt)...)
 			reachedChains = append(reachedChains, chains[rt.FindingID])
 			capped = capped || facts.partial[served]
 		case appreach.VerdictUnknown:
@@ -449,6 +476,7 @@ func decide(a *analysis, closure *appreach.Closure, out *appreach.Outcome, facts
 	case appreach.VerdictReachable:
 		o, results := card.Conditions.Evaluate(facts)
 		v.Conditions = results
+		attachConditions(v.CallChains, results)
 		if card.Conditions != nil {
 			v.ConditionsOutcome = o
 		}
@@ -565,20 +593,15 @@ func firstNonEmpty(a, b string) string {
 
 // renderChains turns the stitch's chains to a target into reportable ones,
 // leaving out the lone frame the stitch lists for a finding with no route.
-func renderChains(chains []gf.FindingChain, rt ResolvedTarget) []Chain {
+func renderChains(result *gf.Result, chains []gf.FindingChain, rt ResolvedTarget) []Chain {
 	var out []Chain
 	for _, c := range chains {
 		if len(c.Frames) < 2 {
 			continue
 		}
-		chain := Chain{Target: rt.Function, Role: rt.Target.Role}
-		for _, f := range c.Frames {
-			frame := Frame{Component: f.Component.String(), Function: f.Signature, Name: f.Function.FunctionName,
-				File: f.Function.FilePath, Line: f.Function.StartLine}
-			if f.EntryResolution != "" && f.EntryResolution != gf.ResolutionExact {
-				frame.Resolution = string(f.EntryResolution)
-			}
-			chain.Frames = append(chain.Frames, frame)
+		chain := Chain{Target: rt.Function, Role: rt.Target.Role, RootKind: result.RootKind(c), Frames: make([]Frame, len(c.Frames))}
+		for i, f := range c.Frames {
+			chain.Frames[i] = renderFrame(f, c.Frames[i+1:])
 		}
 		out = append(out, chain)
 	}

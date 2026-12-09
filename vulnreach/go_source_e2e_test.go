@@ -58,7 +58,12 @@ func buildGoGraph(t *testing.T, dir, module string, roots []callgraph.GoSourceRo
 // importing it) and returns the verdict of a card whose only target is target.
 func goSourceVerdict(t *testing.T, lib, app map[string]string, target string) AdvisoryVerdict {
 	t.Helper()
-	root := t.TempDir()
+	return goSourceVerdictAt(t, t.TempDir(), lib, app, target)
+}
+
+// goSourceVerdictAt is goSourceVerdict with the sources written under root.
+func goSourceVerdictAt(t *testing.T, root string, lib, app map[string]string, target string) AdvisoryVerdict {
+	t.Helper()
 	libDir := filepath.Join(root, "lib")
 	appDir := filepath.Join(root, "app")
 	lib["go.mod"] = "module " + goLibModule + "\n\ngo 1.22\n"

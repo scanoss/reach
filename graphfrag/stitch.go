@@ -508,6 +508,9 @@ type graphNode struct {
 type adjacencyEdge struct {
 	target    graphNode
 	entryCall *CallSite
+	// line is the call site's line in the caller, also when the edge kept no
+	// entryCall.
+	line int
 	// resolution and declaredType describe how this edge was established. They
 	// travel to the served frame because a route is only evidence if a reader
 	// can tell a certain hop from an inferred one: a dispatch edge expands to
@@ -1309,7 +1312,7 @@ func expandDispatchSurfaces(
 		}
 		implEdges := make([]adjacencyEdge, 0, len(impls))
 		for _, impl := range impls {
-			implEdges = append(implEdges, adjacencyEdge{target: impl, entryCall: e.entryCall, resolution: e.resolution, declaredType: e.declaredType})
+			implEdges = append(implEdges, adjacencyEdge{target: impl, entryCall: e.entryCall, line: e.callSite, resolution: e.resolution, declaredType: e.declaredType})
 		}
 		candidates := implEdges
 		if concrete {
@@ -1463,6 +1466,7 @@ func appendAdjacencyEdges(
 		adjacency[caller] = append(adjacency[caller], adjacencyEdge{
 			target:       target,
 			entryCall:    edge.entryCall,
+			line:         edge.callSite,
 			resolution:   edge.resolution,
 			declaredType: edge.declaredType,
 		})
@@ -1479,7 +1483,7 @@ func distinctTargetEdges(edges []callEdge, resolve edgeResolver) []adjacencyEdge
 				continue
 			}
 			distinct[t] = true
-			targets = append(targets, adjacencyEdge{target: t, entryCall: e.entryCall, resolution: e.resolution, declaredType: e.declaredType})
+			targets = append(targets, adjacencyEdge{target: t, entryCall: e.entryCall, line: e.callSite, resolution: e.resolution, declaredType: e.declaredType})
 		}
 	}
 	return targets
@@ -1495,11 +1499,7 @@ func ambiguousDispatchEdge(
 	targets = sortedAdjacencyEdges(targets)
 	frames := make([]CallFrame, 0, len(targets))
 	for _, target := range targets {
-		frames = append(frames, buildFrame(target.target, inbound{
-			entryCall:    target.entryCall,
-			resolution:   target.resolution,
-			declaredType: target.declaredType,
-		}, fragments, functionsByNode))
+		frames = append(frames, buildFrame(target.target, target.inbound(), fragments, functionsByNode))
 	}
 	return SuppressedEdge{
 		Caller:          buildFrame(graphNode{Component: key, Function: gk.Caller}, inbound{}, fragments, functionsByNode),
@@ -1655,8 +1655,14 @@ type reverseEdge struct {
 // three always travel together, from the adjacency to the served frame.
 type inbound struct {
 	entryCall    *CallSite
+	line         int
 	resolution   ResolutionKind
 	declaredType string
+}
+
+// inbound is how the edge arrives at its target.
+func (e adjacencyEdge) inbound() inbound {
+	return inbound{entryCall: e.entryCall, line: e.line, resolution: e.resolution, declaredType: e.declaredType}
 }
 
 // backwardChain is the chain being grown by the BFS, in entry->...->op order.
@@ -2015,11 +2021,7 @@ func lookupInbound(
 	for _, group := range [2][]adjacencyEdge{adjacency[caller], ambiguousCandidates[caller]} {
 		for _, edge := range group {
 			if edge.target == callee {
-				return inbound{
-					entryCall:    edge.entryCall,
-					resolution:   edge.resolution,
-					declaredType: edge.declaredType,
-				}
+				return edge.inbound()
 			}
 		}
 	}
@@ -2048,12 +2050,8 @@ func reverseAdjacency(adjacency map[graphNode][]adjacencyEdge) map[graphNode][]r
 	for caller, edges := range adjacency {
 		for _, edge := range edges {
 			reverse[edge.target] = append(reverse[edge.target], reverseEdge{
-				caller: caller,
-				inbound: inbound{
-					entryCall:    edge.entryCall,
-					resolution:   edge.resolution,
-					declaredType: edge.declaredType,
-				},
+				caller:  caller,
+				inbound: edge.inbound(),
 			})
 		}
 	}
@@ -2189,6 +2187,7 @@ func buildFrame(
 		Component:         node.Component,
 		Signature:         node.Function,
 		EntryCall:         in.entryCall,
+		EntryLine:         in.line,
 		EntryResolution:   in.resolution,
 		EntryDeclaredType: in.declaredType,
 	}
@@ -2268,7 +2267,7 @@ func trace(
 	for _, edge := range adjacency[current] {
 		// Carry this edge's call site and resolution to the next frame.
 		trace(edge.target, adjacency, opsByNode, supportingByNode, fragments, functionsByNode,
-			inbound{entryCall: edge.entryCall, resolution: edge.resolution, declaredType: edge.declaredType},
+			edge.inbound(),
 			path, visiting, out)
 	}
 }

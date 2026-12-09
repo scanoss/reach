@@ -846,6 +846,10 @@ type CallFrame struct {
 	Function Function
 	// EntryCall is the call-site data-flow for the edge that led to this frame (1.2+).
 	EntryCall *CallSite
+	// EntryLine is that call's line in the previous frame's file, also when
+	// the edge kept no EntryCall; zero on the first frame and when the
+	// fragment recorded no call-site line.
+	EntryLine int
 	// EntryResolution is how the edge that led to this frame was established,
 	// and EntryDeclaredType the static type it was written against when that
 	// edge is a dispatch. Empty on the first frame of a chain, which no edge

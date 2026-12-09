@@ -219,10 +219,32 @@ all: they are listed in `Report.NotAffectedVersion`, apart from the verdicts.
 
 Each verdict carries its `reason`, the status of each target (resolved
 functions, lenient or not, reachability), the shortest call chains (at most
-`Input.MaxChains`, default 5; frames carry component, function key, file,
-line, and the resolution of the call into the frame when it is not exact),
-and, when a chain exists and the card has conditions, the outcome of the tree
-and of every leaf.
+`Input.MaxChains`, default 5), and, when a chain exists and the card has
+conditions, the outcome of the tree and of every leaf.
+
+### Chain evidence
+
+A chain's `root_kind` says what its first frame is (`main`,
+`framework_entry`, `no_callers`). A frame carries its component, function
+key, file and line, the resolution of the call into it when it is not exact
+(`resolution`, `entry_declared_type`), and the call that leaves it, into the
+next frame, read caller side as the crypto chains are:
+
+| Field | Meaning |
+|---|---|
+| `call_site_line` | The call's line in the frame's file. Absent on the last frame. |
+| `parameters` | The call's arguments (graphfrag `ExportParameter`: index, keyword, expression, constant value, data-flow sources). |
+| `argument_expression`, `resolved_value` | The first argument with an expression, and its constant value when there is one. |
+| `conditions` | The card conditions judged on this call: `condition` (index into the verdict's `conditions`), `kind`, `subject`, the `argument_expression`, the `value` passed, its `source` (`constant`, `caller`, `absent`, `nonconstant`, `spread`) and the `outcome` it gives. |
+| `excerpt`, `excerpt_unavailable` | The source around `call_site_line` (around `line` on the last frame), or why there is none (`no_source`, `unreadable`, `out_of_range`). |
+
+An `arg_value` result lists in `sites` every reachable call it read (caller,
+file, line, called function, value, source, outcome); a frame's `conditions`
+are the sites that are its own outgoing call. `Analyze` never reads source:
+the excerpts come from `AttachExcerpts(verdicts, dir)`, where `dir` names the
+local directory of a component's source ("" when it is not here), and only
+files under those directories are read (graphfrag `SourceExcerpts`, the
+bounds of `ExcerptContextLines` and `ExcerptLineMaxRunes`).
 
 ### Fail-closed rules
 
