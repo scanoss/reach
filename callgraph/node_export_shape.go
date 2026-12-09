@@ -169,6 +169,12 @@ type nodeShapeModule struct {
 	// elements is built on first use; see elementWrites
 	// (node_value_params.go).
 	elements map[string][]nodeElementWrite
+	// mixins is built on first use; see mixinCalls (node_value_mixins.go).
+	mixins map[string][]*sitter.Node
+	// functionKeyWrites caches writesFunctionsByKey: 0 unknown, 1 yes, -1 no.
+	functionKeyWrites int8
+	// namesOf caches valueNames by the span of the value's node.
+	namesOf map[[2]uint32][]string
 }
 
 // topLevel lists the module's top-level statements. Reading the i-th child

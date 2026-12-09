@@ -225,6 +225,13 @@ func (e *nodeValueExports) expand(steps []nodeAccessStep, values []nodeShapeValu
 				}
 				e.expand(next.steps, e.r.shapes.query().member(v, name, 0), hops, members+1)
 			}
+			// The members a computed write sets under a key only known at
+			// run time (`app[method] = fn`), under nodeAnyMember.
+			if any := e.r.shapes.query().anyMembers(v, 0); len(any) > 0 {
+				if next := access.then(nodeAccessStep{name: nodeAnyMember}); next != nil {
+					e.expand(next.steps, any, hops, members+1)
+				}
+			}
 		}
 	}
 	if hops >= nodeValueExportHops {

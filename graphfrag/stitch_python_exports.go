@@ -108,6 +108,35 @@ func (p pythonPublicNames) targets(target string, self ComponentKey, deps map[Co
 			}
 		}
 	}
+	if len(nodes) == 0 {
+		nodes = p.anyMemberTargets(target, self, deps, functionsBySignature, hierarchy)
+	}
+	return nodes
+}
+
+// nodeAnyMember is the member a Node package's exports list for the
+// functions a computed write sets under a key only known at run time
+// (`app[method] = fn`; callgraph's nodeAnyMember): `express.(default()).[*]`.
+const nodeAnyMember = "[*]"
+
+// anyMemberTargets is, for a Node member call no export names
+// (`express.(default()).get`), what its package writes into that value
+// through a computed key: the field-insensitive fallback for a dynamic
+// write, bounded to the one value the key's owner spells
+// (graph-algo-node-19). Before, the call fell through to the functions of
+// that name anywhere in the dependencies (getters that only throw), and an
+// express application that routes with app.get read its router unreachable.
+func (p pythonPublicNames) anyMemberTargets(target string, self ComponentKey, deps map[ComponentKey]bool, functionsBySignature map[string][]graphNode, hierarchy *typeHierarchy) []graphNode {
+	dot := strings.LastIndex(target, ".")
+	if dot <= 0 || strings.ContainsAny(target[dot+1:], "()<>[]") {
+		return nil
+	}
+	var nodes []graphNode
+	for _, d := range p[target[:dot+1]+nodeAnyMember] {
+		if d.node && (deps[d.component] || d.component == self) {
+			nodes = append(nodes, p.declared(d.decl, d, functionsBySignature, hierarchy, 0)...)
+		}
+	}
 	return nodes
 }
 

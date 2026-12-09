@@ -154,8 +154,52 @@ func TestNodeTransitiveBodyParserReachesQs(t *testing.T) {
 	}
 }
 
-// An application that loads express but parses no body and builds no app
-// (express.static behind a plain http server) never runs qs.parse: loading
+// An application that routes with app.get and reads req.query parses no
+// body, but express runs its query parser for every request the
+// application's router handles: app.get (written by
+// `methods.forEach(m => { app[m] = function () {..} })` and copied into the
+// application by merge-descriptors) calls lazyrouter, which installs
+// `query(this.get('query parser fn'))`, whose middleware calls qs.parse
+// (express 4.17.1 lib/application.js:137-147, lib/middleware/query.js:39-46).
+// Reach read qs `unreachable`: app.get had no export, and the stitch fell
+// back to the functions named get, getters that only throw.
+func TestNodeTransitiveExpressRouteReachesQs(t *testing.T) {
+	t.Parallel()
+	v := npmTransitiveVerdict(t, `const express = require('express');
+const app = express();
+app.get('/search', (req, res) => res.send(req.query.q));
+app.listen(3000);
+`)
+	if v.Verdict != Reachable {
+		t.Fatalf("verdict %q (%s), want reachable", v.Verdict, v.Reason)
+	}
+	if !chainThrough(v, "app/index.<module>", "express/lib/application.<anonymous>@473:17", "express/lib/application.lazyrouter",
+		"express/lib/middleware/query.query", "express/lib/middleware/query.query@39:10", "qs/lib/parse.exports") {
+		t.Errorf("no chain through app.get, lazyrouter and the query middleware: %+v", v.CallChains)
+	}
+}
+
+// app.use installs the router the same way, whatever middleware it mounts:
+// an application that only serves static files still parses every query
+// string with qs.
+func TestNodeTransitiveExpressStaticAppReachesQs(t *testing.T) {
+	t.Parallel()
+	v := npmTransitiveVerdict(t, `const express = require('express');
+const app = express();
+app.use(express.static('public'));
+app.listen(3000);
+`)
+	if v.Verdict != Reachable {
+		t.Fatalf("verdict %q (%s), want reachable", v.Verdict, v.Reason)
+	}
+	if !chainThrough(v, "app/index.<module>", "express/lib/application.use", "express/lib/application.lazyrouter",
+		"express/lib/middleware/query.query@39:10", "qs/lib/parse.exports") {
+		t.Errorf("no chain through app.use and lazyrouter: %+v", v.CallChains)
+	}
+}
+
+// An application that loads express but builds no app (express.static behind
+// a plain http server) never runs qs.parse: no router exists, loading
 // body-parser wraps its default export in depd and defines getters, and
 // neither calls a parser.
 func TestNodeTransitiveExpressStaticStaysUnreachable(t *testing.T) {

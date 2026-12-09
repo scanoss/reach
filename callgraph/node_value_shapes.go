@@ -825,7 +825,9 @@ func (q *nodeValueQuery) functionThis(m *nodeShapeModule, fn *sitter.Node, depth
 	}
 	if holder != nil && holder.Type() == nodeAssignmentExpression {
 		left := holder.ChildByFieldName("left")
-		if left != nil && left.Type() == nodeMemberExpression {
+		// `app[method] = function () { this.lazyrouter() }` stores it in
+		// app as a named write does.
+		if left != nil && (left.Type() == nodeMemberExpression || left.Type() == nodeSubscriptExpression) {
 			return q.values(m, left.ChildByFieldName("object"), depth+1)
 		}
 	}
@@ -858,7 +860,9 @@ func nodeValueNames(v nodeShapeValue) []string {
 		case holder.Type() == goNodeParenExpr:
 		case holder.Type() == "binary_expression" && nodeDefaultOperator(holder, v.m.src):
 		case holder.Type() == nodeAssignmentExpression && holder.ChildByFieldName("left") != nil &&
-			holder.ChildByFieldName("left").Type() == nodeMemberExpression:
+			(holder.ChildByFieldName("left").Type() == nodeMemberExpression || holder.ChildByFieldName("left").Type() == goNodeIdentifier):
+			// `var app = exports = module.exports = {}` (express) names
+			// the object by every target, the declared name included.
 			add(holder.ChildByFieldName("left").Content(v.m.src))
 		default:
 			goto named
@@ -916,7 +920,10 @@ func (q *nodeValueQuery) member(v nodeShapeValue, name string, depth int) []node
 		if values := q.assignedMember(v, name, depth); len(values) > 0 {
 			return values
 		}
-		return q.foreignMember(v, name, depth)
+		if values := q.foreignMember(v, name, depth); len(values) > 0 {
+			return values
+		}
+		return q.dynamicMember(v, name, depth)
 	case v.callable() && v.n.Type() != nodeMethodDefinition:
 		if name == nodePrototypeMember {
 			return []nodeShapeValue{{m: v.m, n: v.n, instance: true}}
@@ -926,9 +933,23 @@ func (q *nodeValueQuery) member(v nodeShapeValue, name string, depth int) []node
 				return q.classMemberValues(v.m, member, depth)
 			}
 		}
-		return q.assignedMember(v, name, depth)
+		if values := q.assignedMember(v, name, depth); len(values) > 0 {
+			return values
+		}
+		return q.dynamicMember(v, name, depth)
 	}
 	return nil
+}
+
+// dynamicMember is the member name of an object or function that no named
+// write or declaration gives it: what a mixin source holds under name, else
+// what the module writes into it through a computed key
+// (node_value_mixins.go).
+func (q *nodeValueQuery) dynamicMember(v nodeShapeValue, name string, depth int) []nodeShapeValue {
+	if values := q.mixinMember(v, name, depth); len(values) > 0 {
+		return values
+	}
+	return q.computedMembers(v, name, depth)
 }
 
 // moduleMember is the export name of a module: what it exports under that
@@ -1487,6 +1508,9 @@ func (q *nodeValueQuery) collectMemberNames(v nodeShapeValue, depth, up int, add
 				add(name)
 			}
 		}
+		for _, src := range q.mixinSources(v, depth) {
+			q.collectMemberNames(src, depth+1, up+1, add)
+		}
 	case v.callable() && v.n.Type() != nodeMethodDefinition:
 		if body := v.n.ChildByFieldName("body"); v.class() && body != nil {
 			for i := 0; i < int(body.NamedChildCount()); i++ {
@@ -1497,6 +1521,9 @@ func (q *nodeValueQuery) collectMemberNames(v nodeShapeValue, depth, up int, add
 		}
 		for _, base := range nodeValueNames(v) {
 			assigned(base + ".")
+		}
+		for _, src := range q.mixinSources(v, depth) {
+			q.collectMemberNames(src, depth+1, up+1, add)
 		}
 	}
 }

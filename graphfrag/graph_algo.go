@@ -579,7 +579,29 @@ const rustGraphAlgoPrefix = "graph-algo-rs-"
 // name_only candidates the functions of that name in the dependency's own
 // closure, so a finding behind a re-export reads unknown
 // (unresolved_dispatch), never unreachable.
-const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "18"
+//
+// graph-algo-node-19: a graph follows the members express builds its
+// application with, and an express application that only routes
+// (`app.get(..)`) or mounts middleware (`app.use(express.static(..))`)
+// reaches qs.parse through the router's query parser, where node-18 read it
+// unreachable (GHSA-hrpp-h998-j3pp):
+//   - an object named by a chain of assignments (`var app = exports =
+//     module.exports = {}`) is known by every target, so `this.lazyrouter()`
+//     in `app.use = function` joins app.lazyrouter, and `app` is an alias
+//     of the exports;
+//   - `this` in a function written through a computed key (`app[method] =
+//     function`) is the object written, as for a named member;
+//   - a member of the first argument of a mixin (merge-descriptors,
+//     utils-merge, setprototypeof, object-assign, `Object.assign`,
+//     `Object.setPrototypeOf`) is also a member of each later argument:
+//     `mixin(app, proto, false)` gives express() the application's methods;
+//   - a member read that no named write, declaration or mixin answers reads
+//     what the module writes into that same object through a computed key
+//     whose key is not a different string literal (the field-insensitive
+//     fallback for dynamic writes, bounded to the object written), and the
+//     exports list those functions under `[*]` (`express.(default()).[*]`),
+//     which a stitch reads for a member call no export names.
+const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "19"
 
 // nodeGraphAlgoPrefix starts every Node graph algorithm id: a fragment
 // stamped with one is a Node graph.
