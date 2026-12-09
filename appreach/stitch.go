@@ -8,6 +8,7 @@ import (
 	"errors"
 	"math"
 	"slices"
+	"strings"
 
 	gf "github.com/scanoss/reach/graphfrag"
 )
@@ -257,7 +258,8 @@ func (c *Closure) Run(ctx context.Context, cfg RunConfig) (*Outcome, error) {
 // the components reachable from the application only through such a
 // component are returned in viaMissingOnly. A pinned dependency no edge
 // reaches hangs from the application: it was resolved into the closure, so it
-// is on the classpath.
+// is on the classpath. The Go standard library is a dependency of every Go
+// module of the closure (goStdlibEdges).
 func BuildDependencyGraph(root ComponentKey, keys []ComponentKey, direct []string, edges map[ComponentKey][]ComponentKey, present map[ComponentKey]Fragment) (DependencyGraph, map[ComponentKey]bool) {
 	full := make(map[ComponentKey][]ComponentKey, len(keys)+1)
 	versionOf := make(map[string]string, len(keys))
@@ -270,6 +272,7 @@ func BuildDependencyGraph(root ComponentKey, keys []ComponentKey, direct []strin
 	for parent, children := range edges {
 		full[parent] = append(full[parent], children...)
 	}
+	goStdlibEdges(full, keys)
 	reach := func(skipMissing bool) map[ComponentKey]bool {
 		seen := map[ComponentKey]bool{root: true}
 		stack := []ComponentKey{root}
@@ -439,4 +442,31 @@ func chainMissingIdentity(chain []ExportChainNode) bool {
 		}
 	}
 	return false
+}
+
+// GoStdlibPurl is the Go standard library (the Go vulnerability database's
+// module name), pinned at the go toolchain version of the build.
+const GoStdlibPurl = "pkg:golang/stdlib"
+
+// goStdlibEdges makes the standard library a dependency of every Go module of
+// the closure. No go.mod requires it, so neither a request's edges nor the
+// ones recorded at mining time name it; without this a module's calls into it
+// resolve nowhere and a vulnerable standard library function reached only
+// through a dependency reads unreachable.
+func goStdlibEdges(full map[ComponentKey][]ComponentKey, keys []ComponentKey) {
+	var std ComponentKey
+	for _, k := range keys {
+		if k.Purl == GoStdlibPurl {
+			std = k
+			break
+		}
+	}
+	if std.Purl == "" {
+		return
+	}
+	for _, k := range keys {
+		if k != std && strings.HasPrefix(k.Purl, "pkg:golang/") && !slices.Contains(full[k], std) {
+			full[k] = append(full[k], std)
+		}
+	}
 }

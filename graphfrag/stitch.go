@@ -959,6 +959,10 @@ type edgeTargets struct {
 	// stitch could not resolve (stitch_python_untyped.go): the edge is
 	// treated as a name_only one, never traversed.
 	nameOnly bool
+	// alsoNameOnly are name_only candidates of a call that also resolved to
+	// nodes: what a standard library function the closure holds calls back
+	// (stitch_go_stdlib_callbacks.go). Never traversed.
+	alsoNameOnly []graphNode
 }
 
 type edgeResolver func(callEdge) edgeTargets
@@ -1280,6 +1284,7 @@ func applyImmediateEdgePolicy(
 			}
 			appendAdjacencyEdges(adjacency, caller, targets.nodes, e)
 			expandDispatchSurfaces(key, e, caller, targets.nodes, dispatchSurfaces, ownerTypes, fragments, functionsByNode, adjacency, suppressed, ambiguous)
+			appendAdjacencyEdges(nameOnly, caller, targets.alsoNameOnly, e)
 		case ResolutionInterfaceDispatch:
 			gk := dispatchKey(key, *e)
 			dispatchGroups[gk] = append(dispatchGroups[gk], *e)

@@ -43,6 +43,12 @@ pull requests.
   enumerators or variables, data members, `std::` names and the C library's objects are left
   out. Algorithm ids move to graph-algo-c-5 and graph-algo-cpp-6: stored C and C++ graphs are
   stale and must be mined again.
+- Go standard library graphs (pkg:golang/stdlib): a tree declaring `module std` (GOROOT/src,
+  mined without the default exclusions, without src/cmd) names its packages as importers spell
+  them (`net/mail`, not `std/net/mail`), and an import of vendored golang.org/x code resolves to
+  `vendor/golang.org/x/...`, as the go command resolves it. Mining-time, but no stored graph
+  changes (no graph of a `module std` tree existed), so no graph-algo id changes: a standard
+  library graph carries the Go algorithm current when it is mined.
 - vulnreach: a call chain frame carries the call that leaves it, as the crypto chains do:
   `call_site_line`, `parameters`, `argument_expression`, `resolved_value` and
   `entry_declared_type`, and the card conditions judged on that call (`conditions`: the value
@@ -58,7 +64,14 @@ pull requests.
 
 - vulnreach: a `{versions: [...]}` affected item requires quoted version strings, as the
   rule-level `versions` does; a bare `1.10` is a YAML number that read back as `1.1`.
-
+- Go (stitch only, no graph-algo change): the standard library is a dependency of every Go
+  module of a closure that pins pkg:golang/stdlib. No go.mod requires it, so neither a request's
+  edges nor recorded ones named it, and a vulnerable standard library function reached only
+  through a dependency read unreachable once its graph is served. A call into a standard library
+  function that calls back (the stdlib callback catalogue) keeps its callbacks as name_only
+  candidates also when the closure holds the standard library's graph, which cannot name a
+  method of the code calling it: a dependency's `ServeHTTP` handed to `net/http` read
+  unreachable with the graph, unknown without it; it reads unknown with it too.
 - Go (graph-algo-go-22, re-mine needed): a function value converted to a named function type
   was a call of the function that converts it: go-20 gave every call argument naming a function
   a reference edge, and a conversion `gopacket.DecodeFunc(decodeARP)` is written as a call. Every
