@@ -41,9 +41,9 @@ pull requests.
   calls that pass that many arguments. A call on a class reaches the override in every class
   of the closure derived from it (cross-fragment class hierarchy analysis, `interface_dispatch`
   edges). Constructing an object reaches its class's and bases' destructors (RAII). C++
-  fragments now carry their classes' bases as `supertypes` (callgraph `CallGraph.CPPBases`),
-  additive within graph-algo-cpp-6; a graph without them stitches as before, without the
-  cross-fragment dispatch. `Fragment.CPPUsings` holds a C++ fragment's using declarations from
+  fragments now carry their classes' bases as `supertypes` (callgraph `CallGraph.CPPBases`).
+  The C++ algorithm id moves to graph-algo-cpp-7 (graph-algo-cpp-6 shipped in v0.66.0): stored
+  C++ graphs are stale and must be mined again. C graphs are unchanged. `Fragment.CPPUsings` holds a C++ fragment's using declarations from
   its imports.
 
 - C and C++ graphs: a function whose address is taken (a table of handlers, a callback

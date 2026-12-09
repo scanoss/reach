@@ -216,11 +216,10 @@ C++ links by more than a name, as the compiler decides before the linker
   goes out of scope. This over-approximates a heap object never deleted.
 
 The link is stitch-time, but for the C++ class bases it reads, which a C++
-graph records as its `supertypes` (additive within graph-algo-cpp-6: a graph
-without them links without cross-fragment dispatch); no graph algorithm id
-changes. A chain still starts at the application function that makes a call
-into a dependency (application functions that call only within their own
-directory are not in the application's fragment).
+graph records as its `supertypes` from graph-algo-cpp-7 (an older graph links
+without cross-fragment dispatch). A chain still starts at the application
+function that makes a call into a dependency (application functions that
+call only within their own directory are not in the application's fragment).
 
 The generator (scanoss/vuln_rules) also writes its validation record on each
 target. These keys are optional and informational, except `resolved`:
