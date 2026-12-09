@@ -24,6 +24,14 @@ type ConditionResult struct {
 	Subject string  `json:"subject"`
 	Outcome Outcome `json:"outcome"`
 	Detail  string  `json:"detail,omitempty"`
+	// Sites are the reachable calls an arg_value read, with the value each
+	// passes and its outcome.
+	Sites []ConditionSite `json:"sites,omitempty"`
+}
+
+// siteFacts is a Facts that also says which calls an arg_value read.
+type siteFacts interface {
+	argSites(a *ArgValue) []ConditionSite
 }
 
 // Evaluate reports the tree's outcome and the outcome of every leaf, in tree
@@ -56,7 +64,11 @@ func (c *Condition) eval(f Facts, results *[]ConditionResult) Outcome {
 		return o
 	case c.ArgValue != nil:
 		o, detail := f.ArgValue(c.ArgValue)
-		*results = append(*results, ConditionResult{Kind: KindArgValue, Subject: c.ArgValue.subject(), Outcome: o, Detail: detail})
+		result := ConditionResult{Kind: KindArgValue, Subject: c.ArgValue.subject(), Outcome: o, Detail: detail}
+		if sf, ok := f.(siteFacts); ok {
+			result.Sites = sf.argSites(c.ArgValue)
+		}
+		*results = append(*results, result)
 		return o
 	}
 	// An empty node cannot come from a parsed card; it decides nothing.

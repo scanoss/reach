@@ -37,6 +37,14 @@ var (
 // direct lists the packages the application declares itself.
 func npmTransitiveVerdict(t *testing.T, app string, direct ...string) AdvisoryVerdict {
 	t.Helper()
+	v, _ := npmTransitiveVerdictDir(t, app, direct...)
+	return v
+}
+
+// npmTransitiveVerdictDir is npmTransitiveVerdict that also returns the
+// application's directory, which holds the packages under node_modules.
+func npmTransitiveVerdictDir(t *testing.T, app string, direct ...string) (AdvisoryVerdict, string) {
+	t.Helper()
 	appDir := t.TempDir()
 	packages := map[ComponentKey]string{npmExpress: "express", npmBodyParser: "body-parser", npmQs: "qs"}
 	for _, name := range packages {
@@ -81,7 +89,7 @@ func npmTransitiveVerdict(t *testing.T, app string, direct ...string) AdvisoryVe
 		Fragments: fragments,
 		CallSites: &appExport,
 		Cards:     &CardSet{Cards: []*Card{card}},
-	}))
+	})), appDir
 }
 
 func copyTree(t *testing.T, from, to string) {

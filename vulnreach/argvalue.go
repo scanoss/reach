@@ -28,6 +28,8 @@ func (f *StitchFacts) ArgValue(a *ArgValue) (Outcome, string) {
 	}
 	var outcomes []Outcome
 	var notes []string
+	var sites []ConditionSite
+	defer func() { f.sites[a.key()] = sites }()
 	complete := true
 	note := func(format string, args ...any) { notes = append(notes, fmt.Sprintf(format, args...)) }
 
@@ -65,23 +67,54 @@ func (f *StitchFacts) ArgValue(a *ArgValue) (Outcome, string) {
 			complete = false
 			note("call chains of %s capped", p.function)
 		}
-		for _, site := range f.callSites(p) {
-			arg, status := argumentOf(site, a)
-			switch {
+		calls := f.callSites(p)
+		direct := map[string]bool{}
+		for _, c := range calls {
+			if arg, status := argumentOf(c.call, a); status == argFound {
+				direct[strings.TrimSpace(arg.ResolvedValue)] = true
+			}
+		}
+		for _, c := range calls {
+			arg, status := argumentOf(c.call, a)
+			site := c.site(p.function)
+			if arg != nil {
+				site.ArgumentExpression = strings.TrimSpace(arg.ArgumentExpression)
+			}
+			switch value := ""; {
 			case status == argSpread:
 				outcomes = append(outcomes, Undetermined)
 				note("a call spreads its arguments")
+				site.Source, site.Outcome = SiteSpread, Undetermined
 			case status == argAbsent:
 				outcomes = append(outcomes, a.IfAbsent)
 				note("argument absent -> %s", a.IfAbsent)
+				site.Source, site.Outcome = SiteAbsent, a.IfAbsent
 			case strings.TrimSpace(arg.ResolvedValue) != "":
 				// Counted from the selector values above.
+				value = strings.TrimSpace(arg.ResolvedValue)
+				site.Source, site.Value, site.Outcome = SiteConstant, value, a.judge(value)
 			case hasParameterSource(arg) && len(values.Variants) > 0:
-				// Its values are the caller-propagated variants.
+				// Its values are the caller-propagated variants: one site
+				// per value no call passes directly.
+				for _, v := range values.Variants {
+					value = strings.TrimSpace(v.Parameters[v.Index].ResolvedValue)
+					if direct[value] || v.Reachability == gf.ReachabilityUnreachable {
+						continue
+					}
+					s := site
+					s.Source, s.Value, s.Outcome = SiteCaller, value, a.judge(value)
+					if v.Reachability != gf.ReachabilityReachable {
+						s.Outcome = Undetermined
+					}
+					sites = append(sites, s)
+				}
+				continue
 			default:
 				outcomes = append(outcomes, a.Nonconstant)
 				note("a call passes a value that is not a constant -> %s", a.Nonconstant)
+				site.Source, site.Outcome = SiteNonconstant, a.Nonconstant
 			}
+			sites = append(sites, site)
 		}
 	}
 	return fold(outcomes, complete), strings.Join(dedupe(notes), "; ")
@@ -201,10 +234,21 @@ func dedupe(in []string) []string {
 	return out
 }
 
+// probeCall is a reachable call into a probe and the frame that makes it.
+type probeCall struct {
+	caller gf.CallFrame
+	call   *gf.CallSite
+}
+
+func (c probeCall) site(target string) ConditionSite {
+	return ConditionSite{Component: c.caller.Component.String(), Function: c.caller.Signature,
+		File: c.caller.Function.FilePath, Line: c.call.Line, Target: target}
+}
+
 // callSites are the reachable calls into a probe: the last edge of each
 // chain the stitch enumerated, once per caller and line.
-func (f *StitchFacts) callSites(p *probe) []*gf.CallSite {
-	var out []*gf.CallSite
+func (f *StitchFacts) callSites(p *probe) []probeCall {
+	var out []probeCall
 	seen := map[string]bool{}
 	for _, c := range f.chains[p.id] {
 		if len(c.Frames) < 2 {
@@ -214,16 +258,20 @@ func (f *StitchFacts) callSites(p *probe) []*gf.CallSite {
 		if last.EntryCall == nil {
 			// An edge without its arguments (an older fragment) reads as a
 			// call that passes nothing we can see: not a constant.
-			out = append(out, &gf.CallSite{})
+			out = append(out, probeCall{caller: caller, call: &gf.CallSite{}})
 			continue
 		}
 		key := caller.Component.String() + "|" + caller.Signature + "|" + itoa(last.EntryCall.Line)
 		if !seen[key] {
 			seen[key] = true
-			out = append(out, last.EntryCall)
+			out = append(out, probeCall{caller: caller, call: last.EntryCall})
 		}
 	}
 	return out
+}
+
+func (f *StitchFacts) argSites(a *ArgValue) []ConditionSite {
+	return f.sites[a.key()]
 }
 
 type argStatus int

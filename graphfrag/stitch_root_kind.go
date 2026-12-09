@@ -81,3 +81,14 @@ func (r *Result) noCallersOnly(anchor graphNode) bool {
 	}
 	return roots > 0
 }
+
+// RootKind is the root_kind of a chain's first frame, as the stitched export
+// writes it (ExportChainNode.RootKind): empty when the chain has no frame or
+// its root's fragment recorded no entry kinds.
+func (r *Result) RootKind(chain FindingChain) string {
+	if len(chain.Frames) == 0 {
+		return ""
+	}
+	first := chain.Frames[0]
+	return r.rootKinds[graphNode{Component: first.Component, Function: first.Signature}]
+}

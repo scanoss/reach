@@ -180,11 +180,13 @@ type StitchFacts struct {
 
 	chains  map[string][]gf.FindingChain // by annotation id
 	partial map[string]bool              // by served id: the chain search was capped
+	sites   map[string][]ConditionSite   // by ArgValue.key: the calls ArgValue read
 }
 
 // Facts binds the plan to a run of closure with Calls as its selector calls.
 func (p *ConditionPlan) Facts(closure *appreach.Closure, out *appreach.Outcome) *StitchFacts {
-	f := &StitchFacts{plan: p, closure: closure, outcome: out, chains: map[string][]gf.FindingChain{}, partial: map[string]bool{}}
+	f := &StitchFacts{plan: p, closure: closure, outcome: out, chains: map[string][]gf.FindingChain{}, partial: map[string]bool{},
+		sites: map[string][]ConditionSite{}}
 	for _, c := range out.Result.Chains {
 		f.chains[c.FindingID] = append(f.chains[c.FindingID], c)
 	}
