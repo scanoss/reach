@@ -16,6 +16,12 @@ pull requests.
   outside it is `unknown`, never not affected. Cards gain target `file` (the defining file in
   the upstream repository) and `vuln.git_ranges` (provenance), and load from
   `cards/c/github/...` and `cards/cpp/github/...`. Existing ecosystems are unchanged.
+- vulnreach: C and C++ targets resolve by link name or qualified name (with optional
+  `#arity`) and the upstream `file`, matched by path suffix at a directory boundary, so a card
+  resolves wherever the component's copy sits (the repository, a vendored
+  `third_party/lz4/lib`, a graph built from `lib/`). `AnnotatePaths` and
+  `Input.UpstreamPaths` take an exact fragment-file → upstream-file map (a SCANOSS match's
+  `OssFilePath`) that decides the files it maps. Targets without `file` resolve as before.
 
 - vulnreach: a call chain frame carries the call that leaves it, as the crypto chains do:
   `call_site_line`, `parameters`, `argument_expression`, `resolved_value` and

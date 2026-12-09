@@ -4,6 +4,7 @@
 package vulnreach
 
 import (
+	"path"
 	"regexp"
 	"strings"
 
@@ -70,6 +71,15 @@ type Annotated struct {
 // resolves to; frag itself is not changed. The cards are the ones whose
 // ranges hold the fragment's version (CardsAffecting).
 func Annotate(frag Fragment, cards []*Card) Annotated {
+	return AnnotatePaths(frag, cards, nil)
+}
+
+// AnnotatePaths is Annotate with an exact map from the fragment's file paths
+// to the paths of the same files in the upstream repository (a SCANOSS file
+// match's OssFilePath), for C and C++ targets. A file the map holds matches
+// a target's file only when the mapped path equals it; any other file
+// matches by path suffix. paths may be nil.
+func AnnotatePaths(frag Fragment, cards []*Card, paths map[string]string) Annotated {
 	out := Annotated{Fragment: frag}
 	// The annotations are appended to a copy, so a fragment stored in a cache
 	// keeps its own.
@@ -80,9 +90,15 @@ func Annotate(frag Fragment, cards []*Card) Annotated {
 	index := newFunctionIndex(frag)
 	for _, card := range cards {
 		for _, target := range card.Targets {
-			keys, lenient := index.resolve(target.Function)
-			if len(keys) == 0 {
-				keys, lenient = index.resolveInherited(target.Function, frag.Supertypes)
+			var keys []string
+			var lenient bool
+			if target.File != "" {
+				keys, lenient = index.resolveNative(target, paths)
+			} else {
+				keys, lenient = index.resolve(target.Function)
+				if len(keys) == 0 {
+					keys, lenient = index.resolveInherited(target.Function, frag.Supertypes)
+				}
 			}
 			if len(keys) == 0 {
 				out.Unresolved = append(out.Unresolved, UnresolvedTarget{Card: card, Target: target})
@@ -128,6 +144,7 @@ func ServedFindingID(module, version string, op CryptoOperation) string {
 
 type functionIndex struct {
 	byKey      map[string]Function
+	native     map[string][]string // C link name or C++ qualified name -> function keys, in fragment order
 	normalized map[string][]string // key without punctuation -> function keys, in fragment order
 	canonical  map[string][]string // canonical name -> function keys, in fragment order
 }
@@ -150,6 +167,12 @@ func newFunctionIndex(frag Fragment) *functionIndex {
 		}
 		for name := range names {
 			idx.canonical[name] = append(idx.canonical[name], fn.Signature)
+		}
+		if name, _ := nativeName(fn.Signature); name != "" {
+			if idx.native == nil {
+				idx.native = map[string][]string{}
+			}
+			idx.native[name] = append(idx.native[name], fn.Signature)
 		}
 	}
 	return idx
@@ -257,4 +280,113 @@ var arityRe = regexp.MustCompile(`#\d+$`)
 func canonicalName(key string) string {
 	key = arityRe.ReplaceAllString(strings.TrimSpace(key), "")
 	return strings.NewReplacer("(", "", ")", "").Replace(key)
+}
+
+// resolveNative finds the functions a C or C++ target names: those whose
+// link name (C) or qualified name (C++) is the target's, whose arity matches
+// when the target gives one, and whose file is the target's file. A C graph
+// keys a function by the directory its copy sits in (lz4.X for the
+// repository, myapp/third_party/lz4/lib.X vendored) and a file-scoped static
+// by its file, so the key cannot be written in a card; the name and the
+// upstream file can. The match is lenient when the target gives no arity and
+// the functions found differ in it (C++ overloads).
+func (idx *functionIndex) resolveNative(target Target, paths map[string]string) (keys []string, lenient bool) {
+	name, arity := nativeName(target.Function)
+	if name == "" {
+		return nil, false
+	}
+	arities := map[int]bool{}
+	for _, key := range idx.native[name] {
+		fn := idx.byKey[key]
+		fnArity := functionArity(fn)
+		if arity >= 0 && fnArity != arity {
+			continue
+		}
+		if !sameFile(fn.FilePath, target.File, paths) {
+			continue
+		}
+		keys = append(keys, key)
+		arities[fnArity] = true
+	}
+	return keys, arity < 0 && len(arities) > 1
+}
+
+// nativeName is the name a C or C++ function links by, and its arity (-1
+// when the spelling gives none). It reads a graph key
+// ("lz4/lib.LZ4_decompress_generic", "lib/codec.cpp.(zz).helper",
+// "lib.(zz::Decoder).decode#2") or a card's spelling
+// ("LZ4_decompress_generic", "(zz::Decoder).decode", "zz::Decoder::decode"):
+// the module, directory and file prefix of a key is dropped and a scope in
+// parentheses is joined to the name with "::".
+func nativeName(key string) (name string, arity int) {
+	key = strings.TrimSpace(key)
+	arity = -1
+	if m := arityRe.FindString(key); m != "" {
+		n := 0
+		for _, r := range m[1:] {
+			n = n*10 + int(r-'0')
+		}
+		arity = n
+		key = strings.TrimSuffix(key, m)
+	}
+	if open := strings.Index(key, "("); open >= 0 {
+		end := strings.Index(key[open:], ").")
+		if end < 0 {
+			return "", arity
+		}
+		scope, method := key[open+1:open+end], key[open+end+2:]
+		if method == "" {
+			return "", arity
+		}
+		name = method
+		if scope != "" {
+			name = scope + "::" + method
+		}
+	} else if strings.Contains(key, "::") {
+		name = key
+	} else {
+		// A C name, or a C++ function of the global namespace: the key's
+		// last dot-separated part (C identifiers have no dots).
+		name = key[strings.LastIndex(key, ".")+1:]
+	}
+	return strings.TrimPrefix(name, "::"), arity
+}
+
+// functionArity is the arity a function's key records, else the number of
+// its parameters.
+func functionArity(fn Function) int {
+	if _, arity := nativeName(fn.Signature); arity >= 0 {
+		return arity
+	}
+	return len(fn.ParameterTypes)
+}
+
+// sameFile reports whether a fragment file is the upstream file a target
+// names: through paths exactly when it maps the file, else when one path
+// ends with the other at a directory boundary (lib/lz4.c is
+// third_party/lz4/lib/lz4.c in a vendored copy, and lz4.c in a graph built
+// from lib/).
+func sameFile(fragmentFile, upstreamFile string, paths map[string]string) bool {
+	upstream := cleanPath(upstreamFile)
+	if upstream == "" || fragmentFile == "" {
+		return false
+	}
+	if mapped, ok := paths[fragmentFile]; ok {
+		return cleanPath(mapped) == upstream
+	}
+	own := cleanPath(fragmentFile)
+	return pathSuffix(own, upstream) || pathSuffix(upstream, own)
+}
+
+func cleanPath(p string) string {
+	p = strings.TrimSpace(strings.ReplaceAll(p, "\\", "/"))
+	if p == "" {
+		return ""
+	}
+	return strings.TrimPrefix(path.Clean("/"+p), "/")
+}
+
+// pathSuffix reports whether long ends with short at a directory boundary.
+func pathSuffix(long, short string) bool {
+	return long == short || strings.HasSuffix(long, "/"+short)
 }

@@ -85,6 +85,11 @@ type Input struct {
 	CallSites *gf.GraphFragmentExport
 	// Cards answer for the advisories they cover.
 	Cards *CardSet
+	// UpstreamPaths maps, per component, a fragment file path to the path of
+	// the same file in the component's upstream repository (a SCANOSS file
+	// match's OssFilePath). C and C++ targets name upstream files; a file
+	// without an entry matches them by path suffix. Optional.
+	UpstreamPaths map[ComponentKey]map[string]string
 	// KnownAdvisories are advisory ids (or aliases) the caller knows affect a
 	// dependency, for example from the vulnerabilities API. One without a
 	// card is reported NotAnalyzed.
@@ -297,7 +302,7 @@ func Analyze(ctx context.Context, in Input) (*Report, error) {
 		for i, a := range cards {
 			list[i] = a.card
 		}
-		annotated := Annotate(frag, list)
+		annotated := AnnotatePaths(frag, list, in.UpstreamPaths[key])
 		fragments[key] = annotated.Fragment
 		for _, a := range cards {
 			a.annotate = &annotated
