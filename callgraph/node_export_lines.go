@@ -242,7 +242,7 @@ func nodeExportAlias(n *sitter.Node, src []byte, aliases map[string]bool) {
 	switch n.Type() {
 	case nodeVariableDeclarator:
 		name, value := n.ChildByFieldName("name"), n.ChildByFieldName("value")
-		if name != nil && value != nil && isNodeExportsObject(value.Content(src)) {
+		if name != nil && value != nil && nodeChainsExportsObject(value, src) {
 			aliases[name.Content(src)] = true
 		}
 	case nodeAssignmentExpression:
@@ -330,6 +330,26 @@ func nodeWalk(n *sitter.Node, visit func(*sitter.Node)) {
 			stack = append(stack, cur.NamedChild(i))
 		}
 	}
+}
+
+// nodeChainsExportsObject reports whether value is the exports object, or a
+// chain of assignments with it among the targets: `var app = exports =
+// module.exports = {}` (express's application) binds app to what the module
+// exports (graph-algo-node-19).
+func nodeChainsExportsObject(value *sitter.Node, src []byte) bool {
+	for value != nil {
+		if isNodeExportsObject(value.Content(src)) {
+			return true
+		}
+		if value.Type() != nodeAssignmentExpression {
+			return false
+		}
+		if left := value.ChildByFieldName("left"); left != nil && isNodeExportsObject(left.Content(src)) {
+			return true
+		}
+		value = value.ChildByFieldName("right")
+	}
+	return false
 }
 
 func isNodeExportsObject(text string) bool {

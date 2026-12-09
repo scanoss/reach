@@ -9,6 +9,30 @@ pull requests.
 
 ### Fixed
 
+- Node: an express application that only routes (`app.get('/x', (req, res) => res.send(req.query.q))`)
+  or mounts middleware (`app.use(express.static('public'))`) read qs's GHSA-hrpp-h998-j3pp
+  `unreachable`, although express's router installs its query parser, which calls `qs.parse`,
+  for every request it handles. express builds `app.get` and the other route methods in a loop
+  (`methods.forEach(m => { app[m] = function () {..} })`) and copies them into the application
+  with merge-descriptors (`mixin(app, proto)`), and the graph followed neither: `express().get`
+  had no export, and the stitch fell back to the functions named `get` (getters that only
+  throw). The graph now follows:
+  - an object named by a chain of assignments (`var app = exports = module.exports = {}`), so
+    `this.lazyrouter()` in `app.use` reaches `app.lazyrouter`;
+  - `this` in a function written through a computed key (`app[method] = function`);
+  - mixins (merge-descriptors, utils-merge, setprototypeof, object-assign, `Object.assign`,
+    `Object.setPrototypeOf`): a member of the target is also a member of each source;
+  - a write through a computed key whose key is unknown, as a fallback for a member read on that
+    same object that nothing else answers. Exports list those functions under `[*]`
+    (`express.(default()).[*]`), and a stitch reads it for a member call no export names.
+
+  The chain is `app/index.<module> > application.<anonymous>@473 (app.get) > lazyrouter >
+  middleware/query.query > query@39 > qs/lib/parse.exports`. An application that loads express
+  but never creates an app stays `unreachable`. One that creates an app reads `reachable` even if
+  it never listens, because the graph does not tell `app.get('env')` (a settings read) from
+  `app.get(path, fn)` (a route). The Node graph algorithm id is now `graph-algo-node-19`;
+  stored npm graphs must be mined again.
+
 - Node: an application that only requires express read qs's GHSA-hrpp-h998-j3pp `unreachable`
   although `express.urlencoded({ extended: true })`, `bodyParser.urlencoded(..)` and
   `bodyParser()` reach `qs.parse`. That verdict is unsound: `unreachable` claims every route
