@@ -198,7 +198,17 @@ C++ links by more than a name, as the compiler decides before the linker
   `using namespace zz;`), a qualified one also inside an inline namespace
   (`zz::fast` defined as `zz::v2::fast`), a method also in the nearest base
   class defining it. A smart pointer's `->` calls the class it points to, and
-  template arguments are dropped from the scope.
+  template arguments are dropped from the scope. A class written unqualified
+  (`Codec* c` under `using zz::Codec;` or `using namespace zz;`, or inside
+  `namespace zz { ... }`) is read in the caller's enclosing namespaces and
+  through its file's usings; one written as a type alias (`using Src =
+  zz::Codec;`, `typedef zz::Codec Src;`) is typed as the aliased class by the
+  builder from graph-algo-cpp-8.
+- A method called on a class the closure knows by no name (a template
+  parameter, a type the graph could not resolve; std's classes excepted) may
+  run any closure method of its name: each joins as an ambiguous candidate,
+  so a target reached only through them is `unknown` (`ambiguous_symbol`),
+  never unreachable.
 - Overloads: a call joins the definitions whose parameter count is its
   argument count, read off the call site. The builder keeps an overload under
   the name of the first declaration read and links that one to it; the stitch
