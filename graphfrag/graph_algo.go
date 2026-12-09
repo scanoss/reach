@@ -842,7 +842,14 @@ const cGraphAlgoPrefix = "graph-algo-c-"
 // call marked address_taken. A data member, a name the file declares as a
 // macro, an enumerator or a variable, and a name of std are no function. A
 // stored graph-algo-cpp-5 graph lacks those edges and must be mined again.
-const GraphAlgoVersionCPP = cppGraphAlgoPrefix + "6"
+//
+// graph-algo-cpp-7: a C++ graph records the bases of the classes the project
+// declares as its supertypes (callgraph CPPBases): the qualified class a
+// base names when the project declares it, else the base as written. The
+// native link pass reads them to dispatch a call on a class to the
+// overrides another fragment defines (graphfrag stitch_native_cpp.go). A
+// stored graph-algo-cpp-6 graph lacks them and must be mined again.
+const GraphAlgoVersionCPP = cppGraphAlgoPrefix + "7"
 
 // cppGraphAlgoPrefix starts every C++ graph algorithm id: a fragment stamped
 // with one is a C++ graph.

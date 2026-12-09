@@ -102,6 +102,7 @@ func (b *Builder) resolveCPPCalls(graph *CallGraph, kb *contracts.KnowledgeBase)
 		}
 		fn.ImplicitCalls = refs
 	}
+	graph.CPPBases = r.projectBases()
 	if r.rewritten > 0 {
 		log.Info().Int("resolved", r.rewritten).Msg("Resolved C++ calls to project definitions")
 	}
@@ -234,6 +235,36 @@ func newCPPResolver(graph *CallGraph, kb *contracts.KnowledgeBase, facts *cppBui
 		}
 	}
 	return r
+}
+
+// projectBases lists the bases of each class a project file declares: the
+// class a base names when the project declares it, else the name as written,
+// without template arguments or a leading "::".
+func (r *cppResolver) projectBases() map[string][]string {
+	var out map[string][]string
+	for name, class := range r.classes {
+		if !r.projectFiles[class.file] || len(class.bases) == 0 {
+			continue
+		}
+		ctx := r.classContext(class)
+		var bases []string
+		for _, base := range class.bases {
+			resolved := r.resolveClass(base, ctx)
+			if resolved == "" {
+				resolved = strings.TrimPrefix(cppStripTemplateArgs(base), "::")
+			}
+			if resolved != "" && resolved != name && !slices.Contains(bases, resolved) {
+				bases = append(bases, resolved)
+			}
+		}
+		if len(bases) > 0 {
+			if out == nil {
+				out = make(map[string][]string)
+			}
+			out[name] = bases
+		}
+	}
+	return out
 }
 
 // cppLookupContext is where a name written in some code is looked up: the

@@ -104,6 +104,13 @@ type Fragment struct {
 	// links.
 	GoImports map[string][]string
 
+	// CPPUsings maps each file of a C++ fragment to the using declarations
+	// and directives it writes at file scope (the fragment's `imports`,
+	// graph-algo-cpp-3+): a declaration as its qualified name ("zz::parse"),
+	// a directive as its namespace with "::" appended ("zz::"). Nil for other
+	// languages. The native link pass reads an unqualified call through them.
+	CPPUsings map[string][]string
+
 	Functions         []Function
 	InternalEdges     []InternalEdge
 	ExternalCalls     []ExternalCall

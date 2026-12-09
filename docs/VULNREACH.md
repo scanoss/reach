@@ -190,10 +190,36 @@ link does not need a dependency edge.
   (the application's and the components'). Deeper expansion and token pasting
   are not read.
 
-The link is stitch-time only: no stored graph and no graph algorithm id
-changes. A chain still starts at the application function that makes a call
-into a dependency (application functions that call only within their own
-directory are not in the application's fragment).
+C++ links by more than a name, as the compiler decides before the linker
+(`graphfrag/stitch_native_cpp.go`):
+
+- A name is looked up where the call is written: an unqualified call through
+  the file's using declarations and directives (`using zz::parse;`,
+  `using namespace zz;`), a qualified one also inside an inline namespace
+  (`zz::fast` defined as `zz::v2::fast`), a method also in the nearest base
+  class defining it. A smart pointer's `->` calls the class it points to, and
+  template arguments are dropped from the scope.
+- Overloads: a call joins the definitions whose parameter count is its
+  argument count, read off the call site. The builder keeps an overload under
+  the name of the first declaration read and links that one to it; the stitch
+  replaces that link by one from each call of the name passing as many
+  arguments as the overload takes, so `decode(1)` no longer reaches
+  `decode(int, int)`.
+- Virtual calls: a call on a class also reaches the method's override in
+  every class of the closure derived from it (class hierarchy analysis over
+  the C++ fragments' `supertypes`), as an `interface_dispatch` edge whose
+  declared type is the base. A call through a `zz::Stream&` reaches
+  `zz::FileStream::read`, not the `read` of an unrelated class.
+- Constructing an object (`zz::Buffer b(4);`, `new T`, `T{}`, a member
+  initializer) reaches the destructor of its class and of each base, from
+  the function that constructs it: RAII runs the destructor when the object
+  goes out of scope. This over-approximates a heap object never deleted.
+
+The link is stitch-time, but for the C++ class bases it reads, which a C++
+graph records as its `supertypes` from graph-algo-cpp-7 (an older graph links
+without cross-fragment dispatch). A chain still starts at the application
+function that makes a call into a dependency (application functions that
+call only within their own directory are not in the application's fragment).
 
 The generator (scanoss/vuln_rules) also writes its validation record on each
 target. These keys are optional and informational, except `resolved`:

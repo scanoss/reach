@@ -32,6 +32,19 @@ pull requests.
   `cpreproc.FunctionMacros` and `cpreproc.FunctionMacrosInDir` read from source.
   `graphfrag.NativeLinkName` is the link-name reader the target resolution uses. Stitch-time
   only: no graph algorithm id changes.
+- vulnreach: C++ links by more than a symbol's name (graphfrag `stitch_native_cpp.go`). An
+  unqualified call reads through its file's using declarations and directives, a qualified one
+  also inside an inline namespace and through the class's bases; a smart pointer's `->` calls
+  the pointee class. A call joins the overload its argument count selects (read off the call
+  site, as C and C++ graphs key no arity), and the builder's link from the declaration holding
+  an overloaded name to an overload of another parameter count is replaced by links from the
+  calls that pass that many arguments. A call on a class reaches the override in every class
+  of the closure derived from it (cross-fragment class hierarchy analysis, `interface_dispatch`
+  edges). Constructing an object reaches its class's and bases' destructors (RAII). C++
+  fragments now carry their classes' bases as `supertypes` (callgraph `CallGraph.CPPBases`).
+  The C++ algorithm id moves to graph-algo-cpp-7 (graph-algo-cpp-6 shipped in v0.66.0): stored
+  C++ graphs are stale and must be mined again. C graphs are unchanged. `Fragment.CPPUsings` holds a C++ fragment's using declarations from
+  its imports.
 
 - C and C++ graphs: a function whose address is taken (a table of handlers, a callback
   argument, an assignment, a return; `&f`, `ns::f`, `&C::m` in C++) and that the graph does

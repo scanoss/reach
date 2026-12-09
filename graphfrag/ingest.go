@@ -67,6 +67,9 @@ func (e *GraphFragmentExport) ToFragment(component ComponentKey) Fragment {
 	if fragmentEcosystem(frag) == "go" && goImportsRecorded(e) {
 		frag.GoImports = goPackageImports(frag.Module, frag.Functions, e.Imports)
 	}
+	if fragmentEcosystem(frag) == "cpp" {
+		frag.CPPUsings = cppUsings(e.Imports)
+	}
 	return frag
 }
 
