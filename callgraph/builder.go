@@ -558,6 +558,7 @@ func (b *Builder) indexCallers(graph *CallGraph) {
 	b.linkNodePackageCalls(graph)
 	resolveConstructedReceivers(graph)
 	b.buildCallerIndex(graph)
+	linkRedefinitionVariants(graph)
 }
 
 // analyzePackage parses all source files in a package directory,
@@ -1413,7 +1414,8 @@ func (b *Builder) mergeAnalysisFunctions(graph *CallGraph, analysis *FileAnalysi
 // earlier bodies. Unioning the calls as Go does is not an option: an exported
 // call names no file of its own, it is read in its caller's file, so a body
 // has to stay a declaration of its own file. Calls to the name still resolve
-// to the declaration that holds the package key, the first one read.
+// to the declaration that holds the package key, the first one read, which
+// links to this one (linkRedefinitionVariants).
 func (b *Builder) rekeyCRedefinition(graph *CallGraph, existing, candidate *FunctionDecl) bool {
 	if b.ecosystem != ecosystemC && b.ecosystem != ecosystemCPP {
 		return false
@@ -1435,9 +1437,31 @@ func (b *Builder) rekeyCRedefinition(graph *CallGraph, existing, candidate *Func
 	if _, taken := graph.Functions[id.String()]; taken {
 		return false
 	}
+	candidate.variantOf = existing.ID.String()
 	candidate.ID = id
 	graph.Functions[id.String()] = candidate
 	return true
+}
+
+// linkRedefinitionVariants draws an exact edge from each declaration a
+// redefinition was kept beside to the redefinition. Calls and references name
+// the declaration holding the plain key, the first body read, and which body
+// the build compiles is a preprocessor condition the scan cannot decide: a
+// dispatch table naming an `#ifndef HAVE_X` stub reached the stub and never
+// the real implementation in the `#else` branch. The edge goes from the first
+// body rather than from each of its callers so that a caller in another
+// component, which the stitch joins to the plain key, reaches every body too.
+func linkRedefinitionVariants(graph *CallGraph) {
+	for key, fn := range graph.Functions {
+		if fn.variantOf == "" || fn.variantOf == key {
+			continue
+		}
+		if _, declared := graph.Functions[fn.variantOf]; !declared || slices.Contains(graph.Callers[key], fn.variantOf) {
+			continue
+		}
+		graph.Callers[key] = append(graph.Callers[key], fn.variantOf)
+		recordEdgeResolution(graph, fn.variantOf, key, EdgeKindExact, "", 0, 0, 0)
+	}
 }
 
 // mergeRustTypedMethodCollision unions the calls of two declarations that share

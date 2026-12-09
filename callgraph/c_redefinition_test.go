@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -98,6 +99,63 @@ func TestCRedefinitionInOneFileKeepsBothBodies(t *testing.T) {
 		}
 		if n != want {
 			t.Errorf("%s: %d calls across its declarations, want %d", name, n, want)
+		}
+	}
+}
+
+// reachedFrom reports whether a walk up the callers of key meets a function
+// whose name starts with root.
+func reachedFrom(graph *CallGraph, key, root string) bool {
+	seen := map[string]bool{key: true}
+	for queue := []string{key}; len(queue) > 0; queue = queue[1:] {
+		for _, caller := range graph.Callers[queue[0]] {
+			if fn := graph.Functions[caller]; fn != nil && strings.HasPrefix(fn.ID.Name, root) {
+				return true
+			}
+			if !seen[caller] {
+				seen[caller] = true
+				queue = append(queue, caller)
+			}
+		}
+	}
+	return false
+}
+
+// A name with a body in each branch of an #if is reached, wherever it is
+// called or referenced, in both bodies: the scan cannot tell which one the
+// build compiles. The table names the stub first; the body that hashes is
+// the second.
+func TestCRedefinitionVariantIsReachedThroughItsName(t *testing.T) {
+	t.Parallel()
+
+	src := "#ifndef HAVE_ZORK\n" +
+		"int zork_digest(const char *in) { return -1; }\n" +
+		"#else\n" +
+		"static int zork_digest(const char *in) { return zork_hash(in); }\n" +
+		"#endif\n" +
+		"#ifndef HAVE_ZORK\n" +
+		"int plugh_digest(const char *in) { return -1; }\n" +
+		"#else\n" +
+		"int plugh_digest(const char *in) { return plugh_hash(in); }\n" +
+		"#endif\n" +
+		"struct algo { int (*fn)(const char *); };\n" +
+		"static const struct algo algos[] = { { zork_digest } };\n" +
+		"int main(void) { algos[0].fn(\"x\"); return plugh_digest(\"x\"); }\n"
+	graph := buildCFiles(t, ecosystemC, map[string]string{"algos.c": src})
+	for hash, root := range map[string]string{"zork_hash": cVarinitPrefix, "plugh_hash": "main"} {
+		var key string
+		for k, fn := range graph.Functions {
+			for _, call := range fn.Calls {
+				if call.Callee.Name == hash {
+					key = k
+				}
+			}
+		}
+		if key == "" {
+			t.Fatalf("no declaration calls %s", hash)
+		}
+		if !reachedFrom(graph, key, root) {
+			t.Errorf("%s (calls %s) is not reached from %s; callers %v", key, hash, root, graph.Callers[key])
 		}
 	}
 }

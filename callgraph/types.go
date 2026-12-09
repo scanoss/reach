@@ -266,6 +266,13 @@ type FunctionDecl struct {
 	// &T{}, T{} or new(T), as T: the concrete types behind a constructor that
 	// declares an interface result.
 	returnedTypes []string
+	// variantOf is the key of the declaration this one is another body of:
+	// the same name defined again under a build condition the scan cannot
+	// decide (an #if/#else branch, a second backend file). The builder kept
+	// it under a key of its own (rekeyCRedefinition), and
+	// linkRedefinitionVariants gives it an edge from the declaration callers
+	// name.
+	variantOf string
 	// boundNames holds every name the declaration binds anywhere in its
 	// span, nested closures included (Python only): a callback argument with
 	// one of these names is not known to be the module function it spells.
