@@ -715,7 +715,15 @@ const goGraphAlgoPrefix = "graph-algo-go-"
 // fragment of an earlier id annotates its supporting calls without the
 // callee's text or the KB category and roles of a call of an externally
 // linked function, and keeps the findings of #if 0 blocks.
-const GraphAlgoVersionC = cGraphAlgoPrefix + "3"
+//
+// graph-algo-c-4: a redefinition kept under a key of its own (a body in each
+// branch of an #if, a second backend file) is reached through its name: the
+// declaration holding the plain key, which every call and reference names,
+// has an exact edge to it. Before, a dispatch table naming an `#ifndef
+// HAVE_X` stub reached the stub and never the implementation in the #else
+// branch, whose findings read unreachable. A stored graph-algo-c-3 graph
+// lacks those edges and must be mined again.
+const GraphAlgoVersionC = cGraphAlgoPrefix + "4"
 
 // cGraphAlgoPrefix starts every C graph algorithm id: a fragment stamped
 // with one is a C graph.
@@ -770,7 +778,11 @@ const cGraphAlgoPrefix = "graph-algo-c-"
 // which tree-sitter reads as a function, is read as the class. A call that
 // resolves to no project definition is keyed as before, so the contract KB
 // types it as before.
-const GraphAlgoVersionCPP = cppGraphAlgoPrefix + "4"
+//
+// graph-algo-cpp-5: a redefinition is reached through its name as
+// graph-algo-c-4 reaches C's: an #if/#else body, and an overload of the same
+// arity, which shares the first one's key and had no caller at all.
+const GraphAlgoVersionCPP = cppGraphAlgoPrefix + "5"
 
 // cppGraphAlgoPrefix starts every C++ graph algorithm id: a fragment stamped
 // with one is a C++ graph.

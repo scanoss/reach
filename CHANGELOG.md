@@ -9,6 +9,15 @@ pull requests.
 
 ### Fixed
 
+- C and C++: a function defined in both branches of an `#if` (or in two backend files) was
+  reached only in its first body. A call or a reference such as a dispatch table names the
+  first declaration, and the other body, often the real implementation behind an
+  `#ifndef HAVE_X` stub, had no caller, so its findings read `unreachable`. The first
+  declaration now has an exact edge to every other body of the name, so a caller reaches
+  each of them, from another component too. A C++ overload of the same arity is reached the
+  same way; before, it had no caller. Graph algorithm ids: `graph-algo-c-4`,
+  `graph-algo-cpp-5`.
+
 - Node: an express application that only routes (`app.get('/x', (req, res) => res.send(req.query.q))`)
   or mounts middleware (`app.use(express.static('public'))`) read qs's GHSA-hrpp-h998-j3pp
   `unreachable`, although express's router installs its query parser, which calls `qs.parse`,
