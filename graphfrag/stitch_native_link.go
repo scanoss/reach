@@ -119,6 +119,9 @@ type nativeLinkIndex struct {
 	byName  map[string][]graphNode
 	arityOf map[graphNode]int
 	macros  map[string][]string
+	// cpp holds what a C++ link reads besides names
+	// (stitch_native_cpp.go); nil when the closure has no C++ fragment.
+	cpp *cppLinkFacts
 }
 
 func newNativeLinkIndex(closure []ComponentKey, fragments map[ComponentKey]Fragment, macros map[string][]string) *nativeLinkIndex {
@@ -128,18 +131,45 @@ func newNativeLinkIndex(closure []ComponentKey, fragments map[ComponentKey]Fragm
 		if !isNativeFragment(fragment) {
 			continue
 		}
+		cpp := fragmentEcosystem(fragment) == "cpp"
+		if cpp && idx.cpp == nil {
+			idx.cpp = newCPPLinkFacts()
+		}
+		var signatures map[string]bool
 		for i := range fragment.Functions {
 			fn := &fragment.Functions[i]
 			name, arity, prefix := splitNativeKey(fn.Signature)
-			if name == "" || strings.HasPrefix(name, "<") || fileScoped(fn, prefix) {
+			if name == "" || strings.HasPrefix(name, "<") {
 				continue
 			}
 			if arity < 0 {
 				arity = len(fn.ParameterTypes)
 			}
 			node := graphNode{Component: key, Function: fn.Signature}
+			if cpp {
+				name = cppLinkName(name)
+				idx.cpp.addFunction(node, fn.FilePath)
+			}
+			if fileScoped(fn, prefix) {
+				// A C++ overload the builder kept beside the declaration
+				// holding its name links as that name; a static does not.
+				if !cpp {
+					continue
+				}
+				if signatures == nil {
+					signatures = fragmentSignatures(fragment)
+				}
+				plain, ok := overloadedDeclaration(fn, prefix, signatures)
+				if !ok {
+					continue
+				}
+				idx.cpp.addOverload(graphNode{Component: key, Function: plain}, node)
+			}
 			idx.byName[name] = append(idx.byName[name], node)
 			idx.arityOf[node] = arity
+		}
+		if cpp {
+			idx.cpp.addFragment(key, fragment)
 		}
 	}
 	return idx
@@ -157,7 +187,20 @@ func callLinkName(c *ExternalCall, cpp bool) string {
 		return raw
 	}
 	name, _ := NativeLinkName(c.TargetSignature)
-	return name
+	return cppLinkName(name)
+}
+
+// callArity is the number of arguments a call passes, -1 when the fragment
+// does not say: a C or C++ graph keys no arity, so it is read off the call
+// site's argument list.
+func callArity(arity int, entry *CallSite) int {
+	switch {
+	case arity > 0:
+		return arity
+	case entry != nil:
+		return len(entry.Parameters)
+	}
+	return -1
 }
 
 func isIdentifier(s string) bool {
@@ -191,25 +234,41 @@ func (idx *nativeLinkIndex) definitions(name string, arity int) []graphNode {
 	return defs
 }
 
+// nativeLinkGroup is the definitions of one name a call links: several are
+// ambiguous. dispatch names the base class a C++ call was written on when the
+// group is an override in a class derived from it.
+type nativeLinkGroup struct {
+	defs     []graphNode
+	dispatch string
+}
+
 // linkTargets are the definitions one call links to, grouped: each group is
-// one name the call (or the macro it expands) links, and a group of several
-// is ambiguous.
-func (idx *nativeLinkIndex) linkTargets(c *ExternalCall, cpp bool) [][]graphNode {
+// one name the call (or the macro it expands) links.
+func (idx *nativeLinkIndex) linkTargets(c *ExternalCall, cpp bool, caller graphNode) []nativeLinkGroup {
 	name := callLinkName(c, cpp)
 	if name == "" {
 		return nil
 	}
-	if defs := idx.definitions(name, c.Arity); len(defs) > 0 {
-		return [][]graphNode{defs}
+	arity := callArity(c.Arity, c.EntryCall)
+	if cpp {
+		return idx.cppLinkTargets(name, arity, caller)
 	}
+	if defs := idx.definitions(name, arity); len(defs) > 0 {
+		return []nativeLinkGroup{{defs: defs}}
+	}
+	return idx.macroTargets(name)
+}
+
+// macroTargets link the identifiers a function-like macro's body calls.
+func (idx *nativeLinkIndex) macroTargets(name string) []nativeLinkGroup {
 	body, ok := idx.macros[name]
 	if !ok {
 		return nil
 	}
-	var groups [][]graphNode
+	var groups []nativeLinkGroup
 	for _, callee := range body {
 		if defs := idx.definitions(callee, -1); len(defs) > 0 {
-			groups = append(groups, defs)
+			groups = append(groups, nativeLinkGroup{defs: defs})
 		}
 	}
 	return groups
@@ -218,9 +277,24 @@ func (idx *nativeLinkIndex) linkTargets(c *ExternalCall, cpp bool) [][]graphNode
 // addNativeLinkEdges adds, for each external call of the closure's C and C++
 // fragments that no key of the closure defines, an edge to each definition
 // of its link name: to adjacency when there is one, else to ambiguous and to
-// symbolAmbiguous, which records the edges a symbol made ambiguous.
+// symbolAmbiguous, which records the edges a symbol made ambiguous. In C++
+// it also splits the overloads the builder kept under one name and adds the
+// destructor edges of constructions (stitch_native_cpp.go).
 func addNativeLinkEdges(closure []ComponentKey, fragments map[ComponentKey]Fragment, functionsBySignature map[string][]graphNode, macros map[string][]string, adjacency, ambiguous, symbolAmbiguous map[graphNode][]adjacencyEdge) {
 	var idx *nativeLinkIndex
+	for _, key := range closure {
+		if isNativeFragment(fragments[key]) {
+			idx = newNativeLinkIndex(closure, fragments, macros)
+			break
+		}
+	}
+	if idx == nil {
+		return
+	}
+	if idx.cpp != nil {
+		idx.splitOverloads(adjacency)
+		idx.addDestructorEdges(adjacency)
+	}
 	for _, key := range closure {
 		fragment := fragments[key]
 		if !isNativeFragment(fragment) {
@@ -232,17 +306,18 @@ func addNativeLinkEdges(closure []ComponentKey, fragments map[ComponentKey]Fragm
 			if len(functionsBySignature[c.TargetSignature]) > 0 {
 				continue // the key joins; the edge policy decided it
 			}
-			if idx == nil {
-				idx = newNativeLinkIndex(closure, fragments, macros)
-			}
 			caller := graphNode{Component: key, Function: c.Caller}
-			for _, defs := range idx.linkTargets(c, cpp) {
-				edges := make([]adjacencyEdge, 0, len(defs))
-				for _, d := range defs {
+			for _, group := range idx.linkTargets(c, cpp, caller) {
+				resolution, declared := ResolutionExact, c.DeclaredType
+				if group.dispatch != "" {
+					resolution, declared = ResolutionInterfaceDispatch, group.dispatch
+				}
+				edges := make([]adjacencyEdge, 0, len(group.defs))
+				for _, d := range group.defs {
 					if d == caller {
 						continue
 					}
-					edges = append(edges, adjacencyEdge{target: d, entryCall: c.EntryCall, line: c.CallSite, resolution: ResolutionExact, declaredType: c.DeclaredType})
+					edges = append(edges, adjacencyEdge{target: d, entryCall: c.EntryCall, line: c.CallSite, resolution: resolution, declaredType: declared})
 				}
 				switch {
 				case len(edges) == 1:

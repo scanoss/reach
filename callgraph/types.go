@@ -860,6 +860,14 @@ type CallGraph struct {
 	// expansions read both to link a call only to real subtypes of its
 	// receiver type.
 	SourceSupertypes map[string][]string
+	// CPPBases maps each C++ class the project declares with a base clause,
+	// qualified (zz::FileStream), to its bases: qualified when the project
+	// declares them, as written (template arguments dropped) otherwise. It is
+	// kept apart from SourceSupertypes, which the Java-shaped dispatch and
+	// export read, and exported as the fragment's supertypes so a stitch can
+	// dispatch a call on a component's base class to the overrides another
+	// fragment defines.
+	CPPBases map[string][]string
 	// ServiceProviders maps a service type to the implementation classes
 	// the scanned source registers for java.util.ServiceLoader in
 	// META-INF/services/<service type>, by binary name in file order

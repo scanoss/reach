@@ -115,6 +115,9 @@ func BuildStructure(ctx *Context, out *graphfrag.GraphFragmentExport) map[string
 	}
 	out.InternalEdges, out.ExternalCalls = BuildGraphFragmentResolvedEdges(ctx)
 	out.Supertypes = graph.ExportSupertypes()
+	if out.Supertypes == nil && len(graph.CPPBases) > 0 {
+		out.Supertypes = graph.CPPBases
+	}
 	out.ServiceProviders = graph.ServiceProviders
 	out.ConstantRefs = BuildGraphFragmentConstantRefs(ctx, functionIndex)
 	out.AttributeStores = BuildGraphFragmentAttributeStores(ctx, functionIndex)
