@@ -412,6 +412,9 @@ func (b *Builder) BuildFromDirectories(packages, typeOnlyPackages []PackageDir) 
 	// where the source wrote MessageDigestAlgorithms.SHA_1.
 	// Getters first: a constructor argument may itself name such a value.
 	perf.Time("callgraph.build.constructor_getters", func() { foldConstructorGetters(graph) })
+	if b.ecosystem == ecosystemJava {
+		inheritJavaNamedValues(graph)
+	}
 	perf.Time("callgraph.build.named_values", func() { foldNamedValues(graph) })
 	if b.ecosystem == ecosystemJava {
 		// Then the sets of strings a getter, an enum accessor or a

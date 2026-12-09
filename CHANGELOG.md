@@ -9,6 +9,13 @@ pull requests.
 
 ### Fixed
 
+- Java: a `static final` constant inherited from a superclass or interface in scanned source
+  did not resolve as a call argument (`new SecretKeySpec(b, KEY_ALG)` in a subclass of the
+  type declaring `KEY_ALG` passed the bare name). It now folds to the literal like a
+  constant the class declares, the nearest supertype first; a field the class declares
+  itself still shadows it, and a private one is not inherited. Java graph algorithm
+  `graph-algo-46`.
+
 - Go: a file a `//go:build` line excludes was scanned, and a function it declares under the
   same name as a built file was merged with it. The merged body's calls were all read in
   one file, so a finding carried the other file's location and text, and the built
@@ -50,7 +57,6 @@ pull requests.
   it never listens, because the graph does not tell `app.get('env')` (a settings read) from
   `app.get(path, fn)` (a route). The Node graph algorithm id is now `graph-algo-node-19`;
   stored npm graphs must be mined again.
-
 - Node: an application that only requires express read qs's GHSA-hrpp-h998-j3pp `unreachable`
   although `express.urlencoded({ extended: true })`, `bodyParser.urlencoded(..)` and
   `bodyParser()` reach `qs.parse`. That verdict is unsound: `unreachable` claims every route
