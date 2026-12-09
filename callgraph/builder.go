@@ -1385,16 +1385,13 @@ func (b *Builder) mergeAnalysisFunctions(graph *CallGraph, analysis *FileAnalysi
 			if b.mergeRustTypedMethodCollision(graph, key, existing, fn) {
 				continue
 			}
-			if b.mergeGoBuildTagCollision(graph, key, existing, fn) {
-				continue
-			}
 			if b.mergeCSharpOverloadCollision(graph, key, existing, fn) {
 				continue
 			}
 			if b.mergePythonRedefinition(graph, key, existing, fn) {
 				continue
 			}
-			if b.rekeyCRedefinition(graph, existing, fn) {
+			if b.rekeyRedefinition(graph, existing, fn) {
 				continue
 			}
 		}
@@ -1402,22 +1399,24 @@ func (b *Builder) mergeAnalysisFunctions(graph *CallGraph, analysis *FileAnalysi
 	}
 }
 
-// rekeyCRedefinition keeps a C or C++ declaration whose key another
+// rekeyRedefinition keeps a C, C++ or Go declaration whose key another
 // declaration already holds under a key of its own, scoped to its file as a
 // static function's is (`<pkg>/<file>.<name>`), and further by its line when a
 // declaration of the same file holds that key too (`<pkg>/<file>@<line>.<name>`).
 //
-// A C package defines one external name more than once when the variants are
-// chosen by the build: a library's alternative backends in one directory
-// (libjwt's jwt-openssl.c and jwt-gnutls.c both define jwt_sign_sha_hmac), or
-// #if/#else bodies of one file. Last-write-wins dropped every call of the
-// earlier bodies. Unioning the calls as Go does is not an option: an exported
-// call names no file of its own, it is read in its caller's file, so a body
-// has to stay a declaration of its own file. Calls to the name still resolve
-// to the declaration that holds the package key, the first one read, which
-// links to this one (linkRedefinitionVariants).
-func (b *Builder) rekeyCRedefinition(graph *CallGraph, existing, candidate *FunctionDecl) bool {
-	if b.ecosystem != ecosystemC && b.ecosystem != ecosystemCPP {
+// A package defines one name more than once when the variants are chosen by
+// the build: a C library's alternative backends in one directory (libjwt's
+// jwt-openssl.c and jwt-gnutls.c both define jwt_sign_sha_hmac), #if/#else
+// bodies of one file, Go files behind opposite build constraints
+// (command_unix.go and command_windows.go, `//go:build purego` and its
+// negation). Last-write-wins dropped every call of the earlier bodies, and
+// unioning the calls into one declaration reported each call in the file of
+// whichever body held the key: a call names no file of its own, it is read in
+// its caller's file, so a body has to stay a declaration of its own file.
+// Calls to the name still resolve to the declaration that holds the package
+// key, the first one read, which links to this one (linkRedefinitionVariants).
+func (b *Builder) rekeyRedefinition(graph *CallGraph, existing, candidate *FunctionDecl) bool {
+	if b.ecosystem != ecosystemC && b.ecosystem != ecosystemCPP && b.ecosystem != ecosystemGo {
 		return false
 	}
 	if existing == candidate || candidate.FilePath == "" {
@@ -1446,7 +1445,8 @@ func (b *Builder) rekeyCRedefinition(graph *CallGraph, existing, candidate *Func
 // linkRedefinitionVariants draws an exact edge from each declaration a
 // redefinition was kept beside to the redefinition. Calls and references name
 // the declaration holding the plain key, the first body read, and which body
-// the build compiles is a preprocessor condition the scan cannot decide: a
+// the build compiles is a condition the scan cannot decide (an #if, a Go
+// build constraint): a
 // dispatch table naming an `#ifndef HAVE_X` stub reached the stub and never
 // the real implementation in the `#else` branch. The edge goes from the first
 // body rather than from each of its callers so that a caller in another
@@ -1579,31 +1579,6 @@ func (b *Builder) rekeyCSharpPartial(graph *CallGraph, candidate *FunctionDecl) 
 	}
 	candidate.ID = id
 	graph.Functions[id.String()] = candidate
-	return true
-}
-
-// mergeGoBuildTagCollision unions the calls of two Go declarations that share
-// one key from different files: build-tagged platform variants
-// (command_unix.go and command_windows.go both declaring the same function)
-// are the usual shape, since the parser reads every file regardless of build
-// constraints. Last-write-wins silently dropped one platform's whole body —
-// the go/types differential surfaced it as blocks of consecutive missing
-// calls. Unioning over-approximates across platforms, which is honest for a
-// scanner: the code exists and runs on the platform it was written for.
-// mergeRustTypedMethodCollision above is the in-ecosystem precedent.
-func (b *Builder) mergeGoBuildTagCollision(graph *CallGraph, key string, existing, candidate *FunctionDecl) bool {
-	if b.ecosystem != ecosystemGo {
-		return false
-	}
-	if existing == candidate || existing.FilePath == candidate.FilePath {
-		return false
-	}
-	merged := *existing
-	merged.Calls = appendUnseenCalls(existing.Calls, candidate.Calls)
-	if len(merged.ReturnSources) == 0 {
-		merged.ReturnSources = candidate.ReturnSources
-	}
-	graph.Functions[key] = &merged
 	return true
 }
 
