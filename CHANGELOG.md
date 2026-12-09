@@ -33,6 +33,16 @@ pull requests.
   `graphfrag.NativeLinkName` is the link-name reader the target resolution uses. Stitch-time
   only: no graph algorithm id changes.
 
+- C and C++ graphs: a function whose address is taken (a table of handlers, a callback
+  argument, an assignment, a return; `&f`, `ns::f`, `&C::m` in C++) and that the graph does
+  not declare is an external call from the function that names it, or from the file's
+  `<varinit:file>` for a file-scope initializer, keyed as a call of the name would be and marked
+  `kind: "address_taken"` (graph-fragment-1.42). `static decoder_fn table[] = {
+  LZ4_decompress_safe };` now reaches lz4. C++ graphs also gain the reference edges C has had
+  since graph-algo-c-2, to project functions included. Names a file declares as macros,
+  enumerators or variables, data members, `std::` names and the C library's objects are left
+  out. Algorithm ids move to graph-algo-c-5 and graph-algo-cpp-6: stored C and C++ graphs are
+  stale and must be mined again.
 - vulnreach: a call chain frame carries the call that leaves it, as the crypto chains do:
   `call_site_line`, `parameters`, `argument_expression`, `resolved_value` and
   `entry_declared_type`, and the card conditions judged on that call (`conditions`: the value

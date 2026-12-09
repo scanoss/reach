@@ -135,11 +135,53 @@ func buildResolvedFragmentEdge(
 		out.Internal = append(out.Internal, edge)
 		return
 	}
+	if ref := referenceAtSite(callerDecl, calleeKey, line, res.StartCol, res.EndCol); ref != nil {
+		out.External = append(out.External, buildFragmentAddressTaken(callerKey, calleeKey, ref, res))
+		return
+	}
 	external := BuildFragmentExternalCall(ctx, callerDecl, call, callerKey, calleeKey, line, res)
 	if external.ChainID == "" {
 		external.ChainID = ChainIDForCallerLine(ctx, callerKey, callerDecl, line)
 	}
 	out.External = append(out.External, external)
+}
+
+// referenceAtSite is the C or C++ reference of callerDecl that names
+// calleeKey at the site of res: a function named as a value, not called
+// (callgraph.FunctionCall.Reference), or nil.
+func referenceAtSite(callerDecl *callgraph.FunctionDecl, calleeKey string, line, startCol, endCol int) *callgraph.FunctionCall {
+	if line <= 0 || startCol <= 0 {
+		return nil
+	}
+	for i := range callerDecl.ImplicitCalls {
+		ref := &callerDecl.ImplicitCalls[i]
+		if ref.Reference && ref.Line == line && ref.StartCol == startCol && ref.EndCol == endCol && ref.Callee.String() == calleeKey {
+			return ref
+		}
+	}
+	return nil
+}
+
+// buildFragmentAddressTaken is the external call a reference to a function
+// the fragment does not define makes: keyed as a call of the name, with the
+// name as written and its span, of kind address_taken (graph-fragment-1.42).
+// It passes no arguments.
+func buildFragmentAddressTaken(callerKey, calleeKey string, ref *callgraph.FunctionCall, res EdgeResolution) graphfrag.GraphFragmentExternal {
+	external := graphfrag.GraphFragmentExternal{
+		CallerKey:          callerKey,
+		TargetKey:          calleeKey,
+		TargetFunctionName: FullFunctionName(ref.Callee),
+		Raw:                ref.Raw,
+		Line:               ref.Line,
+		Resolution:         res.Resolution,
+		DeclaredType:       res.DeclaredType,
+		MethodName:         callgraph.BaseFunctionName(ref.Callee.Name),
+		StartCol:           ref.StartCol,
+		EndCol:             ref.EndCol,
+		EndLine:            fragmentCallEndLine(ref, ref.Line),
+		Kind:               callgraph.AddressTakenKind,
+	}
+	return external
 }
 
 // findDispatchCallAtLine recovers the source invocation for a dispatch-expanded

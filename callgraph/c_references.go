@@ -90,6 +90,12 @@ func cFileVarinit(root *sitter.Node, src []byte, filePath, packagePath string, s
 		}
 	}
 	visit(root)
+	return cVarinitDecl(root, filePath, packagePath, refs)
+}
+
+// cVarinitDecl is the file's synthetic <varinit:file> declaration holding
+// refs, or nil for none.
+func cVarinitDecl(root *sitter.Node, filePath, packagePath string, refs []FunctionCall) *FunctionDecl {
 	if len(refs) == 0 {
 		return nil
 	}

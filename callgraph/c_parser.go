@@ -118,6 +118,8 @@ func (p *CParser) parseFile(filePath, packagePath string) (*FileAnalysis, error)
 	if varinit := cFileVarinit(root, src, filePath, packagePath, staticFunctions); varinit != nil {
 		analysis.Functions = append(analysis.Functions, *varinit)
 	}
+	analysis.cNonFunctions = cNonFunctionNames(root, src)
+	dropNonFunctionReferences(analysis.Functions, analysis.cNonFunctions)
 	analysis.CStrings = cStringLiterals(root, src)
 	return analysis, nil
 }

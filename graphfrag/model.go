@@ -535,6 +535,9 @@ type ExternalCall struct {
 	// keyed on the caller's own namespace (1.40). See
 	// GraphFragmentExternal.CandidateOwners.
 	CandidateOwners []string
+	// Kind is address_taken for a C or C++ function named as a value, not
+	// called (1.42). See GraphFragmentExternal.Kind.
+	Kind string
 }
 
 // CryptoOperation is a crypto finding attached to a function.

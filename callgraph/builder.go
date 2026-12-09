@@ -151,6 +151,11 @@ type Builder struct {
 	// cppBuild accumulates the C++ facts resolveCPPCalls reads across files,
 	// while a C++ build merges its files.
 	cppBuild *cppBuildFacts
+	// cNonFunctions accumulates, while a C or C++ build merges its files,
+	// every name a file declares as something other than a function: a
+	// reference to one the graph does not declare is no address-taken
+	// function.
+	cNonFunctions map[string]bool
 	// pythonReExports accumulates every package's `__init__.py` re-exports
 	// discovered during Phase 1 source parsing (addAnalyses), keyed by the
 	// owning package's dotted path, then by symbol name -> origin module
@@ -318,6 +323,7 @@ func (b *Builder) BuildFromDirectories(packages, typeOnlyPackages []PackageDir) 
 	graph.artifacts = b.artifacts
 	log.Info().Int("packages", len(packages)).Msg("Parsing source files for call graph")
 	b.cppBuild = nil
+	b.cNonFunctions = map[string]bool{}
 	if b.ecosystem == ecosystemCPP {
 		b.cppBuild = newCPPBuildFacts()
 	}
@@ -1042,6 +1048,11 @@ func (b *Builder) applyEcosystemAnalysisHooks(graph *CallGraph, analysis *FileAn
 			b.nodeRelativeLoaders = make(map[string]bool)
 		}
 		b.nodeRelativeLoaders[filepath.Clean(analysis.FilePath)] = true
+	}
+	for name := range analysis.cNonFunctions {
+		if b.cNonFunctions != nil {
+			b.cNonFunctions[name] = true
+		}
 	}
 	if b.ecosystem == ecosystemCPP {
 		if projectLocal {

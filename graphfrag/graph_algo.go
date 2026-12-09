@@ -738,7 +738,19 @@ const goGraphAlgoPrefix = "graph-algo-go-"
 // HAVE_X` stub reached the stub and never the implementation in the #else
 // branch, whose findings read unreachable. A stored graph-algo-c-3 graph
 // lacks those edges and must be mined again.
-const GraphAlgoVersionC = cGraphAlgoPrefix + "4"
+//
+// graph-algo-c-5: a function name read as a value that the graph does not
+// declare (a function of another directory or of a dependency, in a table
+// of handlers, a callback argument or a stored pointer) is an external call
+// from the function that reads it, or from the file's <varinit:file>, keyed
+// as a call of the name in the same place would be and marked address_taken
+// (graph-fragment-1.42); before, the reference was dropped, and a library
+// function an application reaches only through a pointer read unreachable.
+// A name the file declares as a macro, an enumerator or a variable outside
+// a function, and the C library's objects (NULL, errno, stdout), are no
+// function and stay out. A stored graph-algo-c-4 graph lacks those edges
+// and must be mined again.
+const GraphAlgoVersionC = cGraphAlgoPrefix + "5"
 
 // cGraphAlgoPrefix starts every C graph algorithm id: a fragment stamped
 // with one is a C graph.
@@ -797,7 +809,20 @@ const cGraphAlgoPrefix = "graph-algo-c-"
 // graph-algo-cpp-5: a redefinition is reached through its name as
 // graph-algo-c-4 reaches C's: an #if/#else body, and an overload of the same
 // arity, which shares the first one's key and had no caller at all.
-const GraphAlgoVersionCPP = cppGraphAlgoPrefix + "5"
+//
+// graph-algo-cpp-6: a function named as a value has a caller, as
+// graph-algo-c-2 and graph-algo-c-5 give C's: a free or qualified name
+// (`f`, `&f`, `ns::f`, `&C::m`) read as a call argument, the right side of
+// an assignment, an initializer (a constructor's argument list and a member
+// initializer included), an element of an initializer list or a return
+// value is an edge from the function that reads it, or from the file's
+// <varinit:file> for an initializer at file or namespace scope. It resolves
+// as a call of the name in the same place would (graph-algo-cpp-4), every
+// overload of it a target; one the graph does not declare is an external
+// call marked address_taken. A data member, a name the file declares as a
+// macro, an enumerator or a variable, and a name of std are no function. A
+// stored graph-algo-cpp-5 graph lacks those edges and must be mined again.
+const GraphAlgoVersionCPP = cppGraphAlgoPrefix + "6"
 
 // cppGraphAlgoPrefix starts every C++ graph algorithm id: a fragment stamped
 // with one is a C++ graph.

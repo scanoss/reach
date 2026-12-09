@@ -71,6 +71,11 @@ func (b *Builder) resolveCPPCalls(graph *CallGraph, kb *contracts.KnowledgeBase)
 		for i := range fn.Calls {
 			r.resolve(fn, &fn.Calls[i])
 		}
+		for i := range fn.ImplicitCalls {
+			if call := &fn.ImplicitCalls[i]; call.Reference && call.cpp != nil {
+				r.resolveReference(fn, call)
+			}
+		}
 	}
 	// A member initializer entry the pass did not type, or did not read
 	// (a dependency's), is no call.
@@ -89,6 +94,13 @@ func (b *Builder) resolveCPPCalls(graph *CallGraph, kb *contracts.KnowledgeBase)
 			kept = append(kept, *call)
 		}
 		fn.Calls = kept
+		refs := fn.ImplicitCalls[:0]
+		for i := range fn.ImplicitCalls {
+			if call := &fn.ImplicitCalls[i]; call.cpp == nil || !call.cpp.drop {
+				refs = append(refs, *call)
+			}
+		}
+		fn.ImplicitCalls = refs
 	}
 	if r.rewritten > 0 {
 		log.Info().Int("resolved", r.rewritten).Msg("Resolved C++ calls to project definitions")
@@ -819,4 +831,66 @@ func (r *cppResolver) callsAt(fn *FunctionDecl, span [4]int) []*FunctionCall {
 		r.spans[fn] = index
 	}
 	return index[span]
+}
+
+// resolveReference resolves a function named as a value (`&f`, `f`,
+// `ns::f`, `&C::m`) as a call of the name written in the same place is
+// resolved, but with no arity: every definition of the name is a target. A
+// name that is a data member of the class it is read in, or of the class it
+// is qualified with, reads a value and is dropped. One left unresolved keeps
+// the key the parser gave it, which a stitch links as an external call.
+func (r *cppResolver) resolveReference(fn *FunctionDecl, call *FunctionCall) {
+	if r.exact(call) != nil || r.keyed(call) {
+		return
+	}
+	const anyArity = -1
+	ctx := r.functionContext(fn)
+	name := call.Callee.Name
+	switch call.cpp.shape {
+	case cppCallFree:
+		if call.cpp.scope != "" {
+			// A file-scope initializer inside a namespace.
+			ctx.scopes = cppEnclosingScopes(call.cpp.scope)
+		}
+		if ctx.class != "" {
+			if _, _, isField := r.field(ctx.class, name); isField {
+				call.cpp.drop = true
+				return
+			}
+			if defs, _ := r.findMethod(ctx.class, name, fn, anyArity, false); len(defs) > 0 {
+				r.rewrite(call, defs)
+				return
+			}
+			if r.declares(ctx.class, name) {
+				call.Callee.Type = ctx.class
+				return
+			}
+		}
+		for _, scope := range append(ctx.scopes, ctx.usings...) {
+			if scope == "" || r.classes[scope] != nil {
+				continue
+			}
+			if defs := r.lookup(scope, name, fn, anyArity, false); len(defs) > 0 {
+				r.rewrite(call, defs)
+				return
+			}
+		}
+	case cppCallQualified:
+		for _, candidate := range nameCandidates(call.cpp.scope, ctx) {
+			var defs []*FunctionDecl
+			if r.classes[candidate] != nil {
+				if _, _, isField := r.field(candidate, name); isField {
+					call.cpp.drop = true
+					return
+				}
+				defs, _ = r.findMethod(candidate, name, fn, anyArity, false)
+			} else {
+				defs = r.lookup(candidate, name, fn, anyArity, false)
+			}
+			if len(defs) > 0 {
+				r.rewrite(call, defs)
+				return
+			}
+		}
+	}
 }
