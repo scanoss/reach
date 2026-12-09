@@ -49,6 +49,16 @@ pull requests.
 - vulnreach: a `{versions: [...]}` affected item requires quoted version strings, as the
   rule-level `versions` does; a bare `1.10` is a YAML number that read back as `1.1`.
 
+- Go (graph-algo-go-22, re-mine needed): a function value converted to a named function type
+  was a call of the function that converts it: go-20 gave every call argument naming a function
+  a reference edge, and a conversion `gopacket.DecodeFunc(decodeARP)` is written as a call. Every
+  decoder gopacket/layers registers in init read reachable from any use of the package
+  (GO-2026-6122: 5 oracle true negatives read unknown). A value converted to a type the module
+  declares with methods is now linked from those methods (`(DecodeFunc).Decode` calls it), so it
+  is reachable when a dynamic call dispatches to the type: `gopacket.NewPacket` still reaches the
+  decoders through `Decoder.Decode`. A conversion to a type of another module, or to one without
+  methods, and a value passed to a function keep the edge from the function that passes it.
+  `GraphAlgoVersionGo` is graph-algo-go-22; a stored go-21 graph must be mined again.
 - Go (stitch only, no graph-algo change): package initializers ran for any package an edge
   entered, also one the program never imports. A name_only guess (`.Close()` on an unknown
   receiver) lands on every method of the name in the closure, so it entered runc's CLI

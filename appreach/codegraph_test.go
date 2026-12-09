@@ -27,7 +27,7 @@ func TestDecodeProducerGraphKeepsExports(t *testing.T) {
 // stitch runs only the initializers of packages the program links.
 func TestDecodeProducerGraphKeepsGoImports(t *testing.T) {
 	t.Parallel()
-	raw := []byte(`{"schema_version":"graph-fragment-1.41","scan_metadata":{"ecosystem":"go","graph_algo_version":"graph-algo-go-21"},
+	raw := []byte(`{"schema_version":"graph-fragment-1.41","scan_metadata":{"ecosystem":"go","graph_algo_version":"graph-algo-go-22"},
 		"functions":[{"key":"example.com/m/a.F","file_path":"a/f.go"}],
 		"imports":{"a/f.go":[{"line":3,"module":"example.com/m/b","alias":"bb"}]}}`)
 	frag, err := DecodeProducerGraph(ComponentKey{Purl: "pkg:golang/example.com/m", Version: "v1.0.0"}, raw)
