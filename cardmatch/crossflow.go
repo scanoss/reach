@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/scanoss/reach/callgraph/contracts"
 	"github.com/scanoss/reach/graphfrag"
 )
 
@@ -58,6 +59,10 @@ type crossFlowData struct {
 	callee  map[*Site]string
 	returns map[string][]*SourceNode
 	paths   map[crossFlowKey][]crossFlowPath
+	// kb is the ecosystem's installed contracts: its returned parameters.
+	// tolerant looks contracts up as Python does, by any arity.
+	kb       *contracts.KnowledgeBase
+	tolerant bool
 	// defs is where each function is written: a parameter step's place.
 	defs map[string]FlowStep
 
@@ -129,6 +134,9 @@ func newCrossFlowData(frag *FragmentJSON, incoming map[string][]*Site) *crossFlo
 		for _, s := range sites {
 			d.callee[s] = key
 		}
+	}
+	if kb, err := contracts.ForEcosystem(frag.ScanMetadata.Ecosystem); err == nil && kb != nil && len(kb.Contracts) > 0 {
+		d.kb, d.tolerant = kb, frag.ScanMetadata.Ecosystem == ecosystemPython
 	}
 	for i := range frag.Functions {
 		f := &frag.Functions[i]
@@ -258,16 +266,18 @@ func rawSourceNodes(raw []graphfrag.GraphFragmentRawSource) []SourceNode {
 // crossFlowsTo is flowsTo across functions and files: some call matching
 // `to` in the fragment takes, as argument `arg`, a value that traces back
 // to site's result through locals, parameters (at every caller) and the
-// values functions return.
+// values functions return. A call matching `sanitizers` ends the trace.
 func (fr *Frag) crossFlowsTo(site *Site, target *OMap, env Env) bool {
 	if fr.flowData() == nil {
 		return false
 	}
 	key, to := target.GetOr("arg"), target.GetOr("to")
+	sanitizers := fr.flowOf(target).sanitizers
 	k := crossFlowKey{site, target}
 	if _, done := fr.crossFlow.paths[k]; done {
 		return len(fr.crossFlow.paths[k]) > 0
 	}
+	sanitized := func(s *Site) bool { return sanitizers != nil && fr.anyMatch(sanitizers, s, env) }
 	var sinks []flowSink
 	for _, t := range fr.Sites {
 		if t.Kind == "internal" || t.Kind == siteRead {
@@ -277,7 +287,7 @@ func (fr *Frag) crossFlowsTo(site *Site, target *OMap, env Env) bool {
 			sinks = append(sinks, flowSink{t: t, arg: p.flow})
 		}
 	}
-	found := fr.traceSinks(site, sinks)
+	found := fr.traceSinks(site, sinks, sanitized)
 	fr.crossFlow.paths[k] = found
 	return len(found) > 0
 }
@@ -290,15 +300,15 @@ type flowSink struct {
 }
 
 // traceSinks are the flows from source to each of sinks but the source
-// itself.
-func (fr *Frag) traceSinks(source *Site, sinks []flowSink) []crossFlowPath {
+// itself. A call sanitized accepts ends a trace.
+func (fr *Frag) traceSinks(source *Site, sinks []flowSink, sanitized func(*Site) bool) []crossFlowPath {
 	var found []crossFlowPath
 	for i := range sinks {
 		k := &sinks[i]
 		if k.t == source {
 			continue
 		}
-		x := &crossFlow{fr: fr, d: fr.crossFlow, source: source, onPath: map[pathKey]bool{}}
+		x := &crossFlow{fr: fr, d: fr.crossFlow, source: source, onPath: map[pathKey]bool{}, sanitized: sanitized}
 		for _, p := range x.trace(k.t, k.arg) {
 			if !p.truncated {
 				found = append(found, p)
@@ -454,12 +464,13 @@ func (fr *Frag) anyMatch(pat any, s *Site, env Env) bool {
 // function from, through its return: a parameter of that function is the
 // argument of that call, not of every caller.
 type crossFlow struct {
-	fr      *Frag
-	d       *crossFlowData
-	source  *Site
-	onPath  map[pathKey]bool
-	visited int
-	calls   []*Site
+	fr        *Frag
+	d         *crossFlowData
+	source    *Site
+	sanitized func(*Site) bool // a call that ends the trace
+	onPath    map[pathKey]bool
+	visited   int
+	calls     []*Site
 }
 
 type flows = [][]FlowStep
@@ -817,6 +828,9 @@ func (x *crossFlow) site(s *Site, n *SourceNode, hops int, k string) flows {
 	if s == x.source || s.File == x.source.File && s.Line == x.source.Line && s.Col == x.source.Col {
 		return flows{{{File: x.source.File, Line: x.source.Line, Kind: "source", Caller: x.source.Caller}}}
 	}
+	if x.sanitized(s) {
+		return nil
+	}
 	if callee, ok := x.d.callee[s]; ok {
 		x.calls = append(x.calls, s)
 		in := x.returns(callee, hops+1, k)
@@ -1021,9 +1035,45 @@ func keyStep(stored, k string) (string, bool) {
 // else same-function.
 func (fr *Frag) flowOf(t *OMap) flowSpec { return fr.flows[t] }
 
-// returnsArgs are the arguments of site s whose value its result carries.
+// returnsArgs are the arguments of site s whose value its result carries:
+// the language's table, else its contract's returned parameters.
 func (d *crossFlowData) returnsArgs(s *Site) []*Param {
-	return d.table.returnsArgs(s)
+	if args := d.table.returnsArgs(s); args != nil {
+		return args
+	}
+	return d.contractArgs(s, contracts.ParameterReturned)
+}
+
+// contractArgs are the arguments of external call s that its contract
+// declares with role, by position or keyword.
+func (d *crossFlowData) contractArgs(s *Site, role string) []*Param {
+	if d.kb == nil || s.Kind == "internal" || s.Class == "" || s.Method == "" {
+		return nil
+	}
+	fqn, arity := s.Class+"."+s.Method, s.Arity
+	if arity == 0 {
+		arity = len(s.ParamIdx)
+	}
+	ctrs := d.kb.ContractsFor(fqn, arity)
+	if d.tolerant {
+		ctrs = d.kb.ContractsForTolerant(fqn, arity)
+	}
+	for i := range ctrs {
+		params := ctrs[i].ParametersWithRole(role)
+		if len(params) == 0 {
+			continue
+		}
+		var out []*Param
+		for _, j := range s.ParamIdx {
+			if p := s.Params[j]; p != nil && slices.ContainsFunc(params, func(c contracts.ParameterContract) bool {
+				return p.Keyword == "" && c.Index != nil && *c.Index == j || p.Keyword != "" && c.Name == p.Keyword
+			}) {
+				out = append(out, p)
+			}
+		}
+		return out
+	}
+	return nil
 }
 
 // pyStringLiteral is the text of a one-line, unprefixed or r/u-prefixed

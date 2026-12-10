@@ -1,0 +1,22 @@
+# An invented library: a pipeline whose stage method calls the function
+# passed to it, and a text helper that returns its argument.
+schema_version: "2"
+ecosystem: python
+library: {name: acme, coordinates: [acme], version_range: ">=1.0"}
+contracts:
+  - {method: acme.pipe.Pipeline.<init>, arity: 1, return: {type: acme.pipe.Pipeline, confidence: high}}
+  - {method: acme.pipe.Pipeline, arity: 1, return: {type: acme.pipe.Pipeline, confidence: high}}
+  - method: acme.pipe.Pipeline.stage
+    arity: 2
+    return: {type: acme.pipe.Pipeline, confidence: high}
+    parameters:
+      - {index: 0, role: callback}
+      - {index: 1, role: callback}
+  - method: acme.text.wrap
+    arity: 1
+    return: {type: builtins.str, confidence: high}
+    parameters:
+      - {index: 0, role: returned}
+hierarchy:
+  acme.pipe.Pipeline: [builtins.object]
+  builtins.object: []
