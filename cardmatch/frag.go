@@ -42,11 +42,16 @@ type SourceNode struct {
 	// Location is where the node is written; the Rust matcher finds a
 	// CALL_RESULT's call by its line (rust_taint.go).
 	Location *SourceLocation `json:"location"`
+	// CallTarget is the function a CALL_RESULT or CALL calls, when known.
+	CallTarget string `json:"call_target"`
+	// ReturnValue marks, under a call, a value the call returns.
+	ReturnValue bool `json:"return_value"`
 }
 
 // SourceLocation is the line a source node is written on.
 type SourceLocation struct {
 	Line int `json:"line"`
+	Col  int `json:"col"` // a call's, in a fragment built for cross-file flows
 }
 
 // Param is a call argument of a call site, as the graph fragment records it.
@@ -65,6 +70,10 @@ type Param struct {
 	// Written is a Python argument's text as written at the call when the
 	// matcher reads its value in its place (pyParam); "" otherwise.
 	Written string `json:"-"`
+	// flow and flowRecv are the argument's sources as its call's anchor
+	// records them and, on the first argument, its call's RECEIVER
+	// (linkFlowSources).
+	flow, flowRecv *SourceNode
 }
 
 // writtenText is the argument's text as written at the call.
@@ -98,7 +107,7 @@ type FunctionJSON struct {
 	ReturnType string `json:"return_type"`
 	// ReturnSources are where the function's returned values come from
 	// (graph-fragment-1.21), read in Go mode: an object a same-file
-	// factory makes (go_flow.go).
+	// factory makes (go_flow.go); and by a cross-file flow.
 	ReturnSources []SourceNode `json:"return_sources"`
 	// WrittenParameters are a C++ function's parameters as written,
 	// read in C++ mode (cpp_match.go).
@@ -517,6 +526,12 @@ func pairKey(a, b string) string { return a + "\x00" + b }
 type Frag struct {
 	Sites    []*Site
 	Incoming map[string][]*Site // callee function key -> internal call sites
+	// crossFlow holds what a cross-file flows_to read (crossflow.go); nil
+	// until a card asks for one (flowData builds it with newCrossFlow).
+	crossFlow    *crossFlowData
+	newCrossFlow func() *crossFlowData
+	// flows is how the flows_to target of each flow follows its value.
+	flows map[*OMap]flowSpec
 	// ResolveParams makes a taint or resolves pattern also read the values the
 	// function's internal callers pass for a PARAMETER argument, as OpenGrep's
 	// taint follows an argument into the calls of the same component.
@@ -868,8 +883,13 @@ func (fr *Frag) refAt(s *Site, text string) *Site {
 	return nil
 }
 
+// walkNodes visits nodes as a value walk reads them: a node only a flow
+// reads is skipped, with all under it.
 func walkNodes(nodes []SourceNode, fn func(*SourceNode)) {
 	for i := range nodes {
+		if flowOnly(nodes[i].Type) {
+			continue
+		}
 		fn(&nodes[i])
 		walkNodes(nodes[i].SourceNodes, fn)
 	}
@@ -1017,6 +1037,18 @@ func newFrag(frag *FragmentJSON) *Frag { //nolint:gocyclo // mirrors the referen
 	}
 	if fr.Python {
 		fr.Params, fr.LocalImports, fr.ImportNames = pyFunctionNames(frag)
+		fr.newCrossFlow = func() *crossFlowData {
+			linkFlowSources(frag, fr)
+			cf := newCrossFlowData(frag, incoming)
+			cf.byCaller, cf.varSites, cf.params = fr.ByCaller, fr.VarSites, fr.Params
+			cf.siteFor = func(fn string, n *SourceNode, line int) *Site {
+				if n.Value == "" {
+					return nil
+				}
+				return fr.siteFor(fn, n.Value, line, true)
+			}
+			return cf
+		}
 		fr.Bindings = pyBindings(frag)
 	}
 	fr.Comparisons = comparisonsFor(frag)

@@ -1,0 +1,903 @@
+// Copyright (C) 2026 SCANOSS.COM
+// SPDX-License-Identifier: MIT
+
+package cardmatch
+
+import (
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/scanoss/reach/graphfrag"
+)
+
+// FlowStep is one place a cross-file flow passes, source to sink.
+type FlowStep struct {
+	File   string
+	Line   int
+	Kind   string // source, return, call_arg, parameter, sink
+	Caller string // the function the step is written in
+}
+
+// distinctSteps drops a step at the same place and kind as the one before it: nested closures on one line
+// (a callback inside a handler) pass that line twice.
+func distinctSteps(steps []FlowStep) []FlowStep {
+	out := make([]FlowStep, 0, len(steps))
+	for _, s := range steps {
+		if n := len(out); n > 0 && out[n-1].File == s.File && out[n-1].Line == s.Line && out[n-1].Kind == s.Kind {
+			continue
+		}
+		out = append(out, s)
+	}
+	return out
+}
+
+// crossFlowPath is one flow of a source to a sink. anchor is the outermost
+// function on it, where the flow turns from returns to arguments: the flow
+// runs when that function does.
+type crossFlowPath struct {
+	steps  []FlowStep
+	sink   *Site
+	anchor string
+}
+
+// crossFlowData is what a cross-file flow reads: each internal call's
+// callee, the value flow trees of what each function returns, and the flows
+// found, by source and flows_to target.
+type crossFlowData struct {
+	callee  map[*Site]string
+	returns map[string][]*SourceNode
+	paths   map[crossFlowKey][]crossFlowPath
+	// defs is where each function is written: a parameter step's place.
+	defs map[string]FlowStep
+
+	// The fragment as the walk reads it, the same for each language: the
+	// calls of each function (internal ones included), the calls bound to
+	// each (function, local), each function's parameters, and the call a
+	// call's text names when none is written where its tree places it.
+	byCaller map[string][]*Site
+	varSites map[string][]*Site
+	params   map[string][]string
+	siteFor  func(fn string, n *SourceNode, line int) *Site
+	table    *flowThrough
+}
+
+// sitesAt are the calls of byCaller written at file, line and col.
+func (d *crossFlowData) sitesAt(file string, line, col int) []*Site {
+	var out []*Site
+	for _, sites := range d.byCaller {
+		for _, s := range sites {
+			if s.File == file && s.Line == line && s.Col == col {
+				out = append(out, s)
+			}
+		}
+	}
+	return out
+}
+
+// stores are the calls of fn that store an argument into its local v.
+func (d *crossFlowData) stores(fn, v string) []*Site {
+	var out []*Site
+	for _, s := range d.byCaller[fn] {
+		if d.table.storesArgs(s) != nil && receiverName(s) == v {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+type crossFlowKey struct {
+	source *Site
+	target *OMap
+}
+
+// crossFlowMaxPaths caps the flows kept from one source to one sink.
+const crossFlowMaxPaths = 16
+
+// flowData is the fragment's cross-file flow data, built on first use: a
+// ruleset without cross-file flows never pays for it.
+func (fr *Frag) flowData() *crossFlowData {
+	if fr.crossFlow == nil && fr.newCrossFlow != nil {
+		fr.crossFlow, fr.newCrossFlow = fr.newCrossFlow(), nil
+	}
+	return fr.crossFlow
+}
+
+func newCrossFlowData(frag *FragmentJSON, incoming map[string][]*Site) *crossFlowData {
+	d := &crossFlowData{
+		table:   pythonFlowThrough(),
+		callee:  map[*Site]string{},
+		returns: map[string][]*SourceNode{},
+		paths:   map[crossFlowKey][]crossFlowPath{},
+		defs:    map[string]FlowStep{},
+	}
+	for key, sites := range incoming {
+		for _, s := range sites {
+			d.callee[s] = key
+		}
+	}
+	for i := range frag.Functions {
+		f := &frag.Functions[i]
+		if f.FilePath != "" && f.StartLine > 0 {
+			d.defs[f.Key] = FlowStep{File: f.FilePath, Line: f.StartLine, Kind: "parameter", Caller: f.Key}
+		}
+		for _, j := range unshadowed(f.ReturnSources) {
+			d.returns[f.Key] = append(d.returns[f.Key], &f.ReturnSources[j])
+		}
+	}
+	return d
+}
+
+// linkFlowSources points each argument of the fragment's calls at its
+// sources as the call's anchor records them (callgraph.WithFlowReturns),
+// and the first one at the call's RECEIVER.
+func linkFlowSources(frag *FragmentJSON, fr *Frag) {
+	anchors := frag.Anchors
+	if anchors == nil && len(frag.CallAnchors) > 0 {
+		if err := json.Unmarshal(frag.CallAnchors, &anchors); err != nil {
+			return
+		}
+	}
+	exact := map[cAnchorAt]*graphfrag.GraphFragmentCallAnchor{}
+	start := map[cAnchorAt]*graphfrag.GraphFragmentCallAnchor{} // nil where two calls start
+	for i := range anchors {
+		a := &anchors[i]
+		if a.ArgumentSources == nil || a.Function < 0 || a.Function >= len(frag.Functions) {
+			continue
+		}
+		k := cAnchorAt{frag.Functions[a.Function].FilePath, a.Line, a.StartCol, a.EndCol}
+		if _, ok := exact[k]; !ok {
+			exact[k] = a
+		}
+		k.endCol = 0
+		if _, ok := start[k]; ok {
+			start[k] = nil
+		} else {
+			start[k] = a
+		}
+	}
+	if len(exact) == 0 {
+		return
+	}
+	done := map[*Site]bool{}
+	link := func(s *Site) {
+		if done[s] || len(s.Params) == 0 {
+			return
+		}
+		done[s] = true
+		a := exact[cAnchorAt{s.File, s.Line, s.Col, s.EndCol}]
+		if a == nil {
+			a = start[cAnchorAt{s.File, s.Line, s.Col, 0}]
+		}
+		if a == nil {
+			return
+		}
+		for _, p := range s.Params {
+			if p == nil || p.ParameterIndex < 0 || p.ParameterIndex >= len(a.ArgumentSources) {
+				continue
+			}
+			var args []SourceNode
+			nodes := rawSourceNodes(a.ArgumentSources[p.ParameterIndex])
+			for _, j := range unshadowed(nodes) {
+				if n := nodes[j]; n.Type == srcReceiver {
+					if p.ParameterIndex == 0 {
+						p.flowRecv = &n
+					}
+				} else {
+					args = append(args, n)
+				}
+			}
+			switch len(args) {
+			case 0:
+			case 1:
+				p.flow = &args[0]
+			default:
+				p.flow = &SourceNode{Type: srcExpression, SourceNodes: args}
+			}
+		}
+	}
+	for _, s := range fr.Sites {
+		link(s)
+	}
+	for _, sites := range fr.Incoming {
+		for _, s := range sites {
+			link(s)
+		}
+	}
+}
+
+// unshadowed are the indexes of nodes but a VARIABLE next to the LOCAL of
+// the same local, which holds all it does.
+func unshadowed(nodes []SourceNode) []int {
+	out := make([]int, 0, len(nodes))
+	for i := range nodes {
+		if nodes[i].Type == srcVariable && slices.ContainsFunc(nodes, func(n SourceNode) bool { return n.Type == srcLocal && n.Name == nodes[i].Name }) {
+			continue
+		}
+		out = append(out, i)
+	}
+	return out
+}
+
+// rawSourceNodes reads the sources of a call anchor as the matcher does.
+func rawSourceNodes(raw []graphfrag.GraphFragmentRawSource) []SourceNode {
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make([]SourceNode, len(raw))
+	for i := range raw {
+		r := &raw[i]
+		n := SourceNode{Type: r.Type, Name: r.Name, DeclaredType: r.DeclaredType, Value: r.Value, CallTarget: r.CallTarget,
+			ReturnValue: r.ReturnValue, MayValues: r.MayValues, MayValuesExhaustive: r.MayValuesExhaustive, SourceNodes: rawSourceNodes(r.SourceNodes)}
+		if r.Type == srcParameter {
+			idx := r.ParameterIndex
+			n.ParameterIndex = &idx
+		}
+		if r.Location != nil {
+			n.Location = &SourceLocation{Line: r.Location.Line, Col: r.Location.Col}
+		}
+		out[i] = n
+	}
+	return out
+}
+
+// crossFlowsTo is flowsTo across functions and files: some call matching
+// `to` in the fragment takes, as argument `arg`, a value that traces back
+// to site's result through locals, parameters (at every caller) and the
+// values functions return.
+func (fr *Frag) crossFlowsTo(site *Site, target *OMap, env Env) bool {
+	if fr.flowData() == nil {
+		return false
+	}
+	key, to := target.GetOr("arg"), target.GetOr("to")
+	k := crossFlowKey{site, target}
+	if _, done := fr.crossFlow.paths[k]; done {
+		return len(fr.crossFlow.paths[k]) > 0
+	}
+	var sinks []flowSink
+	for _, t := range fr.Sites {
+		if t.Kind == "internal" || t.Kind == siteRead {
+			continue
+		}
+		if p := t.Params[argIndex(key, t.Arity, t.Positional, fr.Python)]; p != nil && fr.anyMatch(to, t, env) {
+			sinks = append(sinks, flowSink{t: t, arg: p.flow})
+		}
+	}
+	found := fr.traceSinks(site, sinks)
+	fr.crossFlow.paths[k] = found
+	return len(found) > 0
+}
+
+// flowSink is one call a cross-file flow may end at, and the argument it
+// takes.
+type flowSink struct {
+	t   *Site
+	arg *SourceNode // the value flow tree of the argument
+}
+
+// traceSinks are the flows from source to each of sinks but the source
+// itself.
+func (fr *Frag) traceSinks(source *Site, sinks []flowSink) []crossFlowPath {
+	var found []crossFlowPath
+	for i := range sinks {
+		k := &sinks[i]
+		if k.t == source {
+			continue
+		}
+		x := &crossFlow{fr: fr, d: fr.crossFlow, source: source, onPath: map[pathKey]bool{}}
+		found = append(found, x.trace(k.t, k.arg)...)
+	}
+	return found
+}
+
+// trace is the flows from x's source to sink t's argument arg, one per
+// outermost function.
+func (x *crossFlow) trace(t *Site, arg *SourceNode) []crossFlowPath {
+	var found []crossFlowPath
+	sink := FlowStep{File: t.File, Line: t.Line, Kind: "sink", Caller: t.Caller}
+	anchors := map[string]bool{}
+	var traced flows
+	if arg != nil {
+		traced = x.value(arg, t.Caller, t, "")
+	}
+	for _, steps := range traced {
+		steps = append(steps, sink)
+		anchor := flowAnchor(steps, x.source.Caller)
+		if anchors[anchor] {
+			continue
+		}
+		anchors[anchor] = true
+		found = append(found, crossFlowPath{steps: steps, sink: t, anchor: anchor})
+	}
+	return found
+}
+
+// flowAnchor is the caller of the last return step of steps, or from.
+func flowAnchor(steps []FlowStep, from string) string {
+	for _, st := range steps {
+		if st.Kind == "return" {
+			from = st.Caller
+		}
+	}
+	return from
+}
+
+// flowKey is the dedup key of a flow finding: one per sink and outermost
+// function.
+func flowKey(p *crossFlowPath) string {
+	return "\x00" + p.anchor
+}
+
+func (fr *Frag) anyMatch(pat any, s *Site, env Env) bool {
+	if pat == nil {
+		return false
+	}
+	for range mCall(pat, Expr{Site: s, Caller: s.Caller}, env, fr) {
+		return true
+	}
+	return false
+}
+
+// crossFlow is one trace from a sink argument back to the source call. Each
+// method returns the flows found, every one source first; onPath keeps a
+// trace from walking a cycle. calls are the calls the trace entered a
+// function from, through its return: a parameter of that function is the
+// argument of that call, not of every caller.
+type crossFlow struct {
+	fr     *Frag
+	d      *crossFlowData
+	source *Site
+	onPath map[pathKey]bool
+	calls  []*Site
+}
+
+type flows = [][]FlowStep
+
+// extend appends step to each flow, crossFlowMaxPaths in all.
+func extend(in flows, step FlowStep) flows {
+	out := make(flows, 0, min(len(in), crossFlowMaxPaths))
+	for _, f := range in {
+		if len(out) == crossFlowMaxPaths {
+			break
+		}
+		out = append(out, append(slices.Clip(f), step))
+	}
+	return out
+}
+
+// pathKey is a local (fn, v) or, ret, the return of fn, traced for dict key k.
+type pathKey struct {
+	fn, v, k string
+	ret      bool
+}
+
+// enter marks key as on the current trace; leave unmarks it.
+func (x *crossFlow) enter(key pathKey) bool {
+	if x.onPath[key] {
+		return false
+	}
+	x.onPath[key] = true
+	return true
+}
+
+func (x *crossFlow) leave(key pathKey) { delete(x.onPath, key) }
+
+// The walk below follows the sources the parsers record of arguments and
+// returns (callgraph.WithFlowReturns, flow_sources.go there) and carries k,
+// the dict key wanted of the value it traces: "" for the value itself,
+// "sql" for what was stored under "sql".
+
+// Source node kinds besides srcParameter and srcCallResult.
+const (
+	srcVariable   = "VARIABLE"
+	srcField      = "FIELD"
+	srcExpression = "EXPRESSION"
+	// Only a flow reads these (flowOnly).
+	srcCall      = "CALL"
+	srcReceiver  = "RECEIVER"
+	srcOperation = "OPERATION"
+	srcMember    = "MEMBER"
+	srcAwait     = "AWAIT"
+	srcLocal     = "LOCAL"
+	srcFlow      = "FLOW"
+)
+
+// flowOnly reports whether a source node of kind t is one only a
+// cross-file flow reads: a value walk skips it as if it were absent.
+func flowOnly(t string) bool {
+	switch t {
+	case srcCall, srcReceiver, srcOperation, srcMember, srcAwait, srcLocal, srcFlow:
+		return true
+	}
+	return false
+}
+
+// argument: the flows by which argument p of call at, written in fn, comes
+// from the source.
+func (x *crossFlow) argument(p *Param, fn string, at *Site, k string) flows {
+	if p == nil || p.flow == nil {
+		return nil
+	}
+	return x.value(p.flow, fn, at, k)
+}
+
+// value: the flows by which the value tree n, written in fn at call at,
+// comes from the source.
+func (x *crossFlow) value(n *SourceNode, fn string, at *Site, k string) flows {
+	if n.Type == srcFlow { // a wrapper, not a step
+		var out flows
+		for i := range n.SourceNodes {
+			c := &n.SourceNodes[i]
+			if c.Type == srcParameter { // a returned parameter is a local: what is stored in it counts too
+				c = &SourceNode{Type: srcLocal, Name: c.Name, SourceNodes: []SourceNode{*c}}
+			}
+			out = append(out, x.value(c, fn, at, k)...)
+		}
+		return out
+	}
+	switch n.Type {
+	case srcExpression, srcOperation, srcAwait, srcReceiver:
+		var out flows
+		for i := range n.SourceNodes {
+			c := &n.SourceNodes[i]
+			if n.DeclaredType != "dict" {
+				out = append(out, x.value(c, fn, at, k)...)
+				continue
+			}
+			// {"sql": q}: each value under its key, "" a splat, "*" any key.
+			if next, ok := keyStep(c.Name, k); ok {
+				for j := range c.SourceNodes {
+					out = append(out, x.value(&c.SourceNodes[j], fn, at, next)...)
+				}
+			}
+		}
+		return out
+	case srcField, srcMember:
+		// r.choices[0].message.content is r, read under the key next to it.
+		key := ""
+		for (n.Type == srcField || n.Type == srcMember) && len(n.SourceNodes) == 1 {
+			key, n = n.Name, &n.SourceNodes[0]
+		}
+		if key != "" {
+			k = key
+		}
+		if n.Type != srcField && n.Type != srcMember {
+			return x.value(n, fn, at, k)
+		}
+		if n.Name != "" {
+			k = n.Name
+		}
+		var out flows
+		for i := range n.SourceNodes {
+			out = append(out, x.value(&n.SourceNodes[i], fn, at, k)...)
+		}
+		return out
+	case srcVariable, srcLocal:
+		return x.variable(n, fn, at, k)
+	case srcParameter:
+		idx := 0 // a return source omits index 0
+		if n.ParameterIndex != nil {
+			idx = *n.ParameterIndex
+		}
+		return x.parameter(n.Name, idx, fn, k)
+	case srcCallResult, srcCall:
+		return x.callResult(n, fn, at, k)
+	}
+	return nil
+}
+
+// place is where node n is written: its own line, else call at's, else
+// function fn's, in the file of at, else of fn (a tree is of one file).
+func (x *crossFlow) place(n *SourceNode, at *Site, fn string) (string, int) {
+	file, line := "", 0
+	if at != nil {
+		file, line = at.File, at.Line
+	} else if d, ok := x.d.defs[fn]; ok {
+		file, line = d.File, d.Line
+	}
+	if n != nil && n.Location != nil && n.Location.Line > 0 {
+		line = n.Location.Line
+	}
+	return file, line
+}
+
+// scopes are the functions a local read in fn may belong to.
+func (x *crossFlow) scopes(fn string) []string {
+	return []string{fn}
+}
+
+// variable: the flows by which local n holds the source's result: each
+// value bound to it, the calls the call graph binds to it, and the values
+// stored in it (cmds.append(out)).
+func (x *crossFlow) variable(n *SourceNode, fn string, at *Site, k string) flows {
+	key := pathKey{fn: fn, v: n.Name, k: k}
+	if !x.enter(key) {
+		return nil
+	}
+	defer x.leave(key)
+	var out flows
+	bound := map[[2]int]bool{}
+	for _, c := range bindings(n) {
+		if (c.Type == srcCallResult || c.Type == srcCall) && c.Location != nil {
+			bound[[2]int{c.Location.Line, c.Location.Col}] = true
+		}
+		out = append(out, x.value(c, fn, at, k)...)
+	}
+	for _, owner := range x.scopes(fn) {
+		pk := pairKey(owner, n.Name)
+		for _, s := range x.d.varSites[pk] {
+			if !bound[[2]int{s.Line, s.Col}] {
+				out = append(out, x.site(s, nil, k)...)
+			}
+		}
+		for _, s := range x.d.stores(owner, n.Name) {
+			for _, p := range x.d.table.storesArgs(s) {
+				out = append(out, x.argument(p, owner, s, k)...)
+			}
+		}
+	}
+	return out
+}
+
+// bindings are the values local n holds: those of its LOCAL, every value
+// bound to it, when it has one, else its own.
+func bindings(n *SourceNode) []*SourceNode {
+	src := n
+	for i := range n.SourceNodes {
+		if c := &n.SourceNodes[i]; c.Type == srcLocal && c.Name == n.Name {
+			src = c
+		}
+	}
+	out := make([]*SourceNode, 0, len(src.SourceNodes))
+	for i := range src.SourceNodes {
+		out = append(out, &src.SourceNodes[i])
+	}
+	return out
+}
+
+// calleeText is call n's callee as written: its name, else its text without
+// the argument list.
+func calleeText(n *SourceNode) string {
+	if n.Name != "" {
+		return n.Name
+	}
+	text := strings.TrimSpace(n.Value)
+	if !strings.HasSuffix(text, ")") {
+		return ""
+	}
+	depth := 0
+	for i := len(text) - 1; i >= 0; i-- {
+		switch text[i] {
+		case ')':
+			depth++
+		case '(':
+			depth--
+			if depth == 0 {
+				return strings.TrimSpace(text[:i])
+			}
+		}
+	}
+	return ""
+}
+
+// callResult: the flows by which call n's result comes from the source:
+// through the call written where n is, else the call its text names, else
+// read from its text (a builtin, a method of a literal).
+func (x *crossFlow) callResult(n *SourceNode, fn string, at *Site, k string) flows {
+	file, line := x.place(n, at, fn)
+	var sites []*Site
+	if n.Location != nil && n.Location.Col > 0 {
+		sites = namedSites(x.d.sitesAt(file, n.Location.Line, n.Location.Col), n)
+	}
+	if len(sites) == 0 {
+		if s := x.d.siteFor(fn, n, line); s != nil {
+			sites = []*Site{s}
+		}
+	}
+	if len(sites) == 0 {
+		return x.textCall(n, fn, at)
+	}
+	var out flows
+	for _, s := range sites {
+		out = append(out, x.site(s, n, k)...)
+	}
+	return out
+}
+
+// namedSites are the calls of sites, all written at one place, whose
+// method is the one call n names: the links of a chain (`a.m().n()`) start
+// at one place. All of them when none is.
+func namedSites(sites []*Site, n *SourceNode) []*Site {
+	if len(sites) < 2 {
+		return sites
+	}
+	callee := calleeText(n)
+	method := strings.TrimPrefix(callee[strings.LastIndexByte(callee, '.')+1:], "new ")
+	if callee == "" && n.CallTarget != "" {
+		// The function a call result names: `pkg.(T).m#2` calls m.
+		t := n.CallTarget[strings.LastIndexAny(n.CallTarget, ".)")+1:]
+		method, _, _ = strings.Cut(t, "#")
+	}
+	var out []*Site
+	for _, s := range sites {
+		if s.Method == method {
+			out = append(out, s)
+		}
+	}
+	if len(out) == 0 {
+		return sites
+	}
+	return out
+}
+
+// textCall: the flows of a call the graph keeps no site of, read from its
+// tree: a builtin (`str(out)`), a method of a literal (`" ".join(xs)`) or a
+// library call carrying its arguments (flows/<language>.yaml).
+func (x *crossFlow) textCall(n *SourceNode, fn string, at *Site) flows {
+	callee := strings.TrimPrefix(calleeText(n), "new ")
+	var args []*SourceNode
+	for i := range n.SourceNodes {
+		if c := &n.SourceNodes[i]; c.Type != srcReceiver && !c.ReturnValue {
+			args = append(args, c)
+		}
+	}
+	t := x.d.table
+	var picked []*SourceNode
+	switch dot := strings.LastIndexByte(callee, '.'); {
+	case t.builtins[callee]:
+		picked = args
+	case t.calls[callee] != nil:
+		picked = pickNodes(args, t.calls[callee])
+	case dot > 0 && t.methods[callee[dot+1:]] != nil:
+		picked = pickNodes(args, t.methods[callee[dot+1:]])
+	}
+	var out flows
+	for _, a := range picked {
+		out = append(out, x.value(a, fn, at, "")...)
+	}
+	return out
+}
+
+func pickNodes(args []*SourceNode, picks []string) []*SourceNode {
+	var out []*SourceNode
+	for _, p := range picks {
+		if p == "all" {
+			return args
+		}
+		var i int
+		if _, err := fmt.Sscan(p, &i); err == nil && i < len(args) {
+			out = append(out, args[i])
+		}
+	}
+	return out
+}
+
+// site: the flows by which the result of call s, whose tree is n when the
+// walk reached it through one, comes from the source.
+func (x *crossFlow) site(s *Site, n *SourceNode, k string) flows {
+	if s == x.source || s.File == x.source.File && s.Line == x.source.Line && s.Col == x.source.Col {
+		return flows{{{File: x.source.File, Line: x.source.Line, Kind: "source", Caller: x.source.Caller}}}
+	}
+	if callee, ok := x.d.callee[s]; ok {
+		x.calls = append(x.calls, s)
+		in := x.returns(callee, k)
+		x.calls = x.calls[:len(x.calls)-1]
+		return extend(in, FlowStep{File: s.File, Line: s.Line, Kind: "return", Caller: s.Caller})
+	}
+	if n != nil && s.Kind != "internal" {
+		// inner(): a closure the graph keeps no declaration of returns what
+		// its tree holds.
+		var in flows
+		for i := range n.SourceNodes {
+			if c := &n.SourceNodes[i]; c.ReturnValue {
+				in = append(in, x.value(c, s.Caller, s, k)...)
+			}
+		}
+		if len(in) > 0 {
+			return extend(in, FlowStep{File: s.File, Line: s.Line, Kind: "return", Caller: s.Caller})
+		}
+	}
+	var out flows
+	for _, p := range x.d.returnsArgs(s) {
+		// json.loads(text), re.findall(p, text): the result carries text.
+		out = append(out, x.argument(p, s.Caller, s, "")...)
+	}
+	if n == nil {
+		return out
+	}
+	// A method of the value (`out.strip()`) returns it, changed; `d.get("k")`
+	// reads the value under "k".
+	if s.Method == "get" {
+		if p := s.Params[0]; p != nil {
+			if key, ok := x.stringLiteral(strings.TrimSpace(p.ArgumentExpression)); ok {
+				k = key
+			}
+		}
+	}
+	for i := range n.SourceNodes {
+		if c := &n.SourceNodes[i]; c.Type == srcReceiver {
+			out = append(out, x.value(c, s.Caller, s, k)...)
+		}
+	}
+	return out
+}
+
+func (x *crossFlow) stringLiteral(text string) (string, bool) {
+	return pyStringLiteral(text)
+}
+
+// parameter: the flows by which parameter name (at idx) of function fn
+// holds the source's result: the argument each caller passes, or only the
+// call the trace entered fn through by its return.
+func (x *crossFlow) parameter(name string, idx int, fn string, k string) flows {
+	if owner, i, ok := x.paramOwner(name, idx, fn); ok {
+		fn, idx = owner, i
+	} else {
+		return nil
+	}
+	key := pathKey{fn: fn, v: "(" + name, k: k} // apart from the local of the same name, which holds it
+	if !x.enter(key) {
+		return nil
+	}
+	defer x.leave(key)
+	var out flows
+	n := SourceNode{Type: srcParameter, Name: name, ParameterIndex: &idx}
+	callers := x.fr.Incoming[fn]
+	var entered *Site
+	if last := len(x.calls) - 1; last >= 0 && x.d.callee[x.calls[last]] == fn {
+		// Entered through the return of this call: leave by its arguments.
+		entered, callers = x.calls[last], []*Site{x.calls[last]}
+		x.calls = x.calls[:last]
+	}
+	for _, cs := range callers {
+		step := FlowStep{File: cs.File, Line: cs.Line, Kind: "call_arg", Caller: cs.Caller}
+		if cs.Kind == "internal" && cs.Raw == "" {
+			// A callback reference (pool.submit(fn, x)): fn's arguments
+			// follow the function in the registering call.
+			if t := callbackArgument(cs, fn, idx); t != nil {
+				out = append(out, x.inParameter(extend(x.value(t, cs.Caller, cs, k), step), fn)...)
+			}
+			continue
+		}
+		if cp := callerArgument(cs, &n); cp != nil {
+			out = append(out, x.inParameter(extend(x.argument(cp, cs.Caller, cs, k), step), fn)...)
+		}
+	}
+	if entered != nil {
+		x.calls = append(x.calls, entered)
+	}
+	return out
+}
+
+// paramOwner is the function a parameter read in fn belongs to and its
+// index there.
+func (x *crossFlow) paramOwner(name string, idx int, fn string) (string, int, bool) {
+	for _, f := range x.scopes(fn) {
+		params := x.d.params[f]
+		if idx >= 0 && idx < len(params) && params[idx] == name {
+			return f, idx, true
+		}
+		if i := slices.Index(params, name); i >= 0 {
+			return f, i, true
+		}
+	}
+	return "", 0, false
+}
+
+// inParameter appends to each flow the step where it enters a parameter of
+// fn, when fn's place is known.
+func (x *crossFlow) inParameter(in flows, fn string) flows {
+	if step, ok := x.d.defs[fn]; ok && len(in) > 0 {
+		return extend(in, step)
+	}
+	return in
+}
+
+// returns: the flows by which function fn returns the source's result.
+func (x *crossFlow) returns(fn string, k string) flows {
+	key := pathKey{fn: fn, k: k, ret: true}
+	if !x.enter(key) {
+		return nil
+	}
+	defer x.leave(key)
+	var out flows
+	for _, r := range x.d.returns[fn] {
+		out = append(out, x.value(r, fn, nil, k)...)
+	}
+	return out
+}
+
+// callbackArgument is the tree of the argument callback reference cs passes
+// as parameter idx of fn: the one idx after the function, or item idx of
+// the `args=` tuple when the function is given by keyword (target=fn).
+func callbackArgument(cs *Site, fn string, idx int) *SourceNode {
+	for _, j := range cs.ParamIdx {
+		p := cs.Params[j]
+		if p == nil || !refersTo(p.ArgumentExpression, fn) {
+			continue
+		}
+		if p.Keyword == "" {
+			if q := cs.Params[j+1+idx]; q != nil {
+				return q.flow
+			}
+			return nil
+		}
+		for _, k := range cs.ParamIdx {
+			q := cs.Params[k]
+			if q == nil || q.Keyword != "args" || q.flow == nil {
+				continue
+			}
+			text := strings.TrimSpace(q.ArgumentExpression)
+			if text != "" && (text[0] == '(' || text[0] == '[') && (q.flow.Type == srcExpression || q.flow.Type == srcOperation) && idx < len(q.flow.SourceNodes) {
+				return &q.flow.SourceNodes[idx]
+			}
+		}
+		return nil
+	}
+	return nil
+}
+
+// refersTo reports whether text (`fn`, `mod.fn`, `self.fn`) names function fn.
+func refersTo(text, fn string) bool {
+	t := strings.TrimPrefix(strings.TrimSpace(text), "self.")
+	return t != "" && callbackIdent(t) && (fn == t || strings.HasSuffix(fn, "."+t))
+}
+
+func callbackIdent(t string) bool {
+	for i := 0; i < len(t); i++ {
+		if !isIdentByte(t[i]) && t[i] != '.' {
+			return false
+		}
+	}
+	return true
+}
+
+// receiverName is the local a method call is made on, "" when it is made
+// on another kind of value.
+func receiverName(s *Site) string {
+	recv := s.ReceiverVar
+	if recv == "" && s.Method != "" {
+		recv = strings.TrimSuffix(s.Raw, "."+s.Method)
+	}
+	if recv != "" && strings.IndexFunc(recv, func(r rune) bool { return r > 127 || !isIdentByte(byte(r)) }) < 0 {
+		return recv
+	}
+	return ""
+}
+
+// keyStep: whether a value stored under key stored is part of what a trace
+// wanting key k follows, and the key it wants of that value. A whole dict
+// holds every value stored in it; "*" may be any key.
+func keyStep(stored, k string) (string, bool) {
+	switch {
+	case stored == "":
+		return k, true
+	case k == "" || stored == k || stored == "*":
+		return "", true
+	}
+	return "", false
+}
+
+// flowOf is how flows_to target t follows its value: its flow card's mode,
+// else same-function.
+func (fr *Frag) flowOf(t *OMap) flowSpec { return fr.flows[t] }
+
+// returnsArgs are the arguments of site s whose value its result carries.
+func (d *crossFlowData) returnsArgs(s *Site) []*Param {
+	return d.table.returnsArgs(s)
+}
+
+// pyStringLiteral is the text of a one-line, unprefixed or r/u-prefixed
+// string literal.
+func pyStringLiteral(text string) (string, bool) {
+	text = strings.TrimLeft(text, "rRuU")
+	if len(text) < 2 || (text[0] != '"' && text[0] != '\'') || text[len(text)-1] != text[0] {
+		return "", false
+	}
+	inner := text[1 : len(text)-1]
+	if strings.ContainsAny(inner, "\"'\\\n") {
+		return "", false
+	}
+	return inner, true
+}

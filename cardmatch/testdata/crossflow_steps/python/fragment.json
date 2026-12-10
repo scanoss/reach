@@ -1,0 +1,372 @@
+{
+ "schema_version": "graph-fragment-1.42",
+ "scan_metadata": {
+  "ecosystem": "python",
+  "graph_algo_version": "graph-algo-py-46",
+  "exported_at": "2026-12-10T20:41:58Z",
+  "function_count": 4,
+  "internal_edge_count": 2,
+  "external_call_count": 5,
+  "crypto_operation_count": 0,
+  "entry_kinds": true,
+  "dead_if_uncalled": true,
+  "rebind_lines": true,
+  "abstract_methods": true
+ },
+ "functions": [
+  {
+   "key": "app.\u003cmodule\u003e",
+   "function_name": "app.\u003cmodule\u003e",
+   "canonical_signature": "app.\u003cmodule\u003e()",
+   "erased_signature": "app.\u003cmodule\u003e()",
+   "package": "app",
+   "name": "\u003cmodule\u003e",
+   "file_path": "app.py",
+   "start_line": 1,
+   "end_line": 14,
+   "display_symbol": "app.\u003cmodule\u003e"
+  },
+  {
+   "key": "app.ask",
+   "function_name": "app.ask",
+   "canonical_signature": "app.ask()",
+   "erased_signature": "app.ask()",
+   "package": "app",
+   "name": "ask",
+   "file_path": "app.py",
+   "start_line": 4,
+   "end_line": 5,
+   "visibility": "public",
+   "display_symbol": "app.ask",
+   "return_sources": [
+    {
+     "type": "FLOW",
+     "source_nodes": [
+      {
+       "type": "CALL_RESULT",
+       "value": "client.make(size=1)",
+       "call_target": "acme.client.make",
+       "location": {
+        "file_path": "app.py",
+        "line": 5,
+        "col": 12
+       },
+       "source_nodes": [
+        {
+         "type": "VALUE",
+         "value": "1"
+        },
+        {
+         "type": "RECEIVER",
+         "source_nodes": [
+          {
+           "type": "LOCAL",
+           "name": "client"
+          }
+         ]
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "app.main",
+   "function_name": "app.main",
+   "canonical_signature": "app.main()",
+   "erased_signature": "app.main()",
+   "package": "app",
+   "name": "main",
+   "file_path": "app.py",
+   "start_line": 12,
+   "end_line": 13,
+   "visibility": "public",
+   "display_symbol": "app.main",
+   "entry_kind": "main"
+  },
+  {
+   "key": "app.run",
+   "function_name": "app.run",
+   "canonical_signature": "app.run()",
+   "erased_signature": "app.run()",
+   "package": "app",
+   "name": "run",
+   "file_path": "app.py",
+   "start_line": 8,
+   "end_line": 9,
+   "visibility": "public",
+   "display_symbol": "app.run",
+   "parameter_names": [
+    "cmd"
+   ]
+  }
+ ],
+ "internal_edge_strings": [
+  "",
+  "exact",
+  "ask",
+  "run"
+ ],
+ "internal_edges_compact": [
+  [
+   2,
+   1,
+   13,
+   1,
+   0,
+   2,
+   0,
+   0,
+   0,
+   0,
+   9,
+   14,
+   0,
+   {
+    "line": 13
+   }
+  ],
+  [
+   2,
+   3,
+   13,
+   1,
+   0,
+   3,
+   0,
+   0,
+   0,
+   0,
+   5,
+   15,
+   0,
+   {
+    "line": 13,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "argument_expression": "ask()",
+      "source_nodes": [
+       {
+        "type": "CALL_RESULT",
+        "value": "ask()",
+        "call_target": "app.ask",
+        "location": {
+         "file_path": "app.py",
+         "line": 13
+        }
+       }
+      ]
+     }
+    ]
+   }
+  ]
+ ],
+ "external_calls": [
+  {
+   "caller_key": "app.\u003cmodule\u003e",
+   "target_key": "acme.\u003cmodule\u003e",
+   "target_function_name": "acme.\u003cmodule\u003e",
+   "target_canonical_signature": "acme.\u003cmodule\u003e()",
+   "line": 1,
+   "resolution": "exact",
+   "method_name": "\u003cmodule\u003e"
+  },
+  {
+   "caller_key": "app.\u003cmodule\u003e",
+   "target_key": "acme.client.\u003cmodule\u003e",
+   "target_function_name": "acme.client.\u003cmodule\u003e",
+   "target_canonical_signature": "acme.client.\u003cmodule\u003e()",
+   "line": 1,
+   "resolution": "exact",
+   "method_name": "\u003cmodule\u003e"
+  },
+  {
+   "caller_key": "app.\u003cmodule\u003e",
+   "target_key": "acme.shell.\u003cmodule\u003e",
+   "target_function_name": "acme.shell.\u003cmodule\u003e",
+   "target_canonical_signature": "acme.shell.\u003cmodule\u003e()",
+   "line": 1,
+   "resolution": "exact",
+   "method_name": "\u003cmodule\u003e"
+  },
+  {
+   "caller_key": "app.ask",
+   "target_key": "acme.client.make",
+   "target_function_name": "acme.client.make",
+   "target_canonical_signature": "acme.client.make(?)",
+   "raw": "client.make",
+   "line": 5,
+   "resolution": "exact",
+   "method_name": "make",
+   "start_col": 12,
+   "end_col": 31,
+   "entry_call": {
+    "line": 5,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "keyword": "size",
+      "argument_expression": "1",
+      "resolved_value": "1",
+      "source_nodes": [
+       {
+        "type": "VALUE",
+        "value": "1",
+        "location": {
+         "file_path": "app.py",
+         "line": 5
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "caller_key": "app.run",
+   "target_key": "acme.shell.run",
+   "target_function_name": "acme.shell.run",
+   "target_canonical_signature": "acme.shell.run(?)",
+   "raw": "shell.run",
+   "line": 9,
+   "resolution": "exact",
+   "method_name": "run",
+   "start_col": 5,
+   "end_col": 19,
+   "entry_call": {
+    "line": 9,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "variable_name": "cmd",
+      "argument_expression": "cmd",
+      "source_nodes": [
+       {
+        "type": "PARAMETER",
+        "name": "cmd",
+        "parameter_index": 0,
+        "location": {
+         "file_path": "app.py",
+         "line": 9
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "source_lines": {
+  "app.py": {
+   "1": "from acme import client, shell",
+   "13": "    run(ask())",
+   "5": "    return client.make(size=1)",
+   "9": "    shell.run(cmd)"
+  }
+ },
+ "call_anchors": [
+  [
+   1,
+   5,
+   12,
+   31,
+   "call",
+   "block[2]/return_statement[0]/call[0]",
+   "",
+   "acme.client.make",
+   "client.make",
+   [
+    "size=1"
+   ],
+   [
+    [
+     {
+      "type": "VALUE",
+      "value": "1"
+     }
+    ]
+   ]
+  ],
+  [
+   2,
+   13,
+   5,
+   15,
+   "call",
+   "block[2]/expression_statement[0]/call[0]",
+   "",
+   "app.run",
+   "run",
+   [
+    "ask()"
+   ],
+   [
+    [
+     {
+      "type": "CALL_RESULT",
+      "value": "ask()",
+      "call_target": "app.ask",
+      "location": {
+       "file_path": "app.py",
+       "line": 13,
+       "col": 9
+      }
+     }
+    ]
+   ]
+  ],
+  [
+   2,
+   13,
+   9,
+   14,
+   "call",
+   "block[2]/expression_statement[0]/call[0]/argument_list[1]/call[0]",
+   "",
+   "app.ask",
+   "ask"
+  ],
+  [
+   3,
+   9,
+   5,
+   19,
+   "call",
+   "block[2]/expression_statement[0]/call[0]",
+   "",
+   "acme.shell.run",
+   "shell.run",
+   [
+    "cmd"
+   ],
+   [
+    [
+     {
+      "type": "PARAMETER",
+      "name": "cmd",
+      "location": {
+       "file_path": "app.py",
+       "line": 9
+      }
+     }
+    ]
+   ]
+  ]
+ ],
+ "imports": {
+  "app.py": [
+   {
+    "line": 1,
+    "module": "acme",
+    "name": "client"
+   },
+   {
+    "line": 1,
+    "module": "acme",
+    "name": "shell"
+   }
+  ]
+ }
+}

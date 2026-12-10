@@ -903,6 +903,11 @@ type Finding struct {
 	// Constants are the bound variables whose value the matcher read from a constant rather than
 	// from the call's text: MODEL in from_pretrained(MODEL_ID) with MODEL_ID = "x". Sorted.
 	Constants []string
+	// Flow is the path a flow followed to the sink the finding reports,
+	// source first (crossflow.go).
+	Flow []FlowStep
+
+	site *Site // the call a flow source was found at
 }
 
 func calleeOf(s *Site) string {

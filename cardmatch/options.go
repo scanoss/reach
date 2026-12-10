@@ -47,6 +47,11 @@ type Options struct {
 	SkipBadCards bool
 }
 
+// flowSpec is how one flow card's flows_to target follows its value.
+type flowSpec struct {
+	crossFile bool
+}
+
 // CardsDirLanguage is the language of a card file as rulesets lay them out:
 // the directory below the nearest cards/ directory of its path
 // (cards/<language>/...), or "" when the path holds none.

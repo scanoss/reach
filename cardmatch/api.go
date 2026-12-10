@@ -116,6 +116,7 @@ func (a *Assets) match(frag *FragmentJSON) ([]*Finding, int) {
 	}
 	fr.ResolveParams = true
 	a.opts.applyPolicies(fr)
+	fr.flows = a.cards.flowTargets
 	if frag.c() {
 		return matchC(a, fr), len(fr.Sites)
 	}
@@ -130,6 +131,9 @@ func (a *Assets) match(frag *FragmentJSON) ([]*Finding, int) {
 	}
 	found := matchIndex(compiled, fr, true, "cf")
 	found = append(found, matchCards(a.cards.Cards, fr)...)
+	if len(a.cards.flows) > 0 {
+		found = append(found, matchFlows(a.cards.flows, fr)...)
+	}
 	if fr.Python {
 		found = dropRepeats(found)
 	}
@@ -177,6 +181,9 @@ func dropRepeats(found []*Finding) []*Finding {
 			b.WriteString("v" + *f.Value)
 		}
 		b.WriteString("\x00" + jsonValue(f.Metadata))
+		if f.Flow != nil {
+			b.WriteString("\x00" + f.Caller) // a cross-file flow per outermost function
+		}
 		if key := b.String(); !seen[key] {
 			seen[key] = true
 			out = append(out, f)

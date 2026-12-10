@@ -1,0 +1,43 @@
+# Library calls a cross-file flow passes through (a cross-file flows_to).
+# Argument positions start at 0.
+
+# Calls whose result carries the value of the arguments listed.
+returns:
+  - {call: json.loads, args: [0]}
+  - {call: ast.literal_eval, args: [0]}
+  - {call: re.findall, args: [1]}
+  - {call: re.finditer, args: [1]}
+  - {call: re.search, args: [1]}
+  - {call: re.match, args: [1]}
+  - {call: re.fullmatch, args: [1]}
+  - {call: re.split, args: [1]}
+  - {call: re.sub, args: [1, 2]}
+  - {call: textwrap.dedent, args: [0]}
+  - {call: textwrap.indent, args: [0]}
+  - {call: shlex.split, args: [0]}
+  - {call: html.unescape, args: [0]}
+  - {call: urllib.parse.unquote, args: [0]}
+  - {call: copy.copy, args: [0]}
+  - {call: copy.deepcopy, args: [0]}
+  - {call: typing.cast, args: [1]}
+  # Methods of any receiver; the receiver's own value is followed anyway.
+  - {method: join, args: [0]}
+  - {method: format, args: [all]}
+  - {method: findall, args: [0]}
+  - {method: search, args: [0]}
+  - {method: match, args: [0]}
+  - {method: sub, args: [0, 1]}
+
+# Methods that store the value of the arguments listed in their receiver.
+stores:
+  - {method: append, args: [0]}
+  - {method: appendleft, args: [0]}
+  - {method: extend, args: [0]}
+  - {method: insert, args: [1]}
+  - {method: add, args: [0]}
+  - {method: update, args: [0]}
+  - {method: write, args: [0]}
+
+# Builtins whose result carries their arguments. The call graph does not
+# record builtin calls, so these are read from the expression text.
+builtins: [str, list, tuple, set, frozenset, sorted, reversed, next, iter]
