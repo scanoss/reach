@@ -681,7 +681,7 @@ type SourceLocation struct {
 	FilePath string
 	Line     int
 	// Column is the 1-based start column of a call, set under
-	// WithFlowReturns only.
+	// WithFlowReturns only: a cross-file flow finds the call site by it.
 	Column int
 }
 

@@ -1776,8 +1776,8 @@ func (p *PythonParser) extractDeclarations(root *sitter.Node, src []byte, filePa
 		analysis.Functions = append(analysis.Functions, *moduleDecl)
 	}
 	recordPythonSupertypes(analysis, modulePath, fw.classes)
-	addPythonCallbackReferences(analysis)
-	prunePythonBuiltinCalls(analysis, fw.moduleScope.locals)
+	addPythonCallbackReferences(analysis, p.flowReturns)
+	prunePythonBuiltinCalls(analysis, fw.moduleScope.locals, p.flowReturns)
 }
 
 // buildModuleInitDecl builds the synthetic `<module>` FunctionDecl for a

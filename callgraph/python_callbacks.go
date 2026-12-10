@@ -23,6 +23,12 @@ var pythonCallbackAPIs = map[string]callbackAPI{
 	"django.db.migrations.operations.RunPython": {positions: []int{0, 1}, keywords: []string{"code", "reverse_code"}},
 }
 
+// pythonFlowCallbackAPIs are callback-invoking APIs read only under
+// WithFlowReturns, so the call graph other scans build stays as it is.
+var pythonFlowCallbackAPIs = map[string]callbackAPI{
+	"asyncio.to_thread": positional(0),
+}
+
 // pythonBuiltinCallbackAPIs are the builtins that call a function argument.
 var pythonBuiltinCallbackAPIs = map[string]callbackAPI{
 	"map":    positional(0),
@@ -53,7 +59,7 @@ var pythonExecutorMethods = map[string]callbackAPI{
 
 // addPythonCallbackReferences gives each declaration of the file a reference
 // edge to every function it registers as a callback.
-func addPythonCallbackReferences(analysis *FileAnalysis) {
+func addPythonCallbackReferences(analysis *FileAnalysis, flow bool) {
 	executors, declared := pythonCallbackScope(analysis)
 	for i := range analysis.Functions {
 		decl := &analysis.Functions[i]
@@ -67,6 +73,9 @@ func addPythonCallbackReferences(analysis *FileAnalysis) {
 		for j := range decl.Calls {
 			call := &decl.Calls[j]
 			api, ok := pythonCallbackAPI(call, analysis, declared, executors, bound)
+			if !ok && flow {
+				api, ok = pythonFlowCallbackAPI(call)
+			}
 			if !ok {
 				continue
 			}
@@ -121,6 +130,18 @@ func pythonCallbackAPI(call *FunctionCall, analysis *FileAnalysis, declared, exe
 	if receiver, method, ok := strings.Cut(call.Raw, "."); ok && executors[receiver] {
 		api, ok := pythonExecutorMethods[method]
 		return api, ok
+	}
+	return callbackAPI{}, false
+}
+
+func pythonFlowCallbackAPI(call *FunctionCall) (callbackAPI, bool) {
+	if api, ok := pythonFlowCallbackAPIs[pythonCallbackKey(call)]; ok {
+		return api, true
+	}
+	if _, method, ok := strings.Cut(call.Raw, "."); ok {
+		if method == "run_in_executor" {
+			return positional(1), true // loop.run_in_executor(executor, fn, *args)
+		}
 	}
 	return callbackAPI{}, false
 }
