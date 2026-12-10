@@ -313,8 +313,8 @@ cards:
 				t.Fatalf("err = %v", err)
 			}
 			if flowLanguages[lang] {
-				if len(a.Skipped()) != 0 || len(a.cards.flows) != 1 {
-					t.Errorf("skipped = %v, %d flow cards", a.Skipped(), len(a.cards.flows))
+				if len(a.Skipped()) != 0 || !a.ReadsFlowTrees() {
+					t.Errorf("skipped = %v, reads flow trees = %v", a.Skipped(), a.ReadsFlowTrees())
 				}
 				return
 			}
@@ -322,8 +322,8 @@ cards:
 			if want := "flow cards do not run on cards/" + lang; len(sk) != 1 || sk[0].Rule != "acme.run" || !strings.Contains(sk[0].Reason, want) {
 				t.Errorf("skipped = %v, want acme.run %q", sk, want)
 			}
-			if len(a.cards.flows) != 0 {
-				t.Error("a skipped flow card is loaded")
+			if a.ReadsFlowTrees() {
+				t.Error("a skipped flow card asks for flow trees")
 			}
 		})
 	}
@@ -488,6 +488,31 @@ func TestLoadV4FromCallPatternRefuses(t *testing.T) {
 			_, err := Load("", filepath.Join(writeCards(t, files), "cards"), "", Options{MetadataKey: v4Opts})
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Errorf("err = %v, want %q", err, c.want)
+			}
+		})
+	}
+}
+
+// Only a flow card makes matching read flow
+// trees; a flow card the loader skipped does not.
+func TestReadsFlowTrees(t *testing.T) {
+	skipped := strings.Replace(v4PyFlow, "mode: cross-file", "mode: far", 1)
+	for name, c := range map[string]struct {
+		files map[string]string
+		opts  Options
+		want  bool
+	}{
+		"no flow card":      {map[string]string{"cards/python/a/x.cards": v4PySources}, Options{MetadataKey: v4Opts}, false},
+		"flow card":         {map[string]string{"cards/python/a/x.cards": v4PySources, "cards/python/b/flow.cards": v4PyFlow}, Options{MetadataKey: v4Opts}, true},
+		"skipped flow card": {map[string]string{"cards/python/a/x.cards": v4PySources, "cards/python/b/flow.cards": skipped}, Options{MetadataKey: v4Opts}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, err := Load("", filepath.Join(writeCards(t, c.files), "cards"), "", c.opts)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := a.ReadsFlowTrees(); got != c.want {
+				t.Errorf("ReadsFlowTrees = %v, want %v", got, c.want)
 			}
 		})
 	}

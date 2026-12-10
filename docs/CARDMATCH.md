@@ -40,6 +40,7 @@ for _, f := range findings {
 | `Load(indexPath, cardsDir, rulesDir, Options)` | Loads the ruleset once: v3 card files, or a compiled index (`indexPath`, or compiled from `rulesDir`) plus hand cards. |
 | `(*Assets).Match(frag)` | The findings on one fragment and the number of call sites read. A card or rule the matcher cannot evaluate is an error naming it, never a panic. |
 | `(*Assets).Explain(frag, rule, file, line)` | Why one rule did or did not match the call sites of one line. |
+| `(*Assets).ReadsFlowTrees()` | Whether matching reads the value flow trees a fragment carries only when its graph is parsed with `callgraph.WithFlowReturns`: the ruleset loaded a flow card. |
 | `(*Assets).Skipped()` | The cards Load left out, with the reason: any unreadable card under `SkipBadCards`, and always a flow card with a key or value this reader does not know, of a language it cannot run a flow on, or that `Match` could not evaluate. |
 | `CompileIndex`, `ExportRules`, `VerifyV3` | Compile OpenGrep-style rules into the index, export each rule as site cards, and check v3 card files against the rules they replace. |
 | `SaveMemo()` | Writes the card files this process parsed to the parse memo. |
