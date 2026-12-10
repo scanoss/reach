@@ -112,6 +112,7 @@ func matchError(r any) error {
 func (a *Assets) match(frag *FragmentJSON) ([]*Finding, int) {
 	fr := newFrag(frag)
 	if fr.Node {
+		fr.flows = a.cards.flowTargets
 		return a.matchNode(fr), len(fr.Sites)
 	}
 	fr.ResolveParams = true
@@ -147,7 +148,11 @@ func (a *Assets) matchNode(fr *Frag) []*Finding {
 	if a.node == nil {
 		a.node = buildNodeIndex(a.entries(func(e *Entry) bool { return e.Callee != nil }))
 	}
-	return matchNodeIndex(a.node, fr)
+	found := matchNodeIndex(a.node, fr)
+	if len(a.cards.flows) > 0 {
+		found = append(found, matchFlows(a.cards.flows, fr)...)
+	}
+	return found
 }
 
 // entries are the index entries of kind of the rules without a hand card,
