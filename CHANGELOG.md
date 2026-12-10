@@ -9,6 +9,9 @@ pull requests.
 
 ### Added
 
+- callgraph: a contract parameter can have the role `returned` (the call returns that
+  argument's value) or `callback` (the library calls the function passed there). The call
+  graph and the cross-file flow walk read both; contracts without them are unchanged.
 - vulnreach: `affected.Compare(eco, a, b)` and `affected.Prerelease(eco, v)` export the
   version ordering `Contains` uses (semver, PEP 440, Maven), so a caller can rank a card's
   listed versions the way its ranges read them. Both fail for `GitHub`, which has no ordering.
