@@ -28,6 +28,44 @@ type flowCard struct {
 	dropped atomic.Bool // Match could not evaluate it (flowFindings)
 }
 
+// FlowSource is the finding a flow starts at: the rule that made it, where,
+// the values its card bound and its filled metadata. A call-pattern source
+// has no rule, constants or metadata: only where and the values it bound.
+type FlowSource struct {
+	RuleID    string
+	File      string
+	Line      int
+	Captured  map[string]string
+	Constants []string // the captured values read from a constant (Finding.Constants)
+	Metadata  *OMap
+}
+
+// MetadataFields returns the source's filled rule metadata as a map, empty
+// for a call-pattern source.
+func (s *FlowSource) MetadataFields() map[string]any {
+	if s.Metadata == nil {
+		return map[string]any{}
+	}
+	return metadataFields(s.Metadata)
+}
+
+// flowSource is the record of source finding src.
+func flowSource(src *Finding) *FlowSource {
+	return &FlowSource{
+		RuleID: src.RuleID, File: src.File, Line: src.Line, Captured: src.captured, Constants: src.Constants, Metadata: src.Metadata,
+	}
+}
+
+// withSource records src on each finding of a flow that is not truncated.
+func withSource(found []*Finding, src *Finding) []*Finding {
+	for _, f := range found {
+		if !f.FlowTruncated {
+			f.Source = flowSource(src)
+		}
+	}
+	return found
+}
+
 // matchFlows is the second phase of a ruleset with flow cards: the findings
 // of each flow card from the call findings of its selected rules (found), or
 // from the calls its call-pattern from matches.
@@ -78,7 +116,7 @@ func (s *settings) flowFindings(fc *flowCard, fr *Frag, found []*Finding, order 
 		sources = fc.sourceFindings(found, order)
 	}
 	for _, src := range sources {
-		out = append(out, fc.callFindings(src, fr, seen)...)
+		out = append(out, withSource(fc.callFindings(src, fr, seen), src)...)
 	}
 	return out
 }

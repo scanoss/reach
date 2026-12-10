@@ -910,6 +910,9 @@ type Finding struct {
 	// before a source: Flow then starts at the cut.
 	Flow          []FlowStep
 	FlowTruncated bool
+	// Source is the finding a flow card's flow starts at. A truncated flow
+	// has none: the cut, not a source, starts it.
+	Source *FlowSource
 
 	site     *Site             // the call a flow source was found at
 	captured map[string]string // the values its card bound, which a flow from it fills its metadata with

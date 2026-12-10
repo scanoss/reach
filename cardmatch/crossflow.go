@@ -6,6 +6,7 @@ package cardmatch
 import (
 	"encoding/json"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 
@@ -25,6 +26,7 @@ type FlowStep struct {
 	Line   int
 	Kind   string // source, truncated, return, call_arg, parameter, sink
 	Caller string // the function the step is written in
+	Call   string // the sink step's call: its resolved name, else its text
 }
 
 // distinctSteps drops a step at the same place and kind as the one before it: nested closures on one line
@@ -453,7 +455,7 @@ func (x *crossFlow) trace(t *Site, arg *SourceNode) []crossFlowPath {
 	x.d.index()
 	var found []crossFlowPath
 	var cuts [][]FlowStep
-	sink := FlowStep{File: t.File, Line: t.Line, Kind: "sink", Caller: t.Caller}
+	sink := FlowStep{File: t.File, Line: t.Line, Kind: "sink", Caller: t.Caller, Call: stepCall(t)}
 	anchors := map[string]bool{}
 	var traced flows
 	if arg != nil {
@@ -478,6 +480,16 @@ func (x *crossFlow) trace(t *Site, arg *SourceNode) []crossFlowPath {
 		found = append(found, crossFlowPath{steps: first, cuts: cuts, truncated: true, sink: t, anchor: flowAnchor(first, first[0].Caller)})
 	}
 	return found
+}
+
+// stepCall names call t: its class and method when the call graph resolved
+// them, else the callee as written. An unresolved JavaScript call's class
+// is its own file's module.
+func stepCall(t *Site) string {
+	if t.Class != "" && t.Method != "" && t.Resolution != strNameOnly && t.Class != strings.TrimSuffix(t.File, path.Ext(t.File)) {
+		return t.Class + "." + t.Method
+	}
+	return strings.TrimPrefix(t.Raw, "new ")
 }
 
 // flowAnchor is the caller of the last return step of steps, or from.
