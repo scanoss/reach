@@ -9,6 +9,8 @@ pull requests.
 
 ### Added
 
+- cardmatch: a flow finding records the finding it started from in `Finding.Source` (rule,
+  place, captured values, metadata), and its sink step names the matched call (`FlowStep.Call`).
 - cardmatch: `Assets.ReadsFlowTrees()` reports whether a loaded ruleset has flow cards, so a
   caller builds flow trees (`callgraph.WithFlowReturns`) only for those rulesets.
 - cardmatch: `scanoss-cards/4` card files add `flow:` cards (Python and JavaScript/TypeScript),
