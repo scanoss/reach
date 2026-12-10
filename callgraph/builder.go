@@ -488,6 +488,7 @@ func (b *Builder) resolveCalleesByContract(graph *CallGraph, kb *contracts.Knowl
 		perf.Time("callgraph.build.python_chains", func() {
 			propagatePythonTypesThroughChains(graph, kb)
 			b.reindexPythonRetypedCalls(graph)
+			b.linkPythonContractCallbacks(graph, kb)
 		})
 	}
 	perf.Time("callgraph.build.assigned_var_callees", func() {
