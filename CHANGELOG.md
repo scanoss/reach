@@ -9,6 +9,9 @@ pull requests.
 
 ### Added
 
+- cardmatch: `scanoss-cards/4` card files add `flow:` cards (Python and JavaScript/TypeScript),
+  `first_of:` alternatives, `receiver: false` and TypeScript casts in argument patterns. A flow
+  card this reader cannot run is skipped and listed in `Skipped()`; `/3` files match as before.
 - callgraph: a contract parameter can have the role `returned` (the call returns that
   argument's value) or `callback` (the library calls the function passed there). The call
   graph and the cross-file flow walk read both; contracts without them are unchanged.

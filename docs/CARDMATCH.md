@@ -29,7 +29,7 @@ for _, f := range findings {
 
 | Input | Where it comes from |
 |---|---|
-| Card files | A directory of v3 card files (`format: scanoss-cards/3`): a `rules:` map (id → `severity`, `message`, `purl`, the metadata block, `conditioned`, `pending`) and `cards:` (site cards, the compiled index, and hand cards). When the directory holds v3 files they are the whole ruleset. |
+| Card files | A directory of v3 card files (`format: scanoss-cards/3`, or `scanoss-cards/4`, which adds flow cards): a `rules:` map (id → `severity`, `message`, `purl`, the metadata block, `conditioned`, `pending`) and `cards:` (site cards, the compiled index, and hand cards). When the directory holds v3 files they are the whole ruleset. |
 | Rule YAML | OpenGrep-style rule files under `rulesDir`, compiled into the index (`CompileIndex`) when there is no v3 card file and no compiled index. |
 | Fragment | The graph fragment of the code to scan (`FragmentJSON`, the `graphfrag` wire format). |
 
@@ -40,6 +40,7 @@ for _, f := range findings {
 | `Load(indexPath, cardsDir, rulesDir, Options)` | Loads the ruleset once: v3 card files, or a compiled index (`indexPath`, or compiled from `rulesDir`) plus hand cards. |
 | `(*Assets).Match(frag)` | The findings on one fragment and the number of call sites read. A card or rule the matcher cannot evaluate is an error naming it, never a panic. |
 | `(*Assets).Explain(frag, rule, file, line)` | Why one rule did or did not match the call sites of one line. |
+| `(*Assets).Skipped()` | The cards Load left out, with the reason: any unreadable card under `SkipBadCards`, and always a flow card with a key or value this reader does not know, of a language it cannot run a flow on, or that `Match` could not evaluate. |
 | `CompileIndex`, `ExportRules`, `VerifyV3` | Compile OpenGrep-style rules into the index, export each rule as site cards, and check v3 card files against the rules they replace. |
 | `SaveMemo()` | Writes the card files this process parsed to the parse memo. |
 | `(*Finding).MetadataFields()` | A finding's filled metadata as a map. |
@@ -120,6 +121,76 @@ removes the quotes of a string literal when it writes the finding, so
 `SSL_CTX_set1_groups_list(ctx, "P-384")` with `algorithmName: $G` reports
 `P-384`. A property of a JavaScript object literal binds its value without
 quotes.
+
+### Flow cards (format scanoss-cards/4)
+
+A `scanoss-cards/4` file is a v3 file that may also hold flow cards and
+`first_of` cards; the format alone says so, a file names no features. A
+flow card names its sources by rule metadata instead of listing them:
+
+```yaml
+- rule: acme.flow.run
+  flow:
+    from: {rules: {out: [text, blob]}} # every rule of this language whose metadata block has out text or blob
+    to: {call: [acme.shell.run]}       # the sink: a call pattern
+    sanitizers: {call: [acme.shell.quote]}
+    mode: cross-file                   # the default; or same-function
+    arg: 0                             # the sink argument the value reaches (default 0)
+```
+
+A field of `from.rules` holds one value, or a list of values any of which
+selects a rule. A source is the call a selected rule's card matches, with
+every condition of that card. `to` and `sanitizers` are call patterns, the
+hand-card syntax (`call`, `new`, `type`, `method`, `receiver`, `args`,
+`any`, `not`, `regex`, `literal`, `bind`, ...), on every language a flow
+card runs on. On JavaScript and TypeScript a typed pattern (`call: [m.f]`,
+`type: [m]`) matches a function of module `m` imported by name, alias or
+namespace, or bound by `require`; a receiver pattern reads the receiver as
+written. The sink argument is the whole argument: a value inside a
+template, a concatenation or an array literal there reaches it.
+
+`mode` is optional: `cross-file` follows the value through locals,
+parameters and returns into other functions and files; `same-function`
+keeps it in the source's function and takes no `sanitizers`.
+
+A key or value of a flow card this reader does not know (in the card,
+`flow`, `from`, `to`, `sanitizers`, `mode` or `arg`, at any depth of a
+pattern) skips that card: `Skipped` lists it with the reason and the rest
+of the ruleset loads, so a newer ruleset runs on this reader without its
+newer flows. A flow card that loads but cannot be evaluated on a fragment
+is dropped from then on and listed by `Skipped` too; the scan goes on. Selecting no rule, a
+selected rule with no source card, `same-function` with `sanitizers`, a
+site card consumer key (`via`, `callee_regex`, `arg_pattern`, `use`,
+`constraints`) in `to` or `sanitizers`, or a flow card in a v3 file is a
+load error. A flow card on a language this reader cannot run a flow on is
+checked like any other, then skipped and listed by `Skipped`: flows run on
+Python, JavaScript and TypeScript, whose fragments carry the value flow
+trees a flow follows.
+
+`from` may instead be a call pattern, in the syntax of `to`
+(`from: {call: [acme.client.ask]}`): the sources are the calls it matches.
+`from` with both
+`rules` and a call pattern, or with neither, is a load error.
+
+In a `scanoss-cards/4` file, `receiver: false` in a call pattern (of any
+card) matches a call written without a receiver (`eval(x)`, not
+`o.eval(x)`): it reads as `not: {method_regex: '^', receiver: {regex: '.'}}`
+added to the pattern's `not`.
+
+A match or site card of a `scanoss-cards/4` file may hold `first_of:`, an
+ordered list of alternatives. Each is the part of the card that varies (a
+condition such as `args`, or a site's `arg_pattern` and `constraints`) and
+may name its own `rule`; the card's own `match` or `site` picks the call,
+and an alternative may not change it. At each call only the first
+alternative that matches reports. An alternative with no condition that is
+not last, or one that repeats an earlier one, is a load error: the
+alternatives after it would never report.
+
+Once any `scanoss-cards/4` file is loaded, JavaScript and TypeScript
+argument patterns read a TypeScript cast (`x as T`, `x satisfies T`,
+`<T>x`) as its operand, as they read through parentheses, for every card
+of the ruleset, `scanoss-cards/3` files included. A ruleset of
+`scanoss-cards/3` files only reads a cast argument as before.
 
 ### Load errors
 
