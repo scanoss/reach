@@ -1,0 +1,371 @@
+{
+ "schema_version": "graph-fragment-1.42",
+ "scan_metadata": {
+  "ecosystem": "node",
+  "graph_algo_version": "graph-algo-node-20",
+  "exported_at": "2026-12-10T20:41:58Z",
+  "function_count": 2,
+  "internal_edge_count": 0,
+  "external_call_count": 8,
+  "crypto_operation_count": 0,
+  "entry_kinds": true,
+  "dead_if_uncalled": true,
+  "rebind_lines": true
+ },
+ "functions": [
+  {
+   "key": "app.\u003cmodule\u003e",
+   "function_name": "app.\u003cmodule\u003e",
+   "canonical_signature": "app.\u003cmodule\u003e()",
+   "erased_signature": "app.\u003cmodule\u003e()",
+   "package": "app",
+   "name": "\u003cmodule\u003e",
+   "file_path": "app.js",
+   "start_line": 1,
+   "end_line": 9,
+   "start_col": 1,
+   "end_col": 1,
+   "display_symbol": "app.\u003cmodule\u003e"
+  },
+  {
+   "key": "app.main",
+   "function_name": "app.main",
+   "canonical_signature": "app.main()",
+   "erased_signature": "app.main()",
+   "package": "app",
+   "name": "main",
+   "file_path": "app.js",
+   "start_line": 5,
+   "end_line": 8,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "app.main",
+   "entry_kind": "main"
+  }
+ ],
+ "external_calls": [
+  {
+   "caller_key": "app.\u003cmodule\u003e",
+   "target_key": "acme-sql.\u003cmodule\u003e",
+   "target_function_name": "acme-sql.\u003cmodule\u003e",
+   "raw": "\u003cmodule\u003e",
+   "line": 3,
+   "resolution": "exact",
+   "method_name": "\u003cmodule\u003e",
+   "start_col": 1,
+   "end_col": 30,
+   "kind": "address_taken"
+  },
+  {
+   "caller_key": "app.\u003cmodule\u003e",
+   "target_key": "acme.\u003cmodule\u003e",
+   "target_function_name": "acme.\u003cmodule\u003e",
+   "raw": "\u003cmodule\u003e",
+   "line": 1,
+   "resolution": "exact",
+   "method_name": "\u003cmodule\u003e",
+   "start_col": 1,
+   "end_col": 31,
+   "kind": "address_taken"
+  },
+  {
+   "caller_key": "app.\u003cmodule\u003e",
+   "target_key": "shell.\u003cmodule\u003e",
+   "target_function_name": "shell.\u003cmodule\u003e",
+   "raw": "\u003cmodule\u003e",
+   "line": 2,
+   "resolution": "exact",
+   "method_name": "\u003cmodule\u003e",
+   "start_col": 1,
+   "end_col": 29,
+   "kind": "address_taken"
+  },
+  {
+   "caller_key": "app.main",
+   "target_key": "acme-sql.q.(raw()).\u003cresult\u003e",
+   "target_function_name": "acme-sql.q.\u003cresult\u003e",
+   "raw": "q.raw(text)",
+   "line": 7,
+   "resolution": "exact",
+   "method_name": "\u003cresult\u003e",
+   "start_col": 7,
+   "end_col": 18,
+   "kind": "address_taken"
+  },
+  {
+   "caller_key": "app.main",
+   "target_key": "acme-sql.q.raw",
+   "target_function_name": "acme-sql.q.raw",
+   "target_canonical_signature": "acme-sql.q.raw(?)",
+   "raw": "q.raw",
+   "line": 7,
+   "resolution": "exact",
+   "method_name": "raw",
+   "start_col": 7,
+   "end_col": 18,
+   "entry_call": {
+    "line": 7,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "variable_name": "text",
+      "argument_expression": "text"
+     }
+    ]
+   }
+  },
+  {
+   "caller_key": "app.main",
+   "target_key": "acme.client.(make()).\u003cresult\u003e",
+   "target_function_name": "acme.client.\u003cresult\u003e",
+   "raw": "text",
+   "line": 7,
+   "resolution": "exact",
+   "method_name": "\u003cresult\u003e",
+   "start_col": 13,
+   "end_col": 17,
+   "kind": "address_taken"
+  },
+  {
+   "caller_key": "app.main",
+   "target_key": "acme.client.make",
+   "target_function_name": "acme.client.make",
+   "target_canonical_signature": "acme.client.make(?)",
+   "raw": "client.make",
+   "line": 6,
+   "resolution": "exact",
+   "method_name": "make",
+   "assigned_var": "text",
+   "start_col": 16,
+   "end_col": 40,
+   "entry_call": {
+    "line": 6,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "argument_expression": "{ size: 1 }"
+     }
+    ]
+   }
+  },
+  {
+   "caller_key": "app.main",
+   "target_key": "shell.run",
+   "target_function_name": "shell.run",
+   "target_canonical_signature": "shell.run(?)",
+   "raw": "run",
+   "line": 7,
+   "resolution": "exact",
+   "method_name": "run",
+   "start_col": 3,
+   "end_col": 19,
+   "entry_call": {
+    "line": 7,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "argument_expression": "q.raw(text)"
+     }
+    ]
+   }
+  }
+ ],
+ "source_lines": {
+  "app.js": {
+   "1": "import { client } from \"acme\";",
+   "2": "import { run } from \"shell\";",
+   "3": "import { q } from \"acme-sql\";",
+   "6": "  const text = client.make({ size: 1 });",
+   "7": "  run(q.raw(text));"
+  }
+ },
+ "call_anchors": [
+  [
+   1,
+   6,
+   16,
+   40,
+   "call_expression",
+   "statement_block[2]/lexical_declaration[0]/variable_declarator[0]/call_expression[1]",
+   "",
+   "acme.client.make",
+   "client.make",
+   [
+    "{ size: 1 }"
+   ],
+   [
+    [
+     {
+      "type": "RECEIVER",
+      "source_nodes": [
+       {
+        "type": "LOCAL",
+        "name": "client"
+       }
+      ]
+     }
+    ]
+   ]
+  ],
+  [
+   1,
+   7,
+   3,
+   19,
+   "call_expression",
+   "statement_block[2]/expression_statement[1]/call_expression[0]",
+   "",
+   "shell.run",
+   "run",
+   [
+    "q.raw(text)"
+   ],
+   [
+    [
+     {
+      "type": "CALL",
+      "name": "q.raw",
+      "value": "q.raw(text)",
+      "location": {
+       "line": 7,
+       "col": 7
+      },
+      "source_nodes": [
+       {
+        "type": "RECEIVER",
+        "source_nodes": [
+         {
+          "type": "LOCAL",
+          "name": "q"
+         }
+        ]
+       },
+       {
+        "type": "LOCAL",
+        "name": "text",
+        "source_nodes": [
+         {
+          "type": "CALL",
+          "name": "client.make",
+          "value": "client.make({ size: 1 })",
+          "location": {
+           "line": 6,
+           "col": 16
+          },
+          "source_nodes": [
+           {
+            "type": "RECEIVER",
+            "source_nodes": [
+             {
+              "type": "LOCAL",
+              "name": "client"
+             }
+            ]
+           },
+           {
+            "type": "OPERATION"
+           }
+          ]
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   ]
+  ],
+  [
+   1,
+   7,
+   7,
+   18,
+   "call_expression",
+   "statement_block[2]/expression_statement[1]/call_expression[0]/arguments[1]/call_expression[0]",
+   "",
+   "acme-sql.q.raw",
+   "q.raw",
+   [
+    "text"
+   ],
+   [
+    [
+     {
+      "type": "LOCAL",
+      "name": "text",
+      "source_nodes": [
+       {
+        "type": "CALL",
+        "name": "client.make",
+        "value": "client.make({ size: 1 })",
+        "location": {
+         "line": 6,
+         "col": 16
+        },
+        "source_nodes": [
+         {
+          "type": "RECEIVER",
+          "source_nodes": [
+           {
+            "type": "LOCAL",
+            "name": "client"
+           }
+          ]
+         },
+         {
+          "type": "OPERATION"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "type": "RECEIVER",
+      "source_nodes": [
+       {
+        "type": "LOCAL",
+        "name": "q"
+       }
+      ]
+     }
+    ]
+   ]
+  ]
+ ],
+ "rebind_lines": [
+  [
+   1,
+   "text",
+   6
+  ]
+ ],
+ "imports": {
+  "app.js": [
+   {
+    "line": 1,
+    "module": "acme",
+    "name": "client"
+   },
+   {
+    "line": 2,
+    "module": "shell",
+    "name": "run"
+   },
+   {
+    "line": 3,
+    "module": "acme-sql",
+    "name": "q"
+   }
+  ]
+ },
+ "object_literals": {
+  "app.js": [
+   {
+    "line": 6,
+    "start_col": 28,
+    "end_col": 39,
+    "text": "{ size: 1 }",
+    "caller_key": "app.main"
+   }
+  ]
+ }
+}

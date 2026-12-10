@@ -27,6 +27,8 @@ func TestCrossFlowContractRoles(t *testing.T) {
 		{"python", "fragment.json", true, []string{"app.py:20", "app.py:24"}},
 		{"python", "fragment.json", false, []string{"app.py:24"}},
 		{"python", "fragment-without-contracts.json", false, []string{}},
+		{"javascript", "fragment.json", true, []string{"app.js:7"}},
+		{"javascript", "fragment.json", false, []string{}},
 	} {
 		t.Run(fmt.Sprintf("%s/%s/contracts=%v", c.lang, c.fragment, c.installed), func(t *testing.T) {
 			if c.installed {
@@ -34,6 +36,9 @@ func TestCrossFlowContractRoles(t *testing.T) {
 			}
 			t.Cleanup(func() { contracts.SetSource(nil) })
 			flow := testFlow{from: "{call: acme.client.make}", to: "{call: [acme.shell.run]}"}
+			if c.lang == "javascript" {
+				flow = testFlow{from: "{call: [client.make]}", to: "{call: [shell.run]}"}
+			}
 			found := flowFragment(t, filepath.Join(dir, c.lang, c.fragment), c.lang, flow)
 			got := []string{}
 			for _, f := range found {

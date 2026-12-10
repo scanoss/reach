@@ -1,0 +1,356 @@
+{
+ "schema_version": "graph-fragment-1.42",
+ "scan_metadata": {
+  "ecosystem": "node",
+  "graph_algo_version": "graph-algo-node-20",
+  "exported_at": "2026-12-10T20:41:58Z",
+  "function_count": 4,
+  "internal_edge_count": 2,
+  "external_call_count": 4,
+  "crypto_operation_count": 0,
+  "entry_kinds": true,
+  "dead_if_uncalled": true,
+  "rebind_lines": true
+ },
+ "functions": [
+  {
+   "key": "app.\u003cmodule\u003e",
+   "function_name": "app.\u003cmodule\u003e",
+   "canonical_signature": "app.\u003cmodule\u003e()",
+   "erased_signature": "app.\u003cmodule\u003e()",
+   "package": "app",
+   "name": "\u003cmodule\u003e",
+   "file_path": "app.js",
+   "start_line": 1,
+   "end_line": 15,
+   "start_col": 1,
+   "end_col": 1,
+   "display_symbol": "app.\u003cmodule\u003e"
+  },
+  {
+   "key": "app.ask",
+   "function_name": "app.ask",
+   "canonical_signature": "app.ask()",
+   "erased_signature": "app.ask()",
+   "package": "app",
+   "name": "ask",
+   "file_path": "app.js",
+   "start_line": 4,
+   "end_line": 6,
+   "start_col": 1,
+   "end_col": 2,
+   "display_symbol": "app.ask",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "acme.client.make#1",
+     "location": {
+      "file_path": "app.js",
+      "line": 5,
+      "col": 10
+     },
+     "source_nodes": [
+      {
+       "type": "RECEIVER",
+       "source_nodes": [
+        {
+         "type": "LOCAL",
+         "name": "client"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "app.main",
+   "function_name": "app.main",
+   "canonical_signature": "app.main()",
+   "erased_signature": "app.main()",
+   "package": "app",
+   "name": "main",
+   "file_path": "app.js",
+   "start_line": 12,
+   "end_line": 14,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "app.main",
+   "entry_kind": "main"
+  },
+  {
+   "key": "app.pass",
+   "function_name": "app.pass",
+   "canonical_signature": "app.pass()",
+   "erased_signature": "app.pass()",
+   "package": "app",
+   "name": "pass",
+   "file_path": "app.js",
+   "start_line": 8,
+   "end_line": 10,
+   "start_col": 1,
+   "end_col": 2,
+   "display_symbol": "app.pass",
+   "parameter_names": [
+    "cmd"
+   ]
+  }
+ ],
+ "internal_edge_strings": [
+  "",
+  "exact",
+  "ask",
+  "pass"
+ ],
+ "internal_edges_compact": [
+  [
+   2,
+   1,
+   13,
+   1,
+   0,
+   2,
+   0,
+   0,
+   0,
+   0,
+   8,
+   13,
+   0,
+   {
+    "line": 13
+   }
+  ],
+  [
+   2,
+   3,
+   13,
+   1,
+   0,
+   3,
+   0,
+   0,
+   0,
+   0,
+   3,
+   14,
+   0,
+   {
+    "line": 13,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "argument_expression": "ask()"
+     }
+    ]
+   }
+  ]
+ ],
+ "external_calls": [
+  {
+   "caller_key": "app.\u003cmodule\u003e",
+   "target_key": "acme.\u003cmodule\u003e",
+   "target_function_name": "acme.\u003cmodule\u003e",
+   "raw": "\u003cmodule\u003e",
+   "line": 1,
+   "resolution": "exact",
+   "method_name": "\u003cmodule\u003e",
+   "start_col": 1,
+   "end_col": 31,
+   "kind": "address_taken"
+  },
+  {
+   "caller_key": "app.\u003cmodule\u003e",
+   "target_key": "shell.\u003cmodule\u003e",
+   "target_function_name": "shell.\u003cmodule\u003e",
+   "raw": "\u003cmodule\u003e",
+   "line": 2,
+   "resolution": "exact",
+   "method_name": "\u003cmodule\u003e",
+   "start_col": 1,
+   "end_col": 29,
+   "kind": "address_taken"
+  },
+  {
+   "caller_key": "app.ask",
+   "target_key": "acme.client.make",
+   "target_function_name": "acme.client.make",
+   "target_canonical_signature": "acme.client.make(?)",
+   "raw": "client.make",
+   "line": 5,
+   "resolution": "exact",
+   "method_name": "make",
+   "start_col": 10,
+   "end_col": 34,
+   "entry_call": {
+    "line": 5,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "argument_expression": "{ size: 1 }"
+     }
+    ]
+   }
+  },
+  {
+   "caller_key": "app.pass",
+   "target_key": "shell.run",
+   "target_function_name": "shell.run",
+   "target_canonical_signature": "shell.run(?)",
+   "raw": "run",
+   "line": 9,
+   "resolution": "exact",
+   "method_name": "run",
+   "start_col": 3,
+   "end_col": 11,
+   "entry_call": {
+    "line": 9,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "variable_name": "cmd",
+      "argument_expression": "cmd",
+      "source_nodes": [
+       {
+        "type": "PARAMETER",
+        "name": "cmd",
+        "parameter_index": 0,
+        "location": {
+         "file_path": "app.js",
+         "line": 9
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "source_lines": {
+  "app.js": {
+   "1": "import { client } from \"acme\";",
+   "13": "  pass(ask());",
+   "2": "import { run } from \"shell\";",
+   "5": "  return client.make({ size: 1 });",
+   "9": "  run(cmd);"
+  }
+ },
+ "call_anchors": [
+  [
+   1,
+   5,
+   10,
+   34,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "acme.client.make",
+   "client.make",
+   [
+    "{ size: 1 }"
+   ],
+   [
+    [
+     {
+      "type": "RECEIVER",
+      "source_nodes": [
+       {
+        "type": "LOCAL",
+        "name": "client"
+       }
+      ]
+     }
+    ]
+   ]
+  ],
+  [
+   2,
+   13,
+   3,
+   14,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]",
+   "",
+   "app.pass",
+   "pass",
+   [
+    "ask()"
+   ],
+   [
+    [
+     {
+      "type": "CALL",
+      "name": "ask",
+      "value": "ask()",
+      "location": {
+       "line": 13,
+       "col": 8
+      }
+     }
+    ]
+   ]
+  ],
+  [
+   2,
+   13,
+   8,
+   13,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]/arguments[1]/call_expression[0]",
+   "",
+   "app.ask",
+   "ask"
+  ],
+  [
+   3,
+   9,
+   3,
+   11,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]",
+   "",
+   "shell.run",
+   "run",
+   [
+    "cmd"
+   ],
+   [
+    [
+     {
+      "type": "PARAMETER",
+      "name": "cmd",
+      "location": {
+       "file_path": "app.js",
+       "line": 9
+      }
+     }
+    ]
+   ]
+  ]
+ ],
+ "imports": {
+  "app.js": [
+   {
+    "line": 1,
+    "module": "acme",
+    "name": "client"
+   },
+   {
+    "line": 2,
+    "module": "shell",
+    "name": "run"
+   }
+  ]
+ },
+ "object_literals": {
+  "app.js": [
+   {
+    "line": 5,
+    "start_col": 22,
+    "end_col": 33,
+    "text": "{ size: 1 }",
+    "caller_key": "app.ask"
+   }
+  ]
+ }
+}

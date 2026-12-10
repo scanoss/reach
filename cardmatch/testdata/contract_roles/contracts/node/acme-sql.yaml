@@ -1,0 +1,10 @@
+# An invented SQL builder whose raw() returns its argument as written.
+schema_version: "2"
+ecosystem: node
+library: {name: acme-sql, coordinates: [acme-sql], version_range: ">=1.0"}
+contracts:
+  - method: acme-sql.q.raw
+    arity: 1
+    return: {type: acme-sql.Raw, confidence: high}
+    parameters:
+      - {index: 0, role: returned}

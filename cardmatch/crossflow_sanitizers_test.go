@@ -19,6 +19,8 @@ func TestCrossFlowSanitizers(t *testing.T) {
 	}{
 		{"python", testFlow{from: "{call: [acme.client.ask]}", to: "{call: [acme.shell.run]}", sanitizers: "{call: [json.loads]}"},
 			"app.py:7[source:5 return:11 call_arg:11 parameter:6 sink:7]", "app.py:7[source:5 return:15 call_arg:15 parameter:6 sink:7]"},
+		{"javascript", testFlow{from: "{call: [client.ask]}", to: "{call: [shell.run]}", sanitizers: "{call: [JSON.parse]}"},
+			"app.js:5[source:4 return:9 call_arg:9 parameter:4 sink:5]", "app.js:5[source:4 return:13 call_arg:13 parameter:4 sink:5]"},
 	} {
 		t.Run(c.lang, func(t *testing.T) {
 			if got, want := fmt.Sprint(flowsOf(flowFixture(t, "flow_call_source", c.lang, c.flow))), fmt.Sprint([]string{c.main}); got != want {

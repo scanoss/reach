@@ -1,0 +1,20 @@
+# rulesetguard: invented
+format: scanoss-cards/3
+rules:
+  acme.js.run:
+    severity: INFO
+    message: m
+    meta: {kind: flow}
+cards:
+- rule: acme.js.run
+  site:
+    callee: {bind: text, modules: [acme], path_regex: '^[\w$.]+\.make$'}
+    method: "make"
+    min_arity: 1
+    max_arity: null
+    arg_pattern: "$A, ..."
+    constraints: []
+    not_calls: []
+    consumers:
+    - {via: var, callee_regex: '^run$', arg_pattern: "$R, ...", use: $R}
+    taint: false
