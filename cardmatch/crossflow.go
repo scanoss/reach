@@ -12,11 +12,17 @@ import (
 	"github.com/scanoss/reach/graphfrag"
 )
 
+// Caps of one cross-file flow: function hops, and nodes visited.
+const (
+	crossFlowMaxHops  = 8
+	crossFlowMaxNodes = 10000
+)
+
 // FlowStep is one place a cross-file flow passes, source to sink.
 type FlowStep struct {
 	File   string
 	Line   int
-	Kind   string // source, return, call_arg, parameter, sink
+	Kind   string // source, truncated, return, call_arg, parameter, sink
 	Caller string // the function the step is written in
 }
 
@@ -35,11 +41,14 @@ func distinctSteps(steps []FlowStep) []FlowStep {
 
 // crossFlowPath is one flow of a source to a sink. anchor is the outermost
 // function on it, where the flow turns from returns to arguments: the flow
-// runs when that function does.
+// runs when that function does. A truncated flow keeps every cut of the
+// trace in cuts; steps is the one reported.
 type crossFlowPath struct {
-	steps  []FlowStep
-	sink   *Site
-	anchor string
+	steps     []FlowStep
+	cuts      [][]FlowStep
+	truncated bool
+	sink      *Site
+	anchor    string
 }
 
 // crossFlowData is what a cross-file flow reads: each internal call's
@@ -61,6 +70,10 @@ type crossFlowData struct {
 	params   map[string][]string
 	siteFor  func(fn string, n *SourceNode, line int) *Site
 	table    *flowThrough
+
+	// reach: each function with every function it calls (calledFrom).
+	reach map[string]map[string]bool
+	calls map[string][]string // the functions each function calls
 }
 
 // sitesAt are the calls of byCaller written at file, line and col.
@@ -286,22 +299,83 @@ func (fr *Frag) traceSinks(source *Site, sinks []flowSink) []crossFlowPath {
 			continue
 		}
 		x := &crossFlow{fr: fr, d: fr.crossFlow, source: source, onPath: map[pathKey]bool{}}
-		found = append(found, x.trace(k.t, k.arg)...)
+		for _, p := range x.trace(k.t, k.arg) {
+			if !p.truncated {
+				found = append(found, p)
+				continue
+			}
+			// A cut flow counts only while the source is still within reach
+			// of one of its cuts: the first such cut is the one reported.
+			for _, c := range p.cuts {
+				if fr.cutReaches(c, source.Caller) {
+					p.steps, p.anchor = c, flowAnchor(c, c[0].Caller)
+					found = append(found, p)
+					break
+				}
+			}
+		}
 	}
 	return found
 }
 
+// cutReaches reports whether the trace cut at steps[0] could still reach a
+// call of function to: in the function it was cut in, or one the value
+// returns through on its way to the sink (whose parameters lead back to
+// the calls into it), or any function those call, directly or not.
+func (fr *Frag) cutReaches(steps []FlowStep, to string) bool {
+	for _, st := range steps {
+		if (st == steps[0] || st.Kind == "return") && fr.calledFrom(st.Caller)[to] {
+			return true
+		}
+	}
+	return false
+}
+
+// calledFrom is fn and every function it calls, directly or not.
+func (fr *Frag) calledFrom(fn string) map[string]bool {
+	d := fr.crossFlow
+	if set, ok := d.reach[fn]; ok {
+		return set
+	}
+	if d.reach == nil {
+		d.reach, d.calls = map[string]map[string]bool{}, map[string][]string{}
+		for key, sites := range fr.Incoming {
+			for _, cs := range sites {
+				d.calls[cs.Caller] = append(d.calls[cs.Caller], key)
+			}
+		}
+	}
+	set := map[string]bool{fn: true}
+	for queue := []string{fn}; len(queue) > 0; queue = queue[1:] {
+		for _, c := range d.calls[queue[0]] {
+			if !set[c] {
+				set[c] = true
+				queue = append(queue, c)
+			}
+		}
+	}
+	d.reach[fn] = set
+	return set
+}
+
 // trace is the flows from x's source to sink t's argument arg, one per
-// outermost function.
+// outermost function. A trace a cap cut before any source is reached is one
+// truncated flow with every cut: the sink is reported, not known to be
+// reached nor not.
 func (x *crossFlow) trace(t *Site, arg *SourceNode) []crossFlowPath {
 	var found []crossFlowPath
+	var cuts [][]FlowStep
 	sink := FlowStep{File: t.File, Line: t.Line, Kind: "sink", Caller: t.Caller}
 	anchors := map[string]bool{}
 	var traced flows
 	if arg != nil {
-		traced = x.value(arg, t.Caller, t, "")
+		traced = x.value(arg, t.Caller, t, 0, "")
 	}
 	for _, steps := range traced {
+		if steps[0].Kind == "truncated" {
+			cuts = append(cuts, append(slices.Clip(steps), sink))
+			continue
+		}
 		steps = append(steps, sink)
 		anchor := flowAnchor(steps, x.source.Caller)
 		if anchors[anchor] {
@@ -309,6 +383,11 @@ func (x *crossFlow) trace(t *Site, arg *SourceNode) []crossFlowPath {
 		}
 		anchors[anchor] = true
 		found = append(found, crossFlowPath{steps: steps, sink: t, anchor: anchor})
+	}
+	if len(found) == 0 && len(cuts) > 0 {
+		// The cut step, not the source, starts it: the same for every source.
+		first := cuts[0]
+		found = append(found, crossFlowPath{steps: first, cuts: cuts, truncated: true, sink: t, anchor: flowAnchor(first, first[0].Caller)})
 	}
 	return found
 }
@@ -323,10 +402,40 @@ func flowAnchor(steps []FlowStep, from string) string {
 	return from
 }
 
-// flowKey is the dedup key of a flow finding: one per sink and outermost
-// function.
+// flowKey is the dedup key of a flow finding: truncated flows of one sink are one finding.
 func flowKey(p *crossFlowPath) string {
+	if p.truncated {
+		return "\x00\x00truncated"
+	}
 	return "\x00" + p.anchor
+}
+
+// dropCoveredTruncated drops a truncated flow finding at a sink that a
+// complete flow of the same rule reaches.
+func dropCoveredTruncated(findings []*Finding) []*Finding {
+	type at struct {
+		rule, file string
+		line, col  int
+	}
+	complete := map[at]bool{}
+	truncated := false
+	for _, f := range findings {
+		if f.FlowTruncated {
+			truncated = true
+		} else if len(f.Flow) > 0 {
+			complete[at{f.RuleID, f.File, f.Line, f.Col}] = true
+		}
+	}
+	if !truncated {
+		return findings
+	}
+	out := findings[:0]
+	for _, f := range findings {
+		if !f.FlowTruncated || !complete[at{f.RuleID, f.File, f.Line, f.Col}] {
+			out = append(out, f)
+		}
+	}
+	return out
 }
 
 func (fr *Frag) anyMatch(pat any, s *Site, env Env) bool {
@@ -345,20 +454,42 @@ func (fr *Frag) anyMatch(pat any, s *Site, env Env) bool {
 // function from, through its return: a parameter of that function is the
 // argument of that call, not of every caller.
 type crossFlow struct {
-	fr     *Frag
-	d      *crossFlowData
-	source *Site
-	onPath map[pathKey]bool
-	calls  []*Site
+	fr      *Frag
+	d       *crossFlowData
+	source  *Site
+	onPath  map[pathKey]bool
+	visited int
+	calls   []*Site
 }
 
 type flows = [][]FlowStep
 
-// extend appends step to each flow, crossFlowMaxPaths in all.
+func (x *crossFlow) budget(hops int) bool {
+	x.visited++
+	return x.visited <= crossFlowMaxNodes && hops <= crossFlowMaxHops
+}
+
+// cut is the flow of a trace a cap ended at a step in fn: not known to come
+// from the source, nor known not to.
+func cut(file string, line int, fn string) flows {
+	return flows{{{File: file, Line: line, Kind: "truncated", Caller: fn}}}
+}
+
+// extend appends step to each flow, keeping complete flows before the
+// truncated ones, crossFlowMaxPaths in all.
 func extend(in flows, step FlowStep) flows {
-	out := make(flows, 0, min(len(in), crossFlowMaxPaths))
+	out := make(flows, 0, len(in))
+	var cuts flows
 	for _, f := range in {
-		if len(out) == crossFlowMaxPaths {
+		switch {
+		case f[0].Kind == "truncated":
+			cuts = append(cuts, f)
+		case len(out) < crossFlowMaxPaths:
+			out = append(out, append(slices.Clip(f), step))
+		}
+	}
+	for _, f := range cuts {
+		if len(out) >= crossFlowMaxPaths {
 			break
 		}
 		out = append(out, append(slices.Clip(f), step))
@@ -415,26 +546,30 @@ func flowOnly(t string) bool {
 
 // argument: the flows by which argument p of call at, written in fn, comes
 // from the source.
-func (x *crossFlow) argument(p *Param, fn string, at *Site, k string) flows {
+func (x *crossFlow) argument(p *Param, fn string, at *Site, hops int, k string) flows {
 	if p == nil || p.flow == nil {
 		return nil
 	}
-	return x.value(p.flow, fn, at, k)
+	return x.value(p.flow, fn, at, hops, k)
 }
 
 // value: the flows by which the value tree n, written in fn at call at,
 // comes from the source.
-func (x *crossFlow) value(n *SourceNode, fn string, at *Site, k string) flows {
-	if n.Type == srcFlow { // a wrapper, not a step
+func (x *crossFlow) value(n *SourceNode, fn string, at *Site, hops int, k string) flows {
+	if n.Type == srcFlow { // a wrapper, not a step: the budget counts its children
 		var out flows
 		for i := range n.SourceNodes {
 			c := &n.SourceNodes[i]
 			if c.Type == srcParameter { // a returned parameter is a local: what is stored in it counts too
 				c = &SourceNode{Type: srcLocal, Name: c.Name, SourceNodes: []SourceNode{*c}}
 			}
-			out = append(out, x.value(c, fn, at, k)...)
+			out = append(out, x.value(c, fn, at, hops, k)...)
 		}
 		return out
+	}
+	if !x.budget(hops) {
+		file, line := x.place(n, at, fn)
+		return cut(file, line, fn)
 	}
 	switch n.Type {
 	case srcExpression, srcOperation, srcAwait, srcReceiver:
@@ -442,13 +577,13 @@ func (x *crossFlow) value(n *SourceNode, fn string, at *Site, k string) flows {
 		for i := range n.SourceNodes {
 			c := &n.SourceNodes[i]
 			if n.DeclaredType != "dict" {
-				out = append(out, x.value(c, fn, at, k)...)
+				out = append(out, x.value(c, fn, at, hops, k)...)
 				continue
 			}
 			// {"sql": q}: each value under its key, "" a splat, "*" any key.
 			if next, ok := keyStep(c.Name, k); ok {
 				for j := range c.SourceNodes {
-					out = append(out, x.value(&c.SourceNodes[j], fn, at, next)...)
+					out = append(out, x.value(&c.SourceNodes[j], fn, at, hops, next)...)
 				}
 			}
 		}
@@ -463,26 +598,26 @@ func (x *crossFlow) value(n *SourceNode, fn string, at *Site, k string) flows {
 			k = key
 		}
 		if n.Type != srcField && n.Type != srcMember {
-			return x.value(n, fn, at, k)
+			return x.value(n, fn, at, hops, k)
 		}
 		if n.Name != "" {
 			k = n.Name
 		}
 		var out flows
 		for i := range n.SourceNodes {
-			out = append(out, x.value(&n.SourceNodes[i], fn, at, k)...)
+			out = append(out, x.value(&n.SourceNodes[i], fn, at, hops, k)...)
 		}
 		return out
 	case srcVariable, srcLocal:
-		return x.variable(n, fn, at, k)
+		return x.variable(n, fn, at, hops, k)
 	case srcParameter:
 		idx := 0 // a return source omits index 0
 		if n.ParameterIndex != nil {
 			idx = *n.ParameterIndex
 		}
-		return x.parameter(n.Name, idx, fn, k)
+		return x.parameter(n.Name, idx, fn, hops, k)
 	case srcCallResult, srcCall:
-		return x.callResult(n, fn, at, k)
+		return x.callResult(n, fn, at, hops, k)
 	}
 	return nil
 }
@@ -510,7 +645,7 @@ func (x *crossFlow) scopes(fn string) []string {
 // variable: the flows by which local n holds the source's result: each
 // value bound to it, the calls the call graph binds to it, and the values
 // stored in it (cmds.append(out)).
-func (x *crossFlow) variable(n *SourceNode, fn string, at *Site, k string) flows {
+func (x *crossFlow) variable(n *SourceNode, fn string, at *Site, hops int, k string) flows {
 	key := pathKey{fn: fn, v: n.Name, k: k}
 	if !x.enter(key) {
 		return nil
@@ -522,18 +657,18 @@ func (x *crossFlow) variable(n *SourceNode, fn string, at *Site, k string) flows
 		if (c.Type == srcCallResult || c.Type == srcCall) && c.Location != nil {
 			bound[[2]int{c.Location.Line, c.Location.Col}] = true
 		}
-		out = append(out, x.value(c, fn, at, k)...)
+		out = append(out, x.value(c, fn, at, hops, k)...)
 	}
 	for _, owner := range x.scopes(fn) {
 		pk := pairKey(owner, n.Name)
 		for _, s := range x.d.varSites[pk] {
 			if !bound[[2]int{s.Line, s.Col}] {
-				out = append(out, x.site(s, nil, k)...)
+				out = append(out, x.site(s, nil, hops, k)...)
 			}
 		}
 		for _, s := range x.d.stores(owner, n.Name) {
 			for _, p := range x.d.table.storesArgs(s) {
-				out = append(out, x.argument(p, owner, s, k)...)
+				out = append(out, x.argument(p, owner, s, hops, k)...)
 			}
 		}
 	}
@@ -584,7 +719,7 @@ func calleeText(n *SourceNode) string {
 // callResult: the flows by which call n's result comes from the source:
 // through the call written where n is, else the call its text names, else
 // read from its text (a builtin, a method of a literal).
-func (x *crossFlow) callResult(n *SourceNode, fn string, at *Site, k string) flows {
+func (x *crossFlow) callResult(n *SourceNode, fn string, at *Site, hops int, k string) flows {
 	file, line := x.place(n, at, fn)
 	var sites []*Site
 	if n.Location != nil && n.Location.Col > 0 {
@@ -596,11 +731,11 @@ func (x *crossFlow) callResult(n *SourceNode, fn string, at *Site, k string) flo
 		}
 	}
 	if len(sites) == 0 {
-		return x.textCall(n, fn, at)
+		return x.textCall(n, fn, at, hops)
 	}
 	var out flows
 	for _, s := range sites {
-		out = append(out, x.site(s, n, k)...)
+		out = append(out, x.site(s, n, hops, k)...)
 	}
 	return out
 }
@@ -634,7 +769,7 @@ func namedSites(sites []*Site, n *SourceNode) []*Site {
 // textCall: the flows of a call the graph keeps no site of, read from its
 // tree: a builtin (`str(out)`), a method of a literal (`" ".join(xs)`) or a
 // library call carrying its arguments (flows/<language>.yaml).
-func (x *crossFlow) textCall(n *SourceNode, fn string, at *Site) flows {
+func (x *crossFlow) textCall(n *SourceNode, fn string, at *Site, hops int) flows {
 	callee := strings.TrimPrefix(calleeText(n), "new ")
 	var args []*SourceNode
 	for i := range n.SourceNodes {
@@ -654,7 +789,7 @@ func (x *crossFlow) textCall(n *SourceNode, fn string, at *Site) flows {
 	}
 	var out flows
 	for _, a := range picked {
-		out = append(out, x.value(a, fn, at, "")...)
+		out = append(out, x.value(a, fn, at, hops, "")...)
 	}
 	return out
 }
@@ -675,13 +810,16 @@ func pickNodes(args []*SourceNode, picks []string) []*SourceNode {
 
 // site: the flows by which the result of call s, whose tree is n when the
 // walk reached it through one, comes from the source.
-func (x *crossFlow) site(s *Site, n *SourceNode, k string) flows {
+func (x *crossFlow) site(s *Site, n *SourceNode, hops int, k string) flows {
+	if !x.budget(hops) {
+		return cut(s.File, s.Line, s.Caller)
+	}
 	if s == x.source || s.File == x.source.File && s.Line == x.source.Line && s.Col == x.source.Col {
 		return flows{{{File: x.source.File, Line: x.source.Line, Kind: "source", Caller: x.source.Caller}}}
 	}
 	if callee, ok := x.d.callee[s]; ok {
 		x.calls = append(x.calls, s)
-		in := x.returns(callee, k)
+		in := x.returns(callee, hops+1, k)
 		x.calls = x.calls[:len(x.calls)-1]
 		return extend(in, FlowStep{File: s.File, Line: s.Line, Kind: "return", Caller: s.Caller})
 	}
@@ -691,7 +829,7 @@ func (x *crossFlow) site(s *Site, n *SourceNode, k string) flows {
 		var in flows
 		for i := range n.SourceNodes {
 			if c := &n.SourceNodes[i]; c.ReturnValue {
-				in = append(in, x.value(c, s.Caller, s, k)...)
+				in = append(in, x.value(c, s.Caller, s, hops+1, k)...)
 			}
 		}
 		if len(in) > 0 {
@@ -701,7 +839,7 @@ func (x *crossFlow) site(s *Site, n *SourceNode, k string) flows {
 	var out flows
 	for _, p := range x.d.returnsArgs(s) {
 		// json.loads(text), re.findall(p, text): the result carries text.
-		out = append(out, x.argument(p, s.Caller, s, "")...)
+		out = append(out, x.argument(p, s.Caller, s, hops, "")...)
 	}
 	if n == nil {
 		return out
@@ -717,7 +855,7 @@ func (x *crossFlow) site(s *Site, n *SourceNode, k string) flows {
 	}
 	for i := range n.SourceNodes {
 		if c := &n.SourceNodes[i]; c.Type == srcReceiver {
-			out = append(out, x.value(c, s.Caller, s, k)...)
+			out = append(out, x.value(c, s.Caller, s, hops, k)...)
 		}
 	}
 	return out
@@ -730,7 +868,7 @@ func (x *crossFlow) stringLiteral(text string) (string, bool) {
 // parameter: the flows by which parameter name (at idx) of function fn
 // holds the source's result: the argument each caller passes, or only the
 // call the trace entered fn through by its return.
-func (x *crossFlow) parameter(name string, idx int, fn string, k string) flows {
+func (x *crossFlow) parameter(name string, idx int, fn string, hops int, k string) flows {
 	if owner, i, ok := x.paramOwner(name, idx, fn); ok {
 		fn, idx = owner, i
 	} else {
@@ -756,12 +894,12 @@ func (x *crossFlow) parameter(name string, idx int, fn string, k string) flows {
 			// A callback reference (pool.submit(fn, x)): fn's arguments
 			// follow the function in the registering call.
 			if t := callbackArgument(cs, fn, idx); t != nil {
-				out = append(out, x.inParameter(extend(x.value(t, cs.Caller, cs, k), step), fn)...)
+				out = append(out, x.inParameter(extend(x.value(t, cs.Caller, cs, hops+1, k), step), fn)...)
 			}
 			continue
 		}
 		if cp := callerArgument(cs, &n); cp != nil {
-			out = append(out, x.inParameter(extend(x.argument(cp, cs.Caller, cs, k), step), fn)...)
+			out = append(out, x.inParameter(extend(x.argument(cp, cs.Caller, cs, hops+1, k), step), fn)...)
 		}
 	}
 	if entered != nil {
@@ -795,7 +933,7 @@ func (x *crossFlow) inParameter(in flows, fn string) flows {
 }
 
 // returns: the flows by which function fn returns the source's result.
-func (x *crossFlow) returns(fn string, k string) flows {
+func (x *crossFlow) returns(fn string, hops int, k string) flows {
 	key := pathKey{fn: fn, k: k, ret: true}
 	if !x.enter(key) {
 		return nil
@@ -803,7 +941,7 @@ func (x *crossFlow) returns(fn string, k string) flows {
 	defer x.leave(key)
 	var out flows
 	for _, r := range x.d.returns[fn] {
-		out = append(out, x.value(r, fn, nil, k)...)
+		out = append(out, x.value(r, fn, nil, hops, k)...)
 	}
 	return out
 }
