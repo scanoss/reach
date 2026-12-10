@@ -63,9 +63,11 @@ func PlanConditions(fragments map[ComponentKey]Fragment, conds []*Condition) (*C
 		out[k] = f
 	}
 	indexes := make(map[ComponentKey]*functionIndex, len(fragments))
+	native := map[ComponentKey]bool{}
 	keys := make([]ComponentKey, 0, len(fragments))
 	for k, f := range fragments {
 		indexes[k] = newFunctionIndex(f)
+		native[k] = gf.IsNativeFragment(f)
 		keys = append(keys, k)
 	}
 	sort.Slice(keys, func(i, j int) bool { return keys[i].String() < keys[j].String() })
@@ -75,6 +77,11 @@ func PlanConditions(fragments map[ComponentKey]Fragment, conds []*Condition) (*C
 		var exact, lenient []*probe
 		for _, k := range keys {
 			fns, isLenient := indexes[k].resolve(symbol)
+			if len(fns) == 0 && native[k] {
+				// A C or C++ key carries its directory (lz4/lib.X), which a
+				// condition cannot spell: the link name finds it.
+				fns, isLenient = indexes[k].resolveLinkName(symbol)
+			}
 			for _, fn := range fns {
 				id := k.String() + "|" + fn
 				p := made[id]

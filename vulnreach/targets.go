@@ -283,6 +283,19 @@ func canonicalName(key string) string {
 	return strings.NewReplacer("(", "", ")", "").Replace(key)
 }
 
+// resolveLinkName finds the C or C++ functions whose link name (C) or
+// qualified name (C++) is the symbol's, for a condition, which names a
+// function without a file. Several are a lenient match: two copies, or
+// overloads, of which the condition may mean one.
+func (idx *functionIndex) resolveLinkName(symbol string) (keys []string, lenient bool) {
+	name, _ := gf.NativeLinkName(symbol)
+	if name == "" {
+		return nil, false
+	}
+	keys = idx.native[name]
+	return keys, len(keys) > 1
+}
+
 // resolveNative finds the functions a C or C++ target names: those whose
 // link name (C) or qualified name (C++) is the target's, whose arity matches
 // when the target gives one, and whose file is the target's file. A C graph

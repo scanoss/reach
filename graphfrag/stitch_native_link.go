@@ -33,6 +33,9 @@ import (
 // components of the closure define (stitch_native_link.go).
 const UnresolvedReasonAmbiguousSymbol = "ambiguous_symbol"
 
+// IsNativeFragment reports a C or C++ fragment.
+func IsNativeFragment(fragment Fragment) bool { return isNativeFragment(fragment) }
+
 // isNativeFragment reports a C or C++ fragment.
 func isNativeFragment(fragment Fragment) bool {
 	switch fragmentEcosystem(fragment) {
