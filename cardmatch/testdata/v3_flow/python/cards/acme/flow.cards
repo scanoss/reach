@@ -1,0 +1,10 @@
+# rulesetguard: invented
+format: scanoss-cards/3
+rules:
+  acme.flow.run:
+    severity: INFO
+    message: m
+    meta: {kind: flow}
+cards:
+- rule: acme.flow.run
+  match: {call: acme.client.make, flows_to: {arg: 0, to: {call: [acme.shell.run]}}}
