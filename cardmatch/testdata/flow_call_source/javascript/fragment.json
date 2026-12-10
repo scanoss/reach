@@ -1,0 +1,572 @@
+{
+ "schema_version": "graph-fragment-1.42",
+ "scan_metadata": {
+  "ecosystem": "node",
+  "graph_algo_version": "graph-algo-node-20",
+  "exported_at": "2026-12-10T20:41:58Z",
+  "function_count": 6,
+  "internal_edge_count": 5,
+  "external_call_count": 5,
+  "crypto_operation_count": 0,
+  "entry_kinds": true,
+  "dead_if_uncalled": true,
+  "rebind_lines": true
+ },
+ "functions": [
+  {
+   "key": "app.\u003cmodule\u003e",
+   "function_name": "app.\u003cmodule\u003e",
+   "canonical_signature": "app.\u003cmodule\u003e()",
+   "erased_signature": "app.\u003cmodule\u003e()",
+   "package": "app",
+   "name": "\u003cmodule\u003e",
+   "file_path": "app.js",
+   "start_line": 1,
+   "end_line": 15,
+   "start_col": 1,
+   "end_col": 1,
+   "display_symbol": "app.\u003cmodule\u003e"
+  },
+  {
+   "key": "app.main",
+   "function_name": "app.main",
+   "canonical_signature": "app.main()",
+   "erased_signature": "app.main()",
+   "package": "app",
+   "name": "main",
+   "file_path": "app.js",
+   "start_line": 8,
+   "end_line": 10,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "app.main",
+   "entry_kind": "main"
+  },
+  {
+   "key": "app.parsed",
+   "function_name": "app.parsed",
+   "canonical_signature": "app.parsed()",
+   "erased_signature": "app.parsed()",
+   "package": "app",
+   "name": "parsed",
+   "file_path": "app.js",
+   "start_line": 12,
+   "end_line": 14,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "app.parsed",
+   "dead_if_uncalled": true
+  },
+  {
+   "key": "app.pass",
+   "function_name": "app.pass",
+   "canonical_signature": "app.pass()",
+   "erased_signature": "app.pass()",
+   "package": "app",
+   "name": "pass",
+   "file_path": "app.js",
+   "start_line": 4,
+   "end_line": 6,
+   "start_col": 1,
+   "end_col": 2,
+   "display_symbol": "app.pass",
+   "parameter_names": [
+    "cmd"
+   ]
+  },
+  {
+   "key": "ask.\u003cmodule\u003e",
+   "function_name": "ask.\u003cmodule\u003e",
+   "canonical_signature": "ask.\u003cmodule\u003e()",
+   "erased_signature": "ask.\u003cmodule\u003e()",
+   "package": "ask",
+   "name": "\u003cmodule\u003e",
+   "file_path": "ask.js",
+   "start_line": 1,
+   "end_line": 6,
+   "start_col": 1,
+   "end_col": 1,
+   "display_symbol": "ask.\u003cmodule\u003e"
+  },
+  {
+   "key": "ask.ask",
+   "function_name": "ask.ask",
+   "canonical_signature": "ask.ask()",
+   "erased_signature": "ask.ask()",
+   "package": "ask",
+   "name": "ask",
+   "file_path": "ask.js",
+   "start_line": 3,
+   "end_line": 5,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "ask.ask",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "acme.client.ask#1",
+     "location": {
+      "file_path": "ask.js",
+      "line": 4,
+      "col": 10
+     },
+     "source_nodes": [
+      {
+       "type": "RECEIVER",
+       "source_nodes": [
+        {
+         "type": "LOCAL",
+         "name": "client"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "internal_edge_strings": [
+  "",
+  "exact",
+  "\u003cmodule\u003e",
+  "pass",
+  "ask"
+ ],
+ "internal_edges_compact": [
+  [
+   0,
+   4,
+   2,
+   1,
+   0,
+   2,
+   0,
+   0,
+   0,
+   0,
+   1,
+   29
+  ],
+  [
+   1,
+   3,
+   9,
+   1,
+   0,
+   3,
+   0,
+   0,
+   0,
+   0,
+   3,
+   14,
+   0,
+   {
+    "line": 9,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "argument_expression": "ask()"
+     }
+    ]
+   }
+  ],
+  [
+   1,
+   5,
+   9,
+   1,
+   0,
+   4,
+   0,
+   0,
+   0,
+   0,
+   8,
+   13,
+   0,
+   {
+    "line": 9
+   }
+  ],
+  [
+   2,
+   3,
+   13,
+   1,
+   0,
+   3,
+   0,
+   0,
+   0,
+   0,
+   3,
+   26,
+   0,
+   {
+    "line": 13,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "argument_expression": "JSON.parse(ask())"
+     }
+    ]
+   }
+  ],
+  [
+   2,
+   5,
+   13,
+   1,
+   0,
+   4,
+   0,
+   0,
+   0,
+   0,
+   19,
+   24,
+   0,
+   {
+    "line": 13
+   }
+  ]
+ ],
+ "external_calls": [
+  {
+   "caller_key": "app.\u003cmodule\u003e",
+   "target_key": "shell.\u003cmodule\u003e",
+   "target_function_name": "shell.\u003cmodule\u003e",
+   "raw": "\u003cmodule\u003e",
+   "line": 1,
+   "resolution": "exact",
+   "method_name": "\u003cmodule\u003e",
+   "start_col": 1,
+   "end_col": 29,
+   "kind": "address_taken"
+  },
+  {
+   "caller_key": "app.parsed",
+   "target_key": "app.parse",
+   "target_function_name": "app.parse",
+   "target_canonical_signature": "app.parse(?)",
+   "raw": "JSON.parse",
+   "line": 13,
+   "resolution": "exact",
+   "method_name": "parse",
+   "start_col": 8,
+   "end_col": 25,
+   "entry_call": {
+    "line": 13,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "argument_expression": "ask()"
+     }
+    ]
+   }
+  },
+  {
+   "caller_key": "app.pass",
+   "target_key": "shell.run",
+   "target_function_name": "shell.run",
+   "target_canonical_signature": "shell.run(?)",
+   "raw": "run",
+   "line": 5,
+   "resolution": "exact",
+   "method_name": "run",
+   "start_col": 3,
+   "end_col": 11,
+   "entry_call": {
+    "line": 5,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "variable_name": "cmd",
+      "argument_expression": "cmd",
+      "source_nodes": [
+       {
+        "type": "PARAMETER",
+        "name": "cmd",
+        "parameter_index": 0,
+        "location": {
+         "file_path": "app.js",
+         "line": 5
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "caller_key": "ask.\u003cmodule\u003e",
+   "target_key": "acme.\u003cmodule\u003e",
+   "target_function_name": "acme.\u003cmodule\u003e",
+   "raw": "\u003cmodule\u003e",
+   "line": 1,
+   "resolution": "exact",
+   "method_name": "\u003cmodule\u003e",
+   "start_col": 1,
+   "end_col": 31,
+   "kind": "address_taken"
+  },
+  {
+   "caller_key": "ask.ask",
+   "target_key": "acme.client.ask",
+   "target_function_name": "acme.client.ask",
+   "target_canonical_signature": "acme.client.ask(?)",
+   "raw": "client.ask",
+   "line": 4,
+   "resolution": "exact",
+   "method_name": "ask",
+   "start_col": 10,
+   "end_col": 25,
+   "entry_call": {
+    "line": 4,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "argument_expression": "\"q\"",
+      "resolved_value": "\"q\"",
+      "source_nodes": [
+       {
+        "type": "VALUE",
+        "value": "\"q\"",
+        "location": {
+         "file_path": "ask.js",
+         "line": 4
+        }
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "source_lines": {
+  "app.js": {
+   "1": "import { run } from \"shell\";",
+   "13": "  pass(JSON.parse(ask()));",
+   "2": "import { ask } from \"./ask\";",
+   "5": "  run(cmd);",
+   "9": "  pass(ask());"
+  },
+  "ask.js": {
+   "1": "import { client } from \"acme\";",
+   "4": "  return client.ask(\"q\");"
+  }
+ },
+ "call_anchors": [
+  [
+   1,
+   9,
+   3,
+   14,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]",
+   "",
+   "app.pass",
+   "pass",
+   [
+    "ask()"
+   ],
+   [
+    [
+     {
+      "type": "CALL",
+      "name": "ask",
+      "value": "ask()",
+      "location": {
+       "line": 9,
+       "col": 8
+      }
+     }
+    ]
+   ]
+  ],
+  [
+   1,
+   9,
+   8,
+   13,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]/arguments[1]/call_expression[0]",
+   "",
+   "ask.ask",
+   "ask"
+  ],
+  [
+   2,
+   13,
+   3,
+   26,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]",
+   "",
+   "app.pass",
+   "pass",
+   [
+    "JSON.parse(ask())"
+   ],
+   [
+    [
+     {
+      "type": "CALL",
+      "name": "JSON.parse",
+      "value": "JSON.parse(ask())",
+      "location": {
+       "line": 13,
+       "col": 8
+      },
+      "source_nodes": [
+       {
+        "type": "RECEIVER",
+        "source_nodes": [
+         {
+          "type": "LOCAL",
+          "name": "JSON"
+         }
+        ]
+       },
+       {
+        "type": "CALL",
+        "name": "ask",
+        "value": "ask()",
+        "location": {
+         "line": 13,
+         "col": 19
+        }
+       }
+      ]
+     }
+    ]
+   ]
+  ],
+  [
+   2,
+   13,
+   8,
+   25,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]/arguments[1]/call_expression[0]",
+   "",
+   "app.parse",
+   "JSON.parse",
+   [
+    "ask()"
+   ],
+   [
+    [
+     {
+      "type": "CALL",
+      "name": "ask",
+      "value": "ask()",
+      "location": {
+       "line": 13,
+       "col": 19
+      }
+     },
+     {
+      "type": "RECEIVER",
+      "source_nodes": [
+       {
+        "type": "LOCAL",
+        "name": "JSON"
+       }
+      ]
+     }
+    ]
+   ]
+  ],
+  [
+   2,
+   13,
+   19,
+   24,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]/arguments[1]/call_expression[0]/arguments[1]/call_expression[0]",
+   "",
+   "ask.ask",
+   "ask"
+  ],
+  [
+   3,
+   5,
+   3,
+   11,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]",
+   "",
+   "shell.run",
+   "run",
+   [
+    "cmd"
+   ],
+   [
+    [
+     {
+      "type": "PARAMETER",
+      "name": "cmd",
+      "location": {
+       "file_path": "app.js",
+       "line": 5
+      }
+     }
+    ]
+   ]
+  ],
+  [
+   5,
+   4,
+   10,
+   25,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "acme.client.ask",
+   "client.ask",
+   [
+    "\"q\""
+   ],
+   [
+    [
+     {
+      "type": "VALUE",
+      "value": "\"q\""
+     },
+     {
+      "type": "RECEIVER",
+      "source_nodes": [
+       {
+        "type": "LOCAL",
+        "name": "client"
+       }
+      ]
+     }
+    ]
+   ]
+  ]
+ ],
+ "imports": {
+  "app.js": [
+   {
+    "line": 1,
+    "module": "shell",
+    "name": "run"
+   },
+   {
+    "line": 2,
+    "module": "./ask",
+    "name": "ask"
+   }
+  ],
+  "ask.js": [
+   {
+    "line": 1,
+    "module": "acme",
+    "name": "client"
+   }
+  ]
+ }
+}

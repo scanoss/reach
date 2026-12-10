@@ -24,6 +24,7 @@ func TestCrossFlowCapTruncates(t *testing.T) {
 		sinks, eight, nine, twoCut string
 	}{
 		{"python", testFlow{from: "{call: acme.client.make}", to: "{call: [acme.shell.run]}"}, "sinks.py", "eight_hops", "nine_hops", "two_cuts"},
+		{"javascript", testFlow{from: "{call: [client.make]}", to: "{call: [shell.run]}"}, "sinks.js", "eightHops", "nineHops", "twoCuts"},
 	} {
 		t.Run(c.lang, func(t *testing.T) {
 			got := map[string]string{}

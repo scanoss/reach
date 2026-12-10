@@ -1,0 +1,2125 @@
+{
+ "schema_version": "graph-fragment-1.42",
+ "scan_metadata": {
+  "ecosystem": "node",
+  "graph_algo_version": "graph-algo-node-20",
+  "exported_at": "2026-12-10T20:41:58Z",
+  "function_count": 31,
+  "internal_edge_count": 28,
+  "external_call_count": 13,
+  "crypto_operation_count": 0,
+  "entry_kinds": true,
+  "dead_if_uncalled": true,
+  "rebind_lines": true
+ },
+ "functions": [
+  {
+   "key": "chain.\u003cmodule\u003e",
+   "function_name": "chain.\u003cmodule\u003e",
+   "canonical_signature": "chain.\u003cmodule\u003e()",
+   "erased_signature": "chain.\u003cmodule\u003e()",
+   "package": "chain",
+   "name": "\u003cmodule\u003e",
+   "file_path": "chain.js",
+   "start_line": 1,
+   "end_line": 38,
+   "start_col": 1,
+   "end_col": 1,
+   "display_symbol": "chain.\u003cmodule\u003e"
+  },
+  {
+   "key": "chain.f1",
+   "function_name": "chain.f1",
+   "canonical_signature": "chain.f1()",
+   "erased_signature": "chain.f1()",
+   "package": "chain",
+   "name": "f1",
+   "file_path": "chain.js",
+   "start_line": 3,
+   "end_line": 5,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "chain.f1",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "acme.client.make#1",
+     "location": {
+      "file_path": "chain.js",
+      "line": 4,
+      "col": 10
+     },
+     "source_nodes": [
+      {
+       "type": "RECEIVER",
+       "source_nodes": [
+        {
+         "type": "LOCAL",
+         "name": "client"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "chain.f2",
+   "function_name": "chain.f2",
+   "canonical_signature": "chain.f2()",
+   "erased_signature": "chain.f2()",
+   "package": "chain",
+   "name": "f2",
+   "file_path": "chain.js",
+   "start_line": 7,
+   "end_line": 9,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "chain.f2",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "chain.f1#0",
+     "location": {
+      "file_path": "chain.js",
+      "line": 8,
+      "col": 10
+     }
+    }
+   ]
+  },
+  {
+   "key": "chain.f3",
+   "function_name": "chain.f3",
+   "canonical_signature": "chain.f3()",
+   "erased_signature": "chain.f3()",
+   "package": "chain",
+   "name": "f3",
+   "file_path": "chain.js",
+   "start_line": 11,
+   "end_line": 13,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "chain.f3",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "chain.f2#0",
+     "location": {
+      "file_path": "chain.js",
+      "line": 12,
+      "col": 10
+     }
+    }
+   ]
+  },
+  {
+   "key": "chain.f4",
+   "function_name": "chain.f4",
+   "canonical_signature": "chain.f4()",
+   "erased_signature": "chain.f4()",
+   "package": "chain",
+   "name": "f4",
+   "file_path": "chain.js",
+   "start_line": 15,
+   "end_line": 17,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "chain.f4",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "chain.f3#0",
+     "location": {
+      "file_path": "chain.js",
+      "line": 16,
+      "col": 10
+     }
+    }
+   ]
+  },
+  {
+   "key": "chain.f5",
+   "function_name": "chain.f5",
+   "canonical_signature": "chain.f5()",
+   "erased_signature": "chain.f5()",
+   "package": "chain",
+   "name": "f5",
+   "file_path": "chain.js",
+   "start_line": 19,
+   "end_line": 21,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "chain.f5",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "chain.f4#0",
+     "location": {
+      "file_path": "chain.js",
+      "line": 20,
+      "col": 10
+     }
+    }
+   ]
+  },
+  {
+   "key": "chain.f6",
+   "function_name": "chain.f6",
+   "canonical_signature": "chain.f6()",
+   "erased_signature": "chain.f6()",
+   "package": "chain",
+   "name": "f6",
+   "file_path": "chain.js",
+   "start_line": 23,
+   "end_line": 25,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "chain.f6",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "chain.f5#0",
+     "location": {
+      "file_path": "chain.js",
+      "line": 24,
+      "col": 10
+     }
+    }
+   ]
+  },
+  {
+   "key": "chain.f7",
+   "function_name": "chain.f7",
+   "canonical_signature": "chain.f7()",
+   "erased_signature": "chain.f7()",
+   "package": "chain",
+   "name": "f7",
+   "file_path": "chain.js",
+   "start_line": 27,
+   "end_line": 29,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "chain.f7",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "chain.f6#0",
+     "location": {
+      "file_path": "chain.js",
+      "line": 28,
+      "col": 10
+     }
+    }
+   ]
+  },
+  {
+   "key": "chain.f8",
+   "function_name": "chain.f8",
+   "canonical_signature": "chain.f8()",
+   "erased_signature": "chain.f8()",
+   "package": "chain",
+   "name": "f8",
+   "file_path": "chain.js",
+   "start_line": 31,
+   "end_line": 33,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "chain.f8",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "chain.f7#0",
+     "location": {
+      "file_path": "chain.js",
+      "line": 32,
+      "col": 10
+     }
+    }
+   ]
+  },
+  {
+   "key": "chain.f9",
+   "function_name": "chain.f9",
+   "canonical_signature": "chain.f9()",
+   "erased_signature": "chain.f9()",
+   "package": "chain",
+   "name": "f9",
+   "file_path": "chain.js",
+   "start_line": 35,
+   "end_line": 37,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "chain.f9",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "chain.f8#0",
+     "location": {
+      "file_path": "chain.js",
+      "line": 36,
+      "col": 10
+     }
+    }
+   ]
+  },
+  {
+   "key": "deep.\u003cmodule\u003e",
+   "function_name": "deep.\u003cmodule\u003e",
+   "canonical_signature": "deep.\u003cmodule\u003e()",
+   "erased_signature": "deep.\u003cmodule\u003e()",
+   "package": "deep",
+   "name": "\u003cmodule\u003e",
+   "file_path": "deep.js",
+   "start_line": 1,
+   "end_line": 38,
+   "start_col": 1,
+   "end_col": 1,
+   "display_symbol": "deep.\u003cmodule\u003e"
+  },
+  {
+   "key": "deep.g1",
+   "function_name": "deep.g1",
+   "canonical_signature": "deep.g1()",
+   "erased_signature": "deep.g1()",
+   "package": "deep",
+   "name": "g1",
+   "file_path": "deep.js",
+   "start_line": 3,
+   "end_line": 5,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "deep.g1",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "acme.client.fetch#0",
+     "location": {
+      "file_path": "deep.js",
+      "line": 4,
+      "col": 10
+     },
+     "source_nodes": [
+      {
+       "type": "RECEIVER",
+       "source_nodes": [
+        {
+         "type": "LOCAL",
+         "name": "client"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "deep.g2",
+   "function_name": "deep.g2",
+   "canonical_signature": "deep.g2()",
+   "erased_signature": "deep.g2()",
+   "package": "deep",
+   "name": "g2",
+   "file_path": "deep.js",
+   "start_line": 7,
+   "end_line": 9,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "deep.g2",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "deep.g1#0",
+     "location": {
+      "file_path": "deep.js",
+      "line": 8,
+      "col": 10
+     }
+    }
+   ]
+  },
+  {
+   "key": "deep.g3",
+   "function_name": "deep.g3",
+   "canonical_signature": "deep.g3()",
+   "erased_signature": "deep.g3()",
+   "package": "deep",
+   "name": "g3",
+   "file_path": "deep.js",
+   "start_line": 11,
+   "end_line": 13,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "deep.g3",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "deep.g2#0",
+     "location": {
+      "file_path": "deep.js",
+      "line": 12,
+      "col": 10
+     }
+    }
+   ]
+  },
+  {
+   "key": "deep.g4",
+   "function_name": "deep.g4",
+   "canonical_signature": "deep.g4()",
+   "erased_signature": "deep.g4()",
+   "package": "deep",
+   "name": "g4",
+   "file_path": "deep.js",
+   "start_line": 15,
+   "end_line": 17,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "deep.g4",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "deep.g3#0",
+     "location": {
+      "file_path": "deep.js",
+      "line": 16,
+      "col": 10
+     }
+    }
+   ]
+  },
+  {
+   "key": "deep.g5",
+   "function_name": "deep.g5",
+   "canonical_signature": "deep.g5()",
+   "erased_signature": "deep.g5()",
+   "package": "deep",
+   "name": "g5",
+   "file_path": "deep.js",
+   "start_line": 19,
+   "end_line": 21,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "deep.g5",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "deep.g4#0",
+     "location": {
+      "file_path": "deep.js",
+      "line": 20,
+      "col": 10
+     }
+    }
+   ]
+  },
+  {
+   "key": "deep.g6",
+   "function_name": "deep.g6",
+   "canonical_signature": "deep.g6()",
+   "erased_signature": "deep.g6()",
+   "package": "deep",
+   "name": "g6",
+   "file_path": "deep.js",
+   "start_line": 23,
+   "end_line": 25,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "deep.g6",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "deep.g5#0",
+     "location": {
+      "file_path": "deep.js",
+      "line": 24,
+      "col": 10
+     }
+    }
+   ]
+  },
+  {
+   "key": "deep.g7",
+   "function_name": "deep.g7",
+   "canonical_signature": "deep.g7()",
+   "erased_signature": "deep.g7()",
+   "package": "deep",
+   "name": "g7",
+   "file_path": "deep.js",
+   "start_line": 27,
+   "end_line": 29,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "deep.g7",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "deep.g6#0",
+     "location": {
+      "file_path": "deep.js",
+      "line": 28,
+      "col": 10
+     }
+    }
+   ]
+  },
+  {
+   "key": "deep.g8",
+   "function_name": "deep.g8",
+   "canonical_signature": "deep.g8()",
+   "erased_signature": "deep.g8()",
+   "package": "deep",
+   "name": "g8",
+   "file_path": "deep.js",
+   "start_line": 31,
+   "end_line": 33,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "deep.g8",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "deep.g7#0",
+     "location": {
+      "file_path": "deep.js",
+      "line": 32,
+      "col": 10
+     }
+    }
+   ]
+  },
+  {
+   "key": "deep.g9",
+   "function_name": "deep.g9",
+   "canonical_signature": "deep.g9()",
+   "erased_signature": "deep.g9()",
+   "package": "deep",
+   "name": "g9",
+   "file_path": "deep.js",
+   "start_line": 35,
+   "end_line": 37,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "deep.g9",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "deep.g8#0",
+     "location": {
+      "file_path": "deep.js",
+      "line": 36,
+      "col": 10
+     }
+    }
+   ]
+  },
+  {
+   "key": "other.\u003cmodule\u003e",
+   "function_name": "other.\u003cmodule\u003e",
+   "canonical_signature": "other.\u003cmodule\u003e()",
+   "erased_signature": "other.\u003cmodule\u003e()",
+   "package": "other",
+   "name": "\u003cmodule\u003e",
+   "file_path": "other.js",
+   "start_line": 1,
+   "end_line": 6,
+   "start_col": 1,
+   "end_col": 1,
+   "display_symbol": "other.\u003cmodule\u003e"
+  },
+  {
+   "key": "other.other",
+   "function_name": "other.other",
+   "canonical_signature": "other.other()",
+   "erased_signature": "other.other()",
+   "package": "other",
+   "name": "other",
+   "file_path": "other.js",
+   "start_line": 3,
+   "end_line": 5,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "other.other",
+   "return_sources": [
+    {
+     "type": "CALL_RESULT",
+     "call_target": "acme.client.make#1",
+     "location": {
+      "file_path": "other.js",
+      "line": 4,
+      "col": 10
+     },
+     "source_nodes": [
+      {
+       "type": "RECEIVER",
+       "source_nodes": [
+        {
+         "type": "LOCAL",
+         "name": "client"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "key": "sinks.\u003cmodule\u003e",
+   "function_name": "sinks.\u003cmodule\u003e",
+   "canonical_signature": "sinks.\u003cmodule\u003e()",
+   "erased_signature": "sinks.\u003cmodule\u003e()",
+   "package": "sinks",
+   "name": "\u003cmodule\u003e",
+   "file_path": "sinks.js",
+   "start_line": 1,
+   "end_line": 37,
+   "start_col": 1,
+   "end_col": 1,
+   "display_symbol": "sinks.\u003cmodule\u003e"
+  },
+  {
+   "key": "sinks.deepNoSource",
+   "function_name": "sinks.deepNoSource",
+   "canonical_signature": "sinks.deepNoSource()",
+   "erased_signature": "sinks.deepNoSource()",
+   "package": "sinks",
+   "name": "deepNoSource",
+   "file_path": "sinks.js",
+   "start_line": 26,
+   "end_line": 28,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "sinks.deepNoSource"
+  },
+  {
+   "key": "sinks.eightHops",
+   "function_name": "sinks.eightHops",
+   "canonical_signature": "sinks.eightHops()",
+   "erased_signature": "sinks.eightHops()",
+   "package": "sinks",
+   "name": "eightHops",
+   "file_path": "sinks.js",
+   "start_line": 6,
+   "end_line": 8,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "sinks.eightHops"
+  },
+  {
+   "key": "sinks.fixed",
+   "function_name": "sinks.fixed",
+   "canonical_signature": "sinks.fixed()",
+   "erased_signature": "sinks.fixed()",
+   "package": "sinks",
+   "name": "fixed",
+   "file_path": "sinks.js",
+   "start_line": 14,
+   "end_line": 16,
+   "start_col": 1,
+   "end_col": 2,
+   "display_symbol": "sinks.fixed",
+   "return_sources": [
+    {
+     "type": "VALUE",
+     "value": "\"ls\"",
+     "location": {
+      "file_path": "sinks.js",
+      "line": 15
+     }
+    }
+   ]
+  },
+  {
+   "key": "sinks.mixed",
+   "function_name": "sinks.mixed",
+   "canonical_signature": "sinks.mixed()",
+   "erased_signature": "sinks.mixed()",
+   "package": "sinks",
+   "name": "mixed",
+   "file_path": "sinks.js",
+   "start_line": 22,
+   "end_line": 24,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "sinks.mixed"
+  },
+  {
+   "key": "sinks.nineHops",
+   "function_name": "sinks.nineHops",
+   "canonical_signature": "sinks.nineHops()",
+   "erased_signature": "sinks.nineHops()",
+   "package": "sinks",
+   "name": "nineHops",
+   "file_path": "sinks.js",
+   "start_line": 10,
+   "end_line": 12,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "sinks.nineHops"
+  },
+  {
+   "key": "sinks.noSource",
+   "function_name": "sinks.noSource",
+   "canonical_signature": "sinks.noSource()",
+   "erased_signature": "sinks.noSource()",
+   "package": "sinks",
+   "name": "noSource",
+   "file_path": "sinks.js",
+   "start_line": 18,
+   "end_line": 20,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "sinks.noSource"
+  },
+  {
+   "key": "sinks.passChain",
+   "function_name": "sinks.passChain",
+   "canonical_signature": "sinks.passChain()",
+   "erased_signature": "sinks.passChain()",
+   "package": "sinks",
+   "name": "passChain",
+   "file_path": "sinks.js",
+   "start_line": 34,
+   "end_line": 36,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "sinks.passChain"
+  },
+  {
+   "key": "sinks.twoCuts",
+   "function_name": "sinks.twoCuts",
+   "canonical_signature": "sinks.twoCuts()",
+   "erased_signature": "sinks.twoCuts()",
+   "package": "sinks",
+   "name": "twoCuts",
+   "file_path": "sinks.js",
+   "start_line": 30,
+   "end_line": 32,
+   "start_col": 8,
+   "end_col": 2,
+   "display_symbol": "sinks.twoCuts",
+   "parameter_names": [
+    "text"
+   ]
+  }
+ ],
+ "internal_edge_strings": [
+  "",
+  "exact",
+  "f1",
+  "f2",
+  "f3",
+  "f4",
+  "f5",
+  "f6",
+  "f7",
+  "f8",
+  "g1",
+  "g2",
+  "g3",
+  "g4",
+  "g5",
+  "g6",
+  "g7",
+  "g8",
+  "\u003cmodule\u003e",
+  "g9",
+  "f9",
+  "other",
+  "fixed",
+  "twoCuts"
+ ],
+ "internal_edges_compact": [
+  [
+   2,
+   1,
+   8,
+   1,
+   0,
+   2,
+   0,
+   0,
+   0,
+   0,
+   10,
+   14,
+   0,
+   {
+    "line": 8
+   }
+  ],
+  [
+   3,
+   2,
+   12,
+   1,
+   0,
+   3,
+   0,
+   0,
+   0,
+   0,
+   10,
+   14,
+   0,
+   {
+    "line": 12
+   }
+  ],
+  [
+   4,
+   3,
+   16,
+   1,
+   0,
+   4,
+   0,
+   0,
+   0,
+   0,
+   10,
+   14,
+   0,
+   {
+    "line": 16
+   }
+  ],
+  [
+   5,
+   4,
+   20,
+   1,
+   0,
+   5,
+   0,
+   0,
+   0,
+   0,
+   10,
+   14,
+   0,
+   {
+    "line": 20
+   }
+  ],
+  [
+   6,
+   5,
+   24,
+   1,
+   0,
+   6,
+   0,
+   0,
+   0,
+   0,
+   10,
+   14,
+   0,
+   {
+    "line": 24
+   }
+  ],
+  [
+   7,
+   6,
+   28,
+   1,
+   0,
+   7,
+   0,
+   0,
+   0,
+   0,
+   10,
+   14,
+   0,
+   {
+    "line": 28
+   }
+  ],
+  [
+   8,
+   7,
+   32,
+   1,
+   0,
+   8,
+   0,
+   0,
+   0,
+   0,
+   10,
+   14,
+   0,
+   {
+    "line": 32
+   }
+  ],
+  [
+   9,
+   8,
+   36,
+   1,
+   0,
+   9,
+   0,
+   0,
+   0,
+   0,
+   10,
+   14,
+   0,
+   {
+    "line": 36
+   }
+  ],
+  [
+   12,
+   11,
+   8,
+   1,
+   0,
+   10,
+   0,
+   0,
+   0,
+   0,
+   10,
+   14,
+   0,
+   {
+    "line": 8
+   }
+  ],
+  [
+   13,
+   12,
+   12,
+   1,
+   0,
+   11,
+   0,
+   0,
+   0,
+   0,
+   10,
+   14,
+   0,
+   {
+    "line": 12
+   }
+  ],
+  [
+   14,
+   13,
+   16,
+   1,
+   0,
+   12,
+   0,
+   0,
+   0,
+   0,
+   10,
+   14,
+   0,
+   {
+    "line": 16
+   }
+  ],
+  [
+   15,
+   14,
+   20,
+   1,
+   0,
+   13,
+   0,
+   0,
+   0,
+   0,
+   10,
+   14,
+   0,
+   {
+    "line": 20
+   }
+  ],
+  [
+   16,
+   15,
+   24,
+   1,
+   0,
+   14,
+   0,
+   0,
+   0,
+   0,
+   10,
+   14,
+   0,
+   {
+    "line": 24
+   }
+  ],
+  [
+   17,
+   16,
+   28,
+   1,
+   0,
+   15,
+   0,
+   0,
+   0,
+   0,
+   10,
+   14,
+   0,
+   {
+    "line": 28
+   }
+  ],
+  [
+   18,
+   17,
+   32,
+   1,
+   0,
+   16,
+   0,
+   0,
+   0,
+   0,
+   10,
+   14,
+   0,
+   {
+    "line": 32
+   }
+  ],
+  [
+   19,
+   18,
+   36,
+   1,
+   0,
+   17,
+   0,
+   0,
+   0,
+   0,
+   10,
+   14,
+   0,
+   {
+    "line": 36
+   }
+  ],
+  [
+   22,
+   0,
+   2,
+   1,
+   0,
+   18,
+   0,
+   0,
+   0,
+   0,
+   1,
+   37
+  ],
+  [
+   22,
+   10,
+   3,
+   1,
+   0,
+   18,
+   0,
+   0,
+   0,
+   0,
+   1,
+   32
+  ],
+  [
+   22,
+   20,
+   4,
+   1,
+   0,
+   18,
+   0,
+   0,
+   0,
+   0,
+   1,
+   36
+  ],
+  [
+   23,
+   19,
+   27,
+   1,
+   0,
+   19,
+   0,
+   0,
+   0,
+   0,
+   7,
+   11,
+   0,
+   {
+    "line": 27
+   }
+  ],
+  [
+   24,
+   8,
+   7,
+   1,
+   0,
+   9,
+   0,
+   0,
+   0,
+   0,
+   7,
+   11,
+   0,
+   {
+    "line": 7
+   }
+  ],
+  [
+   26,
+   9,
+   23,
+   1,
+   0,
+   20,
+   0,
+   0,
+   0,
+   0,
+   7,
+   11,
+   0,
+   {
+    "line": 23
+   }
+  ],
+  [
+   26,
+   21,
+   23,
+   1,
+   0,
+   21,
+   0,
+   0,
+   0,
+   0,
+   14,
+   21,
+   0,
+   {
+    "line": 23
+   }
+  ],
+  [
+   27,
+   9,
+   11,
+   1,
+   0,
+   20,
+   0,
+   0,
+   0,
+   0,
+   7,
+   11,
+   0,
+   {
+    "line": 11
+   }
+  ],
+  [
+   28,
+   25,
+   19,
+   1,
+   0,
+   22,
+   0,
+   0,
+   0,
+   0,
+   7,
+   14,
+   0,
+   {
+    "line": 19
+   }
+  ],
+  [
+   29,
+   9,
+   35,
+   1,
+   0,
+   20,
+   0,
+   0,
+   0,
+   0,
+   11,
+   15,
+   0,
+   {
+    "line": 35
+   }
+  ],
+  [
+   29,
+   30,
+   35,
+   1,
+   0,
+   23,
+   0,
+   0,
+   0,
+   0,
+   3,
+   16,
+   0,
+   {
+    "line": 35,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "argument_expression": "f9()"
+     }
+    ]
+   }
+  ],
+  [
+   30,
+   19,
+   31,
+   1,
+   0,
+   19,
+   0,
+   0,
+   0,
+   0,
+   7,
+   11,
+   0,
+   {
+    "line": 31
+   }
+  ]
+ ],
+ "external_calls": [
+  {
+   "caller_key": "chain.\u003cmodule\u003e",
+   "target_key": "acme.\u003cmodule\u003e",
+   "target_function_name": "acme.\u003cmodule\u003e",
+   "raw": "\u003cmodule\u003e",
+   "line": 1,
+   "resolution": "exact",
+   "method_name": "\u003cmodule\u003e",
+   "start_col": 1,
+   "end_col": 31,
+   "kind": "address_taken"
+  },
+  {
+   "caller_key": "chain.f1",
+   "target_key": "acme.client.make",
+   "target_function_name": "acme.client.make",
+   "target_canonical_signature": "acme.client.make(?)",
+   "raw": "client.make",
+   "line": 4,
+   "resolution": "exact",
+   "method_name": "make",
+   "start_col": 10,
+   "end_col": 34,
+   "entry_call": {
+    "line": 4,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "argument_expression": "{ size: 1 }"
+     }
+    ]
+   }
+  },
+  {
+   "caller_key": "deep.\u003cmodule\u003e",
+   "target_key": "acme.\u003cmodule\u003e",
+   "target_function_name": "acme.\u003cmodule\u003e",
+   "raw": "\u003cmodule\u003e",
+   "line": 1,
+   "resolution": "exact",
+   "method_name": "\u003cmodule\u003e",
+   "start_col": 1,
+   "end_col": 31,
+   "kind": "address_taken"
+  },
+  {
+   "caller_key": "deep.g1",
+   "target_key": "acme.client.fetch",
+   "target_function_name": "acme.client.fetch",
+   "target_canonical_signature": "acme.client.fetch()",
+   "raw": "client.fetch",
+   "line": 4,
+   "resolution": "exact",
+   "method_name": "fetch",
+   "start_col": 10,
+   "end_col": 24,
+   "entry_call": {
+    "line": 4
+   }
+  },
+  {
+   "caller_key": "other.\u003cmodule\u003e",
+   "target_key": "acme.\u003cmodule\u003e",
+   "target_function_name": "acme.\u003cmodule\u003e",
+   "raw": "\u003cmodule\u003e",
+   "line": 1,
+   "resolution": "exact",
+   "method_name": "\u003cmodule\u003e",
+   "start_col": 1,
+   "end_col": 31,
+   "kind": "address_taken"
+  },
+  {
+   "caller_key": "other.other",
+   "target_key": "acme.client.make",
+   "target_function_name": "acme.client.make",
+   "target_canonical_signature": "acme.client.make(?)",
+   "raw": "client.make",
+   "line": 4,
+   "resolution": "exact",
+   "method_name": "make",
+   "start_col": 10,
+   "end_col": 34,
+   "entry_call": {
+    "line": 4,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "argument_expression": "{ size: 2 }"
+     }
+    ]
+   }
+  },
+  {
+   "caller_key": "sinks.\u003cmodule\u003e",
+   "target_key": "shell.\u003cmodule\u003e",
+   "target_function_name": "shell.\u003cmodule\u003e",
+   "raw": "\u003cmodule\u003e",
+   "line": 1,
+   "resolution": "exact",
+   "method_name": "\u003cmodule\u003e",
+   "start_col": 1,
+   "end_col": 29,
+   "kind": "address_taken"
+  },
+  {
+   "caller_key": "sinks.deepNoSource",
+   "target_key": "shell.run",
+   "target_function_name": "shell.run",
+   "target_canonical_signature": "shell.run(?)",
+   "raw": "run",
+   "line": 27,
+   "resolution": "exact",
+   "method_name": "run",
+   "start_col": 3,
+   "end_col": 12,
+   "entry_call": {
+    "line": 27,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "argument_expression": "g9()"
+     }
+    ]
+   }
+  },
+  {
+   "caller_key": "sinks.eightHops",
+   "target_key": "shell.run",
+   "target_function_name": "shell.run",
+   "target_canonical_signature": "shell.run(?)",
+   "raw": "run",
+   "line": 7,
+   "resolution": "exact",
+   "method_name": "run",
+   "start_col": 3,
+   "end_col": 12,
+   "entry_call": {
+    "line": 7,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "argument_expression": "f8()"
+     }
+    ]
+   }
+  },
+  {
+   "caller_key": "sinks.mixed",
+   "target_key": "shell.run",
+   "target_function_name": "shell.run",
+   "target_canonical_signature": "shell.run(?)",
+   "raw": "run",
+   "line": 23,
+   "resolution": "exact",
+   "method_name": "run",
+   "start_col": 3,
+   "end_col": 22,
+   "entry_call": {
+    "line": 23,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "argument_expression": "f9() + other()"
+     }
+    ]
+   }
+  },
+  {
+   "caller_key": "sinks.nineHops",
+   "target_key": "shell.run",
+   "target_function_name": "shell.run",
+   "target_canonical_signature": "shell.run(?)",
+   "raw": "run",
+   "line": 11,
+   "resolution": "exact",
+   "method_name": "run",
+   "start_col": 3,
+   "end_col": 12,
+   "entry_call": {
+    "line": 11,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "argument_expression": "f9()"
+     }
+    ]
+   }
+  },
+  {
+   "caller_key": "sinks.noSource",
+   "target_key": "shell.run",
+   "target_function_name": "shell.run",
+   "target_canonical_signature": "shell.run(?)",
+   "raw": "run",
+   "line": 19,
+   "resolution": "exact",
+   "method_name": "run",
+   "start_col": 3,
+   "end_col": 15,
+   "entry_call": {
+    "line": 19,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "argument_expression": "fixed()"
+     }
+    ]
+   }
+  },
+  {
+   "caller_key": "sinks.twoCuts",
+   "target_key": "shell.run",
+   "target_function_name": "shell.run",
+   "target_canonical_signature": "shell.run(?)",
+   "raw": "run",
+   "line": 31,
+   "resolution": "exact",
+   "method_name": "run",
+   "start_col": 3,
+   "end_col": 19,
+   "entry_call": {
+    "line": 31,
+    "parameters": [
+     {
+      "parameter_index": 0,
+      "argument_expression": "g9() + text"
+     }
+    ]
+   }
+  }
+ ],
+ "source_lines": {
+  "chain.js": {
+   "1": "import { client } from \"acme\";",
+   "12": "  return f2();",
+   "16": "  return f3();",
+   "20": "  return f4();",
+   "24": "  return f5();",
+   "28": "  return f6();",
+   "32": "  return f7();",
+   "36": "  return f8();",
+   "4": "  return client.make({ size: 1 });",
+   "8": "  return f1();"
+  },
+  "deep.js": {
+   "1": "import { client } from \"acme\";",
+   "12": "  return g2();",
+   "16": "  return g3();",
+   "20": "  return g4();",
+   "24": "  return g5();",
+   "28": "  return g6();",
+   "32": "  return g7();",
+   "36": "  return g8();",
+   "4": "  return client.fetch();",
+   "8": "  return g1();"
+  },
+  "other.js": {
+   "1": "import { client } from \"acme\";",
+   "4": "  return client.make({ size: 2 });"
+  },
+  "sinks.js": {
+   "1": "import { run } from \"shell\";",
+   "11": "  run(f9());",
+   "19": "  run(fixed());",
+   "2": "import { f8, f9 } from \"./chain.js\";",
+   "23": "  run(f9() + other());",
+   "27": "  run(g9());",
+   "3": "import { g9 } from \"./deep.js\";",
+   "31": "  run(g9() + text);",
+   "35": "  twoCuts(f9());",
+   "4": "import { other } from \"./other.js\";",
+   "7": "  run(f8());"
+  }
+ },
+ "call_anchors": [
+  [
+   1,
+   4,
+   10,
+   34,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "acme.client.make",
+   "client.make",
+   [
+    "{ size: 1 }"
+   ],
+   [
+    [
+     {
+      "type": "RECEIVER",
+      "source_nodes": [
+       {
+        "type": "LOCAL",
+        "name": "client"
+       }
+      ]
+     }
+    ]
+   ]
+  ],
+  [
+   2,
+   8,
+   10,
+   14,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "chain.f1",
+   "f1"
+  ],
+  [
+   3,
+   12,
+   10,
+   14,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "chain.f2",
+   "f2"
+  ],
+  [
+   4,
+   16,
+   10,
+   14,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "chain.f3",
+   "f3"
+  ],
+  [
+   5,
+   20,
+   10,
+   14,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "chain.f4",
+   "f4"
+  ],
+  [
+   6,
+   24,
+   10,
+   14,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "chain.f5",
+   "f5"
+  ],
+  [
+   7,
+   28,
+   10,
+   14,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "chain.f6",
+   "f6"
+  ],
+  [
+   8,
+   32,
+   10,
+   14,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "chain.f7",
+   "f7"
+  ],
+  [
+   9,
+   36,
+   10,
+   14,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "chain.f8",
+   "f8"
+  ],
+  [
+   11,
+   4,
+   10,
+   24,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "acme.client.fetch",
+   "client.fetch"
+  ],
+  [
+   12,
+   8,
+   10,
+   14,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "deep.g1",
+   "g1"
+  ],
+  [
+   13,
+   12,
+   10,
+   14,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "deep.g2",
+   "g2"
+  ],
+  [
+   14,
+   16,
+   10,
+   14,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "deep.g3",
+   "g3"
+  ],
+  [
+   15,
+   20,
+   10,
+   14,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "deep.g4",
+   "g4"
+  ],
+  [
+   16,
+   24,
+   10,
+   14,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "deep.g5",
+   "g5"
+  ],
+  [
+   17,
+   28,
+   10,
+   14,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "deep.g6",
+   "g6"
+  ],
+  [
+   18,
+   32,
+   10,
+   14,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "deep.g7",
+   "g7"
+  ],
+  [
+   19,
+   36,
+   10,
+   14,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "deep.g8",
+   "g8"
+  ],
+  [
+   21,
+   4,
+   10,
+   34,
+   "call_expression",
+   "statement_block[2]/return_statement[0]/call_expression[0]",
+   "",
+   "acme.client.make",
+   "client.make",
+   [
+    "{ size: 2 }"
+   ],
+   [
+    [
+     {
+      "type": "RECEIVER",
+      "source_nodes": [
+       {
+        "type": "LOCAL",
+        "name": "client"
+       }
+      ]
+     }
+    ]
+   ]
+  ],
+  [
+   23,
+   27,
+   3,
+   12,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]",
+   "",
+   "shell.run",
+   "run",
+   [
+    "g9()"
+   ],
+   [
+    [
+     {
+      "type": "CALL",
+      "name": "g9",
+      "value": "g9()",
+      "location": {
+       "line": 27,
+       "col": 7
+      }
+     }
+    ]
+   ]
+  ],
+  [
+   23,
+   27,
+   7,
+   11,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]/arguments[1]/call_expression[0]",
+   "",
+   "deep.g9",
+   "g9"
+  ],
+  [
+   24,
+   7,
+   3,
+   12,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]",
+   "",
+   "shell.run",
+   "run",
+   [
+    "f8()"
+   ],
+   [
+    [
+     {
+      "type": "CALL",
+      "name": "f8",
+      "value": "f8()",
+      "location": {
+       "line": 7,
+       "col": 7
+      }
+     }
+    ]
+   ]
+  ],
+  [
+   24,
+   7,
+   7,
+   11,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]/arguments[1]/call_expression[0]",
+   "",
+   "chain.f8",
+   "f8"
+  ],
+  [
+   26,
+   23,
+   3,
+   22,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]",
+   "",
+   "shell.run",
+   "run",
+   [
+    "f9() + other()"
+   ],
+   [
+    [
+     {
+      "type": "OPERATION",
+      "source_nodes": [
+       {
+        "type": "CALL",
+        "name": "f9",
+        "value": "f9()",
+        "location": {
+         "line": 23,
+         "col": 7
+        }
+       },
+       {
+        "type": "CALL",
+        "name": "other",
+        "value": "other()",
+        "location": {
+         "line": 23,
+         "col": 14
+        }
+       }
+      ]
+     }
+    ]
+   ]
+  ],
+  [
+   26,
+   23,
+   7,
+   11,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]/arguments[1]/binary_expression[0]/call_expression[0]",
+   "",
+   "chain.f9",
+   "f9"
+  ],
+  [
+   26,
+   23,
+   14,
+   21,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]/arguments[1]/binary_expression[0]/call_expression[1]",
+   "",
+   "other.other",
+   "other"
+  ],
+  [
+   27,
+   11,
+   3,
+   12,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]",
+   "",
+   "shell.run",
+   "run",
+   [
+    "f9()"
+   ],
+   [
+    [
+     {
+      "type": "CALL",
+      "name": "f9",
+      "value": "f9()",
+      "location": {
+       "line": 11,
+       "col": 7
+      }
+     }
+    ]
+   ]
+  ],
+  [
+   27,
+   11,
+   7,
+   11,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]/arguments[1]/call_expression[0]",
+   "",
+   "chain.f9",
+   "f9"
+  ],
+  [
+   28,
+   19,
+   3,
+   15,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]",
+   "",
+   "shell.run",
+   "run",
+   [
+    "fixed()"
+   ],
+   [
+    [
+     {
+      "type": "CALL",
+      "name": "fixed",
+      "value": "fixed()",
+      "location": {
+       "line": 19,
+       "col": 7
+      }
+     }
+    ]
+   ]
+  ],
+  [
+   28,
+   19,
+   7,
+   14,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]/arguments[1]/call_expression[0]",
+   "",
+   "sinks.fixed",
+   "fixed"
+  ],
+  [
+   29,
+   35,
+   3,
+   16,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]",
+   "",
+   "sinks.twoCuts",
+   "twoCuts",
+   [
+    "f9()"
+   ],
+   [
+    [
+     {
+      "type": "CALL",
+      "name": "f9",
+      "value": "f9()",
+      "location": {
+       "line": 35,
+       "col": 11
+      }
+     }
+    ]
+   ]
+  ],
+  [
+   29,
+   35,
+   11,
+   15,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]/arguments[1]/call_expression[0]",
+   "",
+   "chain.f9",
+   "f9"
+  ],
+  [
+   30,
+   31,
+   3,
+   19,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]",
+   "",
+   "shell.run",
+   "run",
+   [
+    "g9() + text"
+   ],
+   [
+    [
+     {
+      "type": "OPERATION",
+      "source_nodes": [
+       {
+        "type": "CALL",
+        "name": "g9",
+        "value": "g9()",
+        "location": {
+         "line": 31,
+         "col": 7
+        }
+       },
+       {
+        "type": "PARAMETER",
+        "name": "text",
+        "location": {
+         "file_path": "sinks.js",
+         "line": 31
+        }
+       }
+      ]
+     }
+    ]
+   ]
+  ],
+  [
+   30,
+   31,
+   7,
+   11,
+   "call_expression",
+   "statement_block[2]/expression_statement[0]/call_expression[0]/arguments[1]/binary_expression[0]/call_expression[0]",
+   "",
+   "deep.g9",
+   "g9"
+  ]
+ ],
+ "imports": {
+  "chain.js": [
+   {
+    "line": 1,
+    "module": "acme",
+    "name": "client"
+   }
+  ],
+  "deep.js": [
+   {
+    "line": 1,
+    "module": "acme",
+    "name": "client"
+   }
+  ],
+  "other.js": [
+   {
+    "line": 1,
+    "module": "acme",
+    "name": "client"
+   }
+  ],
+  "sinks.js": [
+   {
+    "line": 1,
+    "module": "shell",
+    "name": "run"
+   },
+   {
+    "line": 2,
+    "module": "./chain.js",
+    "name": "f8"
+   },
+   {
+    "line": 2,
+    "module": "./chain.js",
+    "name": "f9"
+   },
+   {
+    "line": 3,
+    "module": "./deep.js",
+    "name": "g9"
+   },
+   {
+    "line": 4,
+    "module": "./other.js",
+    "name": "other"
+   }
+  ]
+ },
+ "object_literals": {
+  "chain.js": [
+   {
+    "line": 4,
+    "start_col": 22,
+    "end_col": 33,
+    "text": "{ size: 1 }",
+    "caller_key": "chain.f1"
+   }
+  ],
+  "other.js": [
+   {
+    "line": 4,
+    "start_col": 22,
+    "end_col": 33,
+    "text": "{ size: 2 }",
+    "caller_key": "other.other"
+   }
+  ]
+ }
+}

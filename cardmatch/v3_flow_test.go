@@ -46,10 +46,10 @@ func v3FlowFindings(t *testing.T, lang, cardsDir string, opts Options) []string 
 	return got
 }
 
-// A flows_to target of a format-3 card keeps the value in the call's
-// function: no flow reaches the sink.
+// A flows_to target (Python) or var consumer (JavaScript) of a format-3
+// card keeps the value in the call's function: no flow reaches the sink.
 func TestV3FlowStaysInFunction(t *testing.T) {
-	for _, lang := range []string{"python"} {
+	for _, lang := range []string{"python", "javascript"} {
 		if got := fmt.Sprint(v3FlowFindings(t, lang, "", Options{})); got != "[]" {
 			t.Errorf("%s: %s, want []", lang, got)
 		}
