@@ -859,7 +859,20 @@ const cGraphAlgoPrefix = "graph-algo-c-"
 // another fragment defines. A stored graph-algo-cpp-7 graph keys such a
 // call on the alias, which names no class of the closure, and must be mined
 // again.
-const GraphAlgoVersionCPP = cppGraphAlgoPrefix + "8"
+//
+// graph-algo-cpp-9: a function handed to a constructor has a caller, in
+// every shape that constructs: `new T(f)`, `new T{f}`, `T{f}`, and `T v(f,
+// d)`, which tree-sitter reads as a function declaration because every
+// argument is a name and which a function body reads as a construction
+// (graph-algo-cpp-2); a class the file declares is no argument. An initializer at file
+// or namespace scope is read in every value position, so a call or a
+// construction it holds (`static auto t = std::make_unique<T>(f)`) gives f
+// <varinit:file> as caller; a file-scope declaration read as a function's
+// stays a prototype unless an argument names a function the file defines.
+// Before, a function a thread pool runs from `new Task(read_func, arg)` read
+// unreachable. A stored graph-algo-cpp-8 graph lacks those edges and must be
+// mined again.
+const GraphAlgoVersionCPP = cppGraphAlgoPrefix + "9"
 
 // cppGraphAlgoPrefix starts every C++ graph algorithm id: a fragment stamped
 // with one is a C++ graph.

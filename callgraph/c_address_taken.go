@@ -116,13 +116,21 @@ func dropNonFunctionReferences(fns []FunctionDecl, names map[string]bool) {
 func cppValueReferences(body, inits *sitter.Node, src []byte, filePath, packagePath string, staticFunctions, localTypes, locals map[string]bool) []FunctionCall {
 	scoped := cppScopedNames(body, src)
 	var out []FunctionCall
+	add := func(ident *sitter.Node) {
+		if ref := cppReference(ident, src, filePath, packagePath, staticFunctions, localTypes); ref != nil && !locals[ref.Callee.Name] && !scoped[ref.Callee.Name] {
+			out = appendCallbackReference(out, ref)
+		}
+	}
 	read := func(n *sitter.Node) {
 		for _, value := range cppValueOperands(n) {
 			for _, ident := range cppValueIdentifiers(value) {
-				if ref := cppReference(ident, src, filePath, packagePath, staticFunctions, localTypes); ref != nil && !locals[ref.Callee.Name] && !scoped[ref.Callee.Name] {
-					out = appendCallbackReference(out, ref)
-				}
+				add(ident)
 			}
+		}
+		// A function body never declares a function: `Task t(read_func,
+		// d)` constructs t.
+		for _, ident := range cppConstructorArgumentNames(n, src, localTypes) {
+			add(ident)
 		}
 	}
 	for _, root := range []*sitter.Node{inits, body} {
@@ -133,10 +141,51 @@ func cppValueReferences(body, inits *sitter.Node, src []byte, filePath, packageP
 	return out
 }
 
-// cppValueOperands is cValueOperands with a member initializer's arguments
-// (`m_cb(&handler)`) and a direct initialization's (`T v(f)`).
+// cppConstructorArgumentNames returns the arguments of a declaration
+// tree-sitter read as a function's but that constructs an object, `Task
+// t(read_func, d)` (every argument a bare name, see
+// cppParametersReadAsArguments): each a name a value can be, less the
+// class types the file declares. Nil for any other node.
+func cppConstructorArgumentNames(n *sitter.Node, src []byte, localTypes map[string]bool) []*sitter.Node {
+	if n.Type() != cppNodeDeclaration || cppConstructedName(n.ChildByFieldName("type"), src) == "" || cppExternDeclaration(n, src) {
+		return nil
+	}
+	var out []*sitter.Node
+	for i := 0; i < int(n.ChildCount()); i++ {
+		declarator := n.Child(i)
+		if n.FieldNameForChild(i) != "declarator" || declarator.Type() != cppNodeFunctionDeclarator {
+			continue
+		}
+		parameters := declarator.ChildByFieldName("parameters")
+		if !cppParametersReadAsArguments(declarator, parameters) {
+			continue
+		}
+		for j := 0; j < int(parameters.NamedChildCount()); j++ {
+			name := parameters.NamedChild(j).ChildByFieldName("type")
+			if !localTypes[cppCanonicalType(name.Content(src))] {
+				out = append(out, name)
+			}
+		}
+	}
+	return out
+}
+
+// cppValueOperands is cValueOperands with the arguments of every
+// construction: a member initializer's (`m_cb(&handler)`), a direct
+// initialization's (`T v(f)`, `T v{f}`), a new expression's (`new T(f)`,
+// `new T{f}`) and a compound literal's (`T{f}`).
 func cppValueOperands(n *sitter.Node) []*sitter.Node {
 	switch n.Type() {
+	case cppNodeNewExpression:
+		if args := n.ChildByFieldName("arguments"); args != nil {
+			return cppListElements(args)
+		}
+		return nil
+	case cppNodeCompoundLiteral:
+		if value := n.ChildByFieldName("value"); value != nil {
+			return cppListElements(value)
+		}
+		return nil
 	case "field_initializer":
 		for i := 0; i < int(n.NamedChildCount()); i++ {
 			if args := n.NamedChild(i); args.Type() == "argument_list" || args.Type() == "initializer_list" {
@@ -207,7 +256,7 @@ func cppReference(ident *sitter.Node, src []byte, filePath, packagePath string, 
 		Reference: true,
 	}
 	switch ident.Type() {
-	case cNodeIdentifier:
+	case cNodeIdentifier, cppNodeTypeIdentifier:
 		call.Callee.Name = call.Raw
 		call.Callee.Package = cFunctionPackage(packagePath, filePath, call.Callee.Name, staticFunctions)
 		call.cpp = &cppCallFacts{shape: cppCallFree}
@@ -258,26 +307,42 @@ func cppScopedNames(body *sitter.Node, src []byte) map[string]bool {
 }
 
 // cppFileVarinit is C's <varinit:file> for a C++ file: the references of
-// its initializers at file and namespace scope.
+// its initializers at file and namespace scope, in every value position of
+// the initializer (`static auto t = std::make_unique<Task>(f)`). A
+// declaration tree-sitter reads as a function's (`static Task t(f, g);`)
+// stays a prototype at file scope, where it usually is one, unless an
+// argument names a function the file defines.
 func cppFileVarinit(root *sitter.Node, src []byte, filePath, packagePath string, staticFunctions, localTypes map[string]bool) *FunctionDecl {
 	var refs []FunctionCall
+	defined := cppDefinedFunctionNames(root, src)
+	add := func(ident *sitter.Node, scope string) {
+		if ref := cppReference(ident, src, filePath, packagePath, staticFunctions, localTypes); ref != nil {
+			if ref.cpp.shape == cppCallFree {
+				// Looked up from the namespace it is written in.
+				ref.cpp.scope = scope
+			}
+			refs = appendCallbackReference(refs, ref)
+		}
+	}
 	var visit func(n *sitter.Node, scope string)
 	visit = func(n *sitter.Node, scope string) {
 		switch n.Type() {
 		case cNodeFunctionDefinition, "class_specifier", "struct_specifier", "union_specifier", "lambda_expression":
 			return
-		case "init_declarator":
-			for _, value := range cppValueOperands(n) {
-				for _, ident := range cppValueIdentifiers(value) {
-					if ref := cppReference(ident, src, filePath, packagePath, staticFunctions, localTypes); ref != nil {
-						if ref.cpp.shape == cppCallFree {
-							// Looked up from the namespace it is written in.
-							ref.cpp.scope = scope
-						}
-						refs = appendCallbackReference(refs, ref)
-					}
+		case cppNodeDeclaration:
+			for _, ident := range cppConstructorArgumentNames(n, src, localTypes) {
+				if _, name := cppQualifiedCallee(ident, src); defined[name] {
+					add(ident, scope)
 				}
 			}
+		case "init_declarator":
+			walkCValues(n, func(m *sitter.Node) {
+				for _, value := range cppValueOperands(m) {
+					for _, ident := range cppValueIdentifiers(value) {
+						add(ident, scope)
+					}
+				}
+			})
 			return
 		}
 		scope = cppNestedScope(n, src, scope)
@@ -291,4 +356,31 @@ func cppFileVarinit(root *sitter.Node, src []byte, filePath, packagePath string,
 		decl.cpp = &cppFunctionFacts{}
 	}
 	return decl
+}
+
+// walkCValues walks n as walkCNodes does, but not into a lambda's body,
+// which is a function of its own.
+func walkCValues(n *sitter.Node, visit func(*sitter.Node)) {
+	if n.Type() == lambdaExpressionNode {
+		return
+	}
+	visit(n)
+	for i := 0; i < int(n.ChildCount()); i++ {
+		walkCValues(n.Child(i), visit)
+	}
+}
+
+// cppDefinedFunctionNames returns the names of the free functions a file
+// defines.
+func cppDefinedFunctionNames(root *sitter.Node, src []byte) map[string]bool {
+	names := map[string]bool{}
+	walkCNodes(root, func(n *sitter.Node) {
+		if n.Type() != cNodeFunctionDefinition {
+			return
+		}
+		if name := cDeclaratorName(n.ChildByFieldName("declarator"), src); name != "" {
+			names[name] = true
+		}
+	})
+	return names
 }

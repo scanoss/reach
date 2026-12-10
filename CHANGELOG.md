@@ -78,6 +78,12 @@ pull requests.
 
 ### Fixed
 
+- callgraph: a C++ function handed to a constructor has a caller (graph-algo-cpp-9). `new
+  T(f, d)`, `new T{f}`, `T{f}` and `T t(f, d)` (which tree-sitter reads as a function
+  declaration) dropped the reference, so a handler a thread pool runs from `new
+  Task(read_func, arg)` read a definite `unreachable` (ehttp 1.0.6, CVE-2023-52266). A
+  file-scope initializer is read in every value position (`static auto t =
+  std::make_unique<T>(f)`). Stored graph-algo-cpp-8 graphs must be mined again.
 - vulnreach: a C++ call on a receiver whose class is written other than fully qualified no
   longer reads as unreachable (reach#131 shipped in v0.68.0). The native link pass reads the
   class a call names in the caller's enclosing namespaces and through its file's using
