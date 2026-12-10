@@ -1611,6 +1611,9 @@ type GraphFragmentSourceNode struct {
 type GraphFragmentSourceLoc struct {
 	FilePath string `json:"file_path,omitempty"`
 	Line     int    `json:"line,omitempty"`
+	// Col is the 1-based start column of a call, in a fragment built
+	// with flow sources only.
+	Col int `json:"col,omitempty"`
 	// NoFile (1.22, with implicit_source_files) marks a location with a line
 	// and no file, which a reader would otherwise put in its function's file.
 	// RestoreElided clears it.

@@ -21,7 +21,7 @@ func pythonRuntimeCall(node *sitter.Node, call *FunctionCall) *runtimeRef {
 		args.NamedChild(0).Symbol() == pythonSyms.keywordArgument || len(call.ArgumentSources) == 0 {
 		return nil
 	}
-	return newRuntimeRef(RuntimeSourceEnv, call.ArgumentSources[0])
+	return newRuntimeRef(RuntimeSourceEnv, ValueSources(call.ArgumentSources[0]))
 }
 
 // pythonRuntimeSubscript is the source of os.environ[name] or sys.argv[i],

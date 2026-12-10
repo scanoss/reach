@@ -15,7 +15,7 @@ import (
 // function as returns_calls, which is all the walk needs to run on the
 // fragment.
 func returnedCallees(fn *callgraph.FunctionDecl) []string {
-	if fn == nil || len(fn.ReturnSources) == 0 {
+	if fn == nil || len(callgraph.ValueSources(fn.ReturnSources)) == 0 {
 		return nil
 	}
 	var out []string
@@ -33,7 +33,11 @@ func returnedCallees(fn *callgraph.FunctionDecl) []string {
 // by callee only, so the producer must be the one call to that callee in fn;
 // with two, the returned object could be either.
 func ReturnsCallResult(fn *callgraph.FunctionDecl, call *callgraph.FunctionCall) bool {
-	if fn == nil || call == nil || len(fn.ReturnSources) == 0 {
+	if fn == nil || call == nil {
+		return false
+	}
+	returns := callgraph.ValueSources(fn.ReturnSources)
+	if len(returns) == 0 {
 		return false
 	}
 	callee := call.Callee.String()
@@ -46,8 +50,8 @@ func ReturnsCallResult(fn *callgraph.FunctionDecl, call *callgraph.FunctionCall)
 	if count != 1 {
 		return false
 	}
-	for i := range fn.ReturnSources {
-		if returnSourceIsCall(&fn.ReturnSources[i], call) {
+	for i := range returns {
+		if returnSourceIsCall(&returns[i], call) {
 			return true
 		}
 	}

@@ -36,7 +36,7 @@ func fragmentRawSources(ctx *Context, nodes []callgraph.SourceNode) []graphfrag.
 			raw.CallTarget = node.CallTarget.String()
 		}
 		if node.Location != nil {
-			raw.Location = &graphfrag.GraphFragmentSourceLoc{Line: node.Location.Line}
+			raw.Location = &graphfrag.GraphFragmentSourceLoc{Line: node.Location.Line, Col: node.Location.Column}
 			if node.Location.FilePath != "" {
 				raw.Location.FilePath = NormalizeExportPath(ctx, node.Location.FilePath).FilePath
 			}
