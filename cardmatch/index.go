@@ -904,8 +904,10 @@ type Finding struct {
 	// from the call's text: MODEL in from_pretrained(MODEL_ID) with MODEL_ID = "x". Sorted.
 	Constants []string
 	// Flow is the path a flow followed to the sink the finding reports,
-	// source first (crossflow.go).
-	Flow []FlowStep
+	// source first (crossflow.go). FlowTruncated is set when a cap cut it
+	// before a source: Flow then starts at the cut.
+	Flow          []FlowStep
+	FlowTruncated bool
 
 	site *Site // the call a flow source was found at
 }

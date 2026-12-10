@@ -78,7 +78,11 @@ func flowSteps(f *Finding) string {
 	for _, st := range f.Flow {
 		steps = append(steps, fmt.Sprintf("%s:%d", st.Kind, st.Line))
 	}
-	return fmt.Sprintf("%s:%d[%s]", f.File, f.Line, strings.Join(steps, " "))
+	trunc := ""
+	if f.FlowTruncated {
+		trunc = " truncated"
+	}
+	return fmt.Sprintf("%s:%d[%s]%s", f.File, f.Line, strings.Join(steps, " "), trunc)
 }
 
 // flowsOf is the sorted flowSteps of found.

@@ -29,7 +29,7 @@ func matchFlows(flows []*flowCard, fr *Frag) []*Finding {
 			out = append(out, fc.callFindings(s, fr, seen)...)
 		}
 	}
-	return out
+	return dropCoveredTruncated(out)
 }
 
 // callSources are the calls of fr fc's from matches, in fragment order.
@@ -78,6 +78,6 @@ func (fc *flowCard) callFinding(s *Site, flow *crossFlowPath, seen map[string]bo
 		How: "card", Resolution: s.Resolution, SiteKind: s.Kind, Callee: calleeOf(s),
 		Metadata: fillCard(c.Metadata, Env{}), Approx: append([]string{}, c.Lossy...), Card: &file, Caller: flow.anchor,
 		EndCol: pos.EndCol, EndLine: pos.EndLine, Constants: boundConstants(Env{}),
-		Flow: distinctSteps(flow.steps),
+		Flow: distinctSteps(flow.steps), FlowTruncated: flow.truncated,
 	}
 }
