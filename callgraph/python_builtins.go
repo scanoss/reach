@@ -44,6 +44,9 @@ var pythonBuiltinNames = map[string]bool{
 	"type": true, "vars": true, "zip": true,
 }
 
+// pythonFlowSinkBuiltins are the builtins that run code given as text.
+var pythonFlowSinkBuiltins = map[string]bool{"exec": true, "eval": true, "compile": true}
+
 // prunePythonBuiltinCalls drops the calls of Python builtins from the file's
 // declarations: `len(x)`, `isinstance(..)`, `ValueError(..)`. The parser
 // keys a bare name it cannot resolve under the caller's module, so a
@@ -53,7 +56,9 @@ var pythonBuiltinNames = map[string]bool{
 // binding layer) or the function binds (a parameter, a local, a nested def)
 // is not the builtin and is kept. Runs
 // after addPythonCallbackReferences, which reads `map(f, xs)` and its kin.
-func prunePythonBuiltinCalls(analysis *FileAnalysis, module *pythonBindingLayer) {
+// With flowSinks (WithFlowReturns), exec, eval and compile are kept as calls
+// of the builtins module, the sinks a data flow ends at.
+func prunePythonBuiltinCalls(analysis *FileAnalysis, module *pythonBindingLayer, flowSinks bool) {
 	shadowed := make(map[string]bool)
 	if module != nil {
 		for name := range module.names {
@@ -69,7 +74,11 @@ func prunePythonBuiltinCalls(analysis *FileAnalysis, module *pythonBindingLayer)
 		decl := &analysis.Functions[i]
 		kept := decl.Calls[:0]
 		for _, call := range decl.Calls {
-			if !pythonIsBuiltinCall(&call, analysis.PackagePath, decl, shadowed) {
+			switch {
+			case !pythonIsBuiltinCall(&call, analysis.PackagePath, decl, shadowed):
+				kept = append(kept, call)
+			case flowSinks && pythonFlowSinkBuiltins[call.Callee.Name]:
+				call.Callee.Package = "builtins"
 				kept = append(kept, call)
 			}
 		}
