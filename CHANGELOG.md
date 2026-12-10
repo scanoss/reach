@@ -9,6 +9,8 @@ pull requests.
 
 ### Added
 
+- cardmatch: `Assets.ReadsFlowTrees()` reports whether a loaded ruleset has flow cards, so a
+  caller builds flow trees (`callgraph.WithFlowReturns`) only for those rulesets.
 - cardmatch: `scanoss-cards/4` card files add `flow:` cards (Python and JavaScript/TypeScript),
   `first_of:` alternatives, `receiver: false` and TypeScript casts in argument patterns. A flow
   card this reader cannot run is skipped and listed in `Skipped()`; `/3` files match as before.
