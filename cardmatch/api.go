@@ -79,6 +79,12 @@ func Load(indexPath, cardsDir, rulesDir string, opts Options) (*Assets, error) {
 	return &Assets{index: index, cards: cards, opts: s}, nil
 }
 
+// ReadsFlowTrees reports whether matching reads the value flow trees a
+// fragment carries only when parsed with callgraph.WithFlowReturns.
+func (a *Assets) ReadsFlowTrees() bool {
+	return a.cards != nil && len(a.cards.flows) > 0
+}
+
 // Match is gomatch's run: the findings of the compiled index (minus the rules that have a hand
 // card) plus the cards', with metadata filled the way crypto-finder fills it. It also returns
 // the number of call sites looked at. A card or rule the matcher cannot evaluate is an error
