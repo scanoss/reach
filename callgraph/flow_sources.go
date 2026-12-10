@@ -3,7 +3,7 @@
 
 package callgraph
 
-// Under WithFlowReturns the Python parser extends ArgumentSources
+// Under WithFlowReturns the Python and Node parsers extend ArgumentSources
 // and ReturnSources with the nodes a cross-file card flow follows. A value
 // walk reads none of them: each is of a kind below, and a value walk skips
 // a node of these kinds, and all under it, as if it were absent.
@@ -12,7 +12,8 @@ package callgraph
 //     Value its text, Location its start); children are its RECEIVER, its
 //     positional arguments in order and, for a closure, what it returns
 //     (Flow.ReturnValue).
-//   - RECEIVER: the value a method is called on (one child).
+//   - RECEIVER: the value a method is called on (one child). In JavaScript
+//     and TypeScript also the last source of a method call's first argument.
 //   - OPERATION: a value built by an operator from its children:
 //     concatenation, an f-string or template, a list, a ternary; with
 //     DeclaredType "dict", a dict whose children are FIELD nodes, each a

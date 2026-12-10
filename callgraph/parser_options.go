@@ -28,7 +28,7 @@ func WithIncludeTests(include bool) ParserOption {
 	}
 }
 
-// WithFlowReturns makes the Python parser add to argument and return
+// WithFlowReturns makes the Python and Node parsers add to argument and return
 // sources the nodes a value-flow walk follows (flow_sources.go). Off by default.
 func WithFlowReturns(on bool) ParserOption {
 	return func(cfg *parserConfig) {

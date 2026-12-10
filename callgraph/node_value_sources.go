@@ -33,7 +33,17 @@ func (p *NodeParser) nodeArgumentSources(call *sitter.Node, count int) [][]Sourc
 		return sources
 	}
 	for i, arg := range args {
-		sources[i] = p.nodeValueSource(arg, 0)
+		if p.flowReturns {
+			p.flowB = &flowBuild{}
+		}
+		sources[i] = p.nodeTreeSources(arg, 0)
+	}
+	if p.flowReturns {
+		// The call's receiver sits with its first argument.
+		p.flowB = &flowBuild{}
+		if r := p.nodeFlowReceiver(call); r != nil {
+			sources[0] = append(sources[0][:len(sources[0]):len(sources[0])], *r)
+		}
 	}
 	return sources
 }

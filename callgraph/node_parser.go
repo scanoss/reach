@@ -64,6 +64,11 @@ type NodeParser struct {
 	// keys holds the keys of the file's functions that share one with
 	// another function of the module (node_function_keys.go).
 	keys *nodeFunctionKeys
+	// flowReturns records the value flow trees of calls and returns
+	// (WithFlowReturns, node_flow_sources.go).
+	flowReturns bool
+	flowCache   *nodeFlowScopes
+	flowB       *flowBuild
 }
 
 // NewNodeParser creates a parser for JavaScript, TypeScript, and TSX source files.
@@ -74,6 +79,7 @@ func NewNodeParser(opts ...ParserOption) *NodeParser {
 		typescript:   newTreeSitterParser(typescript.GetLanguage()),
 		tsx:          newTreeSitterParser(tsx.GetLanguage()),
 		includeTests: cfg.includeTests,
+		flowReturns:  cfg.flowReturns,
 	}
 }
 
@@ -85,7 +91,7 @@ func newTreeSitterParser(language *sitter.Language) *sitter.Parser {
 
 // CloneParser returns an independent parser for parallel directory parsing.
 func (p *NodeParser) CloneParser() Parser {
-	return NewNodeParser(WithIncludeTests(p.includeTests))
+	return NewNodeParser(WithIncludeTests(p.includeTests), WithFlowReturns(p.flowReturns))
 }
 
 // SubPackagePath constructs a child module path.
@@ -1083,7 +1089,11 @@ func nodeReturnedObjects(body *sitter.Node, src []byte, packagePath string, impo
 
 func (p *NodeParser) extractReturnSources(body *sitter.Node, src []byte, filePath, packagePath, owner string, imports nodeBindings, locals map[string]bool) []SourceNode {
 	if body.Type() != "statement_block" {
-		if source, ok := p.nodeReturnSource(body, src, filePath, packagePath, owner, imports, locals); ok {
+		source, ok := p.nodeReturnSource(body, src, filePath, packagePath, owner, imports, locals)
+		if p.flowReturns && p.values != nil {
+			return p.nodeFlowReturn(body, sourceIf(source, ok))
+		}
+		if ok {
 			return []SourceNode{source}
 		}
 		return nil
@@ -1102,7 +1112,10 @@ func (p *NodeParser) walkNodeReturnSources(node *sitter.Node, src []byte, filePa
 	}
 	if node.Type() == nodeReturnStatement {
 		if node.NamedChildCount() > 0 {
-			if source, ok := p.nodeReturnSource(node.NamedChild(0), src, filePath, packagePath, owner, imports, locals); ok {
+			source, ok := p.nodeReturnSource(node.NamedChild(0), src, filePath, packagePath, owner, imports, locals)
+			if p.flowReturns && p.values != nil {
+				*sources = append(*sources, p.nodeFlowReturn(node.NamedChild(0), sourceIf(source, ok))...)
+			} else if ok {
 				*sources = append(*sources, source)
 			}
 		}
@@ -1137,6 +1150,14 @@ func (p *NodeParser) nodeReturnSource(expr *sitter.Node, src []byte, filePath, p
 		return SourceNode{Type: sourceNodeValue, Value: expr.Content(src), Location: location}, true
 	}
 	return SourceNode{}, false
+}
+
+// sourceIf is source when ok, else nil.
+func sourceIf(source SourceNode, ok bool) *SourceNode {
+	if !ok {
+		return nil
+	}
+	return &source
 }
 
 func nodeParameters(node *sitter.Node, src []byte) []FunctionParameter {
