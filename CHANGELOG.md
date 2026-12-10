@@ -78,6 +78,16 @@ pull requests.
 
 ### Fixed
 
+- callgraph: a Node package whose "exports" sends `require` to a bundle in dist/ and `default`
+  to its sources, and whose "main" lies in dist/, published the bundle as its entry, so
+  `require('axios')`, `import axios from 'axios'` and `axios.get(..)` reached nothing under
+  `axios/lib/` (axios 1.x). The client's and the mining service's skip patterns read dist/
+  when the manifest loads from it (`skip.NodeEntryBuiltOutput`), which node-20's entry choice
+  had assumed skipped. The first condition target outside the built output that the build
+  parsed is the entry now; `skip.InBuiltOutput` reports a package-relative path in dist/ or
+  build/. Mining-time: Node graph algorithm id graph-algo-node-21 (re-mine npm graphs). Found
+  by the npm executable oracle (6 axios false negatives, GHSA-jqh4-m9w3-8hp9 and
+  GHSA-xj6q-8x83-jv6g).
 - callgraph: a C++ function handed to a constructor has a caller (graph-algo-cpp-9). `new
   T(f, d)`, `new T{f}`, `T{f}` and `T t(f, d)` (which tree-sitter reads as a function
   declaration) dropped the reference, so a handler a thread pool runs from `new

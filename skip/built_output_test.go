@@ -250,3 +250,18 @@ func TestBuiltOutputOnlySourceAbstainsWhenTheWalkCannotFinish(t *testing.T) {
 		}
 	})
 }
+
+func TestInBuiltOutput(t *testing.T) {
+	for rel, want := range map[string]bool{
+		"./dist/node/axios.cjs": true,
+		"build/index.js":        true,
+		"./index.js":            false,
+		"lib/dist.js":           false,
+		"src/dist/x.js":         false,
+		"dist":                  false,
+	} {
+		if got := InBuiltOutput(rel); got != want {
+			t.Errorf("InBuiltOutput(%q) = %v, want %v", rel, got, want)
+		}
+	}
+}

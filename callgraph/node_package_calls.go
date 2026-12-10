@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/scanoss/reach/callgraph/contracts"
+	"github.com/scanoss/reach/skip"
 )
 
 // nodeExportConditions are the package.json "exports" conditions that hold
@@ -274,16 +275,18 @@ func nodeParsedPackageEntry(dir, subpath string, parsed map[string]bool) string 
 }
 
 // nodeParsedTarget is the source file of the first of targets the build
-// parsed, else of the first that names one.
+// parsed outside the package's built output, else of the first it parsed,
+// else of the first that names one. A build that reads dist/ because the
+// manifest loads from it (skip.NodeEntryBuiltOutput: axios's "main" is
+// dist/node/axios.cjs) parses the bundle too, but a later condition naming
+// the sources it was bundled from (`default` is ./index.js) is the same code
+// under the names its own modules and the cards use.
 func nodeParsedTarget(dir string, targets []string, parsed map[string]bool) string {
-	first := ""
+	first, firstParsed := "", ""
 	for _, target := range targets {
 		file := nodeSourceFile(dir, target)
 		if file == "" {
 			continue
-		}
-		if parsed[filepath.Clean(file)] {
-			return file
 		}
 		if first == "" {
 			first = file
@@ -291,6 +294,18 @@ func nodeParsedTarget(dir string, targets []string, parsed map[string]bool) stri
 		if parsed == nil {
 			break
 		}
+		if !parsed[filepath.Clean(file)] {
+			continue
+		}
+		if !skip.InBuiltOutput(target) {
+			return file
+		}
+		if firstParsed == "" {
+			firstParsed = file
+		}
+	}
+	if firstParsed != "" {
+		return firstParsed
 	}
 	return first
 }
