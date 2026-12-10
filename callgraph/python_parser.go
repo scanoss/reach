@@ -21,6 +21,9 @@ import (
 type PythonParser struct {
 	parser       *sitter.Parser
 	includeTests bool
+	flowReturns  bool
+	flowCache    *pyFlowScopes
+	flowB        *flowBuild
 	anchors      callAnchors
 	// visits, when non-nil, counts every node visited by this parser
 	// instance's recursive walkers (D4, python-parser-parity-2). Always nil
@@ -330,13 +333,13 @@ func NewPythonParser(opts ...ParserOption) *PythonParser {
 	cfg := newParserConfig(opts)
 	p := sitter.NewParser()
 	p.SetLanguage(python.GetLanguage())
-	return &PythonParser{parser: p, includeTests: cfg.includeTests}
+	return &PythonParser{parser: p, includeTests: cfg.includeTests, flowReturns: cfg.flowReturns}
 }
 
 // CloneParser returns an independent PythonParser with the same configuration,
 // for concurrent use (tree-sitter parsers are not reentrant).
 func (p *PythonParser) CloneParser() Parser {
-	return NewPythonParser(WithIncludeTests(p.includeTests))
+	return NewPythonParser(WithIncludeTests(p.includeTests), WithFlowReturns(p.flowReturns))
 }
 
 // IsLayoutDir implements LayoutDirNamer: a `src` or `lib` directory that is
@@ -1953,6 +1956,13 @@ func (p *PythonParser) parseFunctionDef(node *sitter.Node, src []byte, filePath,
 
 	if body != nil {
 		decl.Calls = p.resolvePythonPendingCalls(scope, attrs, src, filePath, analysis, fw)
+		if p.flowReturns && scope != nil {
+			p.flowB = &flowBuild{}
+			decl.ReturnSources = p.pythonFlowReturns(body, &pyFlowCtx{src: src, filePath: filePath, analysis: analysis, fw: fw, bindings: pythonBindings{
+				layer: scope.locals, attrs: attrs, staticMethod: scope.staticMethod, selfAlias: scope.selfAlias, bases: scope.bases,
+				className: scope.className, varTypes: scope.varTypes, locals: &scope.sources, classNames: fw.classNames,
+			}})
+		}
 		decl.ConstantRefs = p.resolvePythonConstantRefs(scope, attrs, src, filePath, analysis, fw, false)
 		decl.AttributeStores = p.resolvePythonAttributeStores(scope, attrs, src, filePath, analysis, fw)
 		decl.Declarations, decl.Casts = resolvePythonDeclarations(scope, src, analysis)
@@ -2061,7 +2071,8 @@ func (p *PythonParser) processClass(node *sitter.Node, src []byte, filePath, pac
 	if getters := pythonConstructorGetters(node, body, src, filePath); len(getters) > 0 {
 		for i := first; i < len(analysis.Functions); i++ {
 			if getter, ok := getters[analysis.Functions[i].ID.Name]; ok && analysis.Functions[i].ID.Type == className {
-				analysis.Functions[i].ReturnSources = []SourceNode{getter}
+				// A flow's returns stay with the getter, which a value walk reads.
+				analysis.Functions[i].ReturnSources = append(analysis.Functions[i].ReturnSources, getter)
 			}
 		}
 	}
@@ -3170,10 +3181,11 @@ const pythonArgProvenanceMaxDepth = 4
 // convention.
 func (p *PythonParser) pythonArgumentSources(node *sitter.Node, src []byte, filePath string, analysis *FileAnalysis, bindings pythonBindings, fw *pythonFileWalk, depth int) [][]SourceNode {
 	p.countVisit()
+	c := &pyFlowCtx{src: src, filePath: filePath, analysis: analysis, bindings: bindings, fw: fw}
 	argList := pythonArgumentListChild(node)
 	if argList == nil {
 		if gen := pythonGeneratorArgument(node); gen != nil {
-			return [][]SourceNode{p.pythonArgumentSourceFor(gen, src, filePath, analysis, bindings, fw, depth)}
+			return [][]SourceNode{p.pythonSlotSources(gen, c, depth)}
 		}
 		return nil
 	}
@@ -3186,10 +3198,19 @@ func (p *PythonParser) pythonArgumentSources(node *sitter.Node, src []byte, file
 		// A comment is no argument: skipping it keeps the sources
 		// index-parallel to Arguments.
 		if arg := argList.NamedChild(i); arg.Type() != pythonNodeComment {
-			sources = append(sources, p.pythonArgumentSourceFor(arg, src, filePath, analysis, bindings, fw, depth))
+			sources = append(sources, p.pythonSlotSources(arg, c, depth))
 		}
 	}
 	return sources
+}
+
+// pythonSlotSources is the sources of one argument; a call's own argument
+// starts a new flow budget.
+func (p *PythonParser) pythonSlotSources(arg *sitter.Node, c *pyFlowCtx, depth int) []SourceNode {
+	if p.flowReturns && depth == 0 {
+		p.flowB = &flowBuild{}
+	}
+	return p.pythonTreeSources(arg, c, depth)
 }
 
 // pythonNameLocallyShadowed reports whether name is bound in the call's
@@ -3300,6 +3321,10 @@ func (p *PythonParser) pythonCallResultSource(argNode *sitter.Node, src []byte, 
 	}
 	for _, s := range nestedCall.ArgumentSources {
 		sn.SourceNodes = append(sn.SourceNodes, s...)
+	}
+	if p.flowReturns {
+		c := &pyFlowCtx{src: src, filePath: filePath, analysis: analysis, bindings: bindings, fw: fw}
+		p.pythonFlowCall(argNode, &sn, c, depth)
 	}
 	return []SourceNode{sn}
 }

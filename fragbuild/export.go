@@ -214,6 +214,9 @@ func sourcesAreObjectReferences(nodes []callgraph.SourceNode, depth int) bool {
 	}
 	for i := range nodes {
 		node := &nodes[i]
+		if callgraph.FlowOnly(node.Type) {
+			continue // a node only a flow reads
+		}
 		if node.Type == SourceNodeTypeCallResult {
 			if node.CallTarget != nil && strings.HasSuffix(FullFunctionName(*node.CallTarget), ".<init>") {
 				return true
@@ -596,6 +599,9 @@ func resolveSimpleCallgraphSourceValue(nodes []callgraph.SourceNode) (string, bo
 	var resolved string
 	for i := range nodes {
 		node := &nodes[i]
+		if callgraph.FlowOnly(node.Type) {
+			continue // a node only a flow reads
+		}
 		if _, runtime := node.RuntimeSource(); runtime {
 			return "", false
 		}
@@ -642,7 +648,10 @@ func NormalizeValue(value string) string {
 	return value
 }
 
+// cloneCallgraphSourceNodes deep-copies nodes as a value walk reads them:
+// without the nodes only a flow reads.
 func cloneCallgraphSourceNodes(nodes []callgraph.SourceNode) []callgraph.SourceNode {
+	nodes = callgraph.ValueSources(nodes)
 	if len(nodes) == 0 {
 		return nil
 	}

@@ -262,7 +262,7 @@ func pythonConstructionArguments(list *sitter.Node, sources [][]SourceNode, src 
 	for i := 0; i < int(list.NamedChildCount()); i++ {
 		var arg ctorArgument
 		if i < len(sources) {
-			arg.sources = sources[i]
+			arg.sources = ValueSources(sources[i])
 		}
 		switch child := list.NamedChild(i); child.Type() {
 		case goNodeComment:

@@ -80,10 +80,14 @@ func foldConstructorGetterNodes(graph *CallGraph, nodes []SourceNode) []SourceNo
 // source is a parameter of ctor assigned inside ctor's body. Parsers emit that
 // shape only for a field no other code writes.
 func constructorFieldParameter(method, ctor *FunctionDecl) (field, param SourceNode, ok bool) {
-	if method == nil || ctor == nil || len(method.ReturnSources) != 1 {
+	if method == nil || ctor == nil {
 		return SourceNode{}, SourceNode{}, false
 	}
-	field = method.ReturnSources[0]
+	returns := ValueSources(method.ReturnSources)
+	if len(returns) != 1 {
+		return SourceNode{}, SourceNode{}, false
+	}
+	field = returns[0]
 	if field.Type != sourceNodeField || len(field.SourceNodes) != 1 {
 		return SourceNode{}, SourceNode{}, false
 	}

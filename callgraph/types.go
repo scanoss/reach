@@ -680,6 +680,9 @@ type SourceGuard struct {
 type SourceLocation struct {
 	FilePath string
 	Line     int
+	// Column is the 1-based start column of a call, set under
+	// WithFlowReturns only.
+	Column int
 }
 
 // FileAnalysis contains all extracted information from a single source file.
