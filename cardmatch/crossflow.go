@@ -59,6 +59,7 @@ type crossFlowData struct {
 	callee  map[*Site]string
 	returns map[string][]*SourceNode
 	paths   map[crossFlowKey][]crossFlowPath
+	sinks   map[*OMap]*sinkSet // by flows_to target, when its sinks are the same for every source
 	// kb is the ecosystem's installed contracts: its returned parameters.
 	// tolerant looks contracts up as Python does, by any arity.
 	kb       *contracts.KnowledgeBase
@@ -77,33 +78,31 @@ type crossFlowData struct {
 	siteFor  func(fn string, n *SourceNode, line int) *Site
 	table    *flowThrough
 
+	// Built on the first trace (index): byCaller's calls by where they are
+	// written, and those storing an argument into a (function, local).
+	at     map[siteAt][]*Site
+	stores map[string][]*Site
 	// reach: each function with every function it calls (calledFrom).
 	reach map[string]map[string]bool
 	calls map[string][]string // the functions each function calls
 }
 
-// sitesAt are the calls of byCaller written at file, line and col.
-func (d *crossFlowData) sitesAt(file string, line, col int) []*Site {
-	var out []*Site
-	for _, sites := range d.byCaller {
+// index builds the trace's lookups of byCaller once.
+func (d *crossFlowData) index() {
+	if d.at != nil {
+		return
+	}
+	d.at, d.stores = map[siteAt][]*Site{}, map[string][]*Site{}
+	for fn, sites := range d.byCaller {
 		for _, s := range sites {
-			if s.File == file && s.Line == line && s.Col == col {
-				out = append(out, s)
+			k := siteAt{s.File, s.Line, s.Col}
+			d.at[k] = append(d.at[k], s)
+			if d.table.storesArgs(s) != nil {
+				pk := pairKey(fn, receiverName(s))
+				d.stores[pk] = append(d.stores[pk], s)
 			}
 		}
 	}
-	return out
-}
-
-// stores are the calls of fn that store an argument into its local v.
-func (d *crossFlowData) stores(fn, v string) []*Site {
-	var out []*Site
-	for _, s := range d.byCaller[fn] {
-		if d.table.storesArgs(s) != nil && receiverName(s) == v {
-			out = append(out, s)
-		}
-	}
-	return out
 }
 
 type crossFlowKey struct {
@@ -129,6 +128,7 @@ func newCrossFlowData(frag *FragmentJSON, incoming map[string][]*Site) *crossFlo
 		callee:  map[*Site]string{},
 		returns: map[string][]*SourceNode{},
 		paths:   map[crossFlowKey][]crossFlowPath{},
+		sinks:   map[*OMap]*sinkSet{},
 		defs:    map[string]FlowStep{},
 	}
 	for key, sites := range incoming {
@@ -279,38 +279,82 @@ func (fr *Frag) crossFlowsTo(site *Site, target *OMap, env Env) bool {
 		return len(fr.crossFlow.paths[k]) > 0
 	}
 	sanitized := func(s *Site) bool { return sanitizers != nil && fr.anyMatch(sanitizers, s, env) }
-	var sinks []flowSink
-	for _, t := range fr.Sites {
-		if t.Kind == "internal" || t.Kind == siteRead {
-			continue
+	set := fr.crossFlow.sinks[target]
+	if set == nil {
+		set = &sinkSet{sanitized: sanitized}
+		for _, t := range fr.Sites {
+			if t.Kind == "internal" || t.Kind == siteRead {
+				continue
+			}
+			if p := t.Params[argIndex(key, t.Arity, t.Positional, fr.Python)]; p != nil && fr.anyMatch(to, t, env) {
+				set.sinks = append(set.sinks, flowSink{t: t, arg: p.flow})
+			}
 		}
-		if p := t.Params[argIndex(key, t.Arity, t.Positional, fr.Python)]; p != nil && fr.anyMatch(to, t, env) {
-			sinks = append(sinks, flowSink{t: t, arg: p.flow})
+		if envFree(to) && envFree(sanitizers) {
+			// Neither reads a metavariable: the sinks are the same for every source.
+			set.shared = true
+			fr.crossFlow.sinks[target] = set
 		}
 	}
-	found := fr.traceSinks(site, sinks, sanitized)
+	found := fr.traceSinks(site, set)
 	fr.crossFlow.paths[k] = found
 	return len(found) > 0
 }
 
-// flowSink is one call a cross-file flow may end at, and the argument it
-// takes.
-type flowSink struct {
-	t   *Site
-	arg *SourceNode // the value flow tree of the argument
+// sinkSet are the calls a flows_to target or consumer takes the value at,
+// with the calls that end its trace.
+type sinkSet struct {
+	sinks     []flowSink
+	sanitized func(*Site) bool
+	shared    bool // kept for every source: worth a free trace per sink
 }
 
-// traceSinks are the flows from source to each of sinks but the source
-// itself. A call sanitized accepts ends a trace.
-func (fr *Frag) traceSinks(source *Site, sinks []flowSink, sanitized func(*Site) bool) []crossFlowPath {
+// flowSink is one call a cross-file flow may end at, and the argument it
+// takes. free is its trace run with no source, once a second source asks
+// for it.
+type flowSink struct {
+	t     *Site
+	arg   *SourceNode // the value flow tree of the argument
+	asked bool
+	free  *freeTrace
+}
+
+// freeTrace is a sink's trace with no source: its flows (a cut one at
+// most) and the calls it passed where a source would have ended it. A
+// source it never passed gets these flows: its own trace walks the same.
+type freeTrace struct {
+	paths   []crossFlowPath
+	reached map[siteAt]bool
+}
+
+// siteAt is where a call is written, as the trace tells the source apart.
+type siteAt struct {
+	file      string
+	line, col int
+}
+
+// traceSinks are the flows from source to each sink of set but the source itself.
+func (fr *Frag) traceSinks(source *Site, set *sinkSet) []crossFlowPath {
 	var found []crossFlowPath
-	for i := range sinks {
-		k := &sinks[i]
+	at := siteAt{source.File, source.Line, source.Col}
+	for i := range set.sinks {
+		k := &set.sinks[i]
 		if k.t == source {
 			continue
 		}
-		x := &crossFlow{fr: fr, d: fr.crossFlow, source: source, onPath: map[pathKey]bool{}, sanitized: sanitized}
-		for _, p := range x.trace(k.t, k.arg) {
+		if k.free == nil && set.shared && k.asked {
+			x := &crossFlow{fr: fr, d: fr.crossFlow, onPath: map[pathKey]bool{}, sanitized: set.sanitized, reached: map[siteAt]bool{}}
+			k.free = &freeTrace{paths: x.trace(k.t, k.arg), reached: x.reached}
+		}
+		var paths []crossFlowPath
+		if k.free != nil && !k.free.reached[at] {
+			paths = k.free.paths
+		} else {
+			k.asked = true
+			x := &crossFlow{fr: fr, d: fr.crossFlow, source: source, onPath: map[pathKey]bool{}, sanitized: set.sanitized}
+			paths = x.trace(k.t, k.arg)
+		}
+		for _, p := range paths {
 			if !p.truncated {
 				found = append(found, p)
 				continue
@@ -369,11 +413,44 @@ func (fr *Frag) calledFrom(fn string) map[string]bool {
 	return set
 }
 
+// envKeys are the call and value pattern keys that read or bind a metavariable.
+var envKeys = setOf("var", "bind", "assigned", "bind_method", "when", "flows_to")
+
+// envFree reports whether pattern pat matches a call the same in every
+// environment: it neither binds nor reads a metavariable.
+func envFree(pat any) bool {
+	switch v := pat.(type) {
+	case *OMap:
+		if v == nil {
+			return true
+		}
+		for i, k := range v.Keys {
+			if ks, ok := k.(string); ok && envKeys[ks] || !envFree(v.Vals[i]) {
+				return false
+			}
+		}
+	case []any:
+		for _, x := range v {
+			if !envFree(x) {
+				return false
+			}
+		}
+	case string:
+		for i := 0; i+1 < len(v); i++ {
+			if v[i] == '$' && (isIdentByte(v[i+1]) || v[i+1] == '{') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // trace is the flows from x's source to sink t's argument arg, one per
 // outermost function. A trace a cap cut before any source is reached is one
 // truncated flow with every cut: the sink is reported, not known to be
 // reached nor not.
 func (x *crossFlow) trace(t *Site, arg *SourceNode) []crossFlowPath {
+	x.d.index()
 	var found []crossFlowPath
 	var cuts [][]FlowStep
 	sink := FlowStep{File: t.File, Line: t.Line, Kind: "sink", Caller: t.Caller}
@@ -472,6 +549,7 @@ type crossFlow struct {
 	onPath    map[pathKey]bool
 	visited   int
 	calls     []*Site
+	reached   map[siteAt]bool // a trace with no source: the calls a source would have ended it at
 }
 
 type flows = [][]FlowStep
@@ -682,7 +760,7 @@ func (x *crossFlow) variable(n *SourceNode, fn string, at *Site, hops int, k str
 				out = append(out, x.site(s, nil, hops, k)...)
 			}
 		}
-		for _, s := range x.d.stores(owner, n.Name) {
+		for _, s := range x.d.stores[pk] {
 			for _, p := range x.d.table.storesArgs(s) {
 				out = append(out, x.argument(p, owner, s, hops, k)...)
 			}
@@ -739,7 +817,7 @@ func (x *crossFlow) callResult(n *SourceNode, fn string, at *Site, hops int, k s
 	file, line := x.place(n, at, fn)
 	var sites []*Site
 	if n.Location != nil && n.Location.Col > 0 {
-		sites = namedSites(x.d.sitesAt(file, n.Location.Line, n.Location.Col), n)
+		sites = namedSites(x.d.at[siteAt{file, n.Location.Line, n.Location.Col}], n)
 	}
 	if len(sites) == 0 {
 		if s := x.d.siteFor(fn, n, line); s != nil {
@@ -830,7 +908,9 @@ func (x *crossFlow) site(s *Site, n *SourceNode, hops int, k string) flows {
 	if !x.budget(hops) {
 		return cut(s.File, s.Line, s.Caller)
 	}
-	if s == x.source || s.File == x.source.File && s.Line == x.source.Line && s.Col == x.source.Col {
+	if x.source == nil {
+		x.reached[siteAt{s.File, s.Line, s.Col}] = true
+	} else if s == x.source || s.File == x.source.File && s.Line == x.source.Line && s.Col == x.source.Col {
 		return flows{{{File: x.source.File, Line: x.source.Line, Kind: "source", Caller: x.source.Caller}}}
 	}
 	if x.sanitized(s) {
