@@ -140,6 +140,68 @@ int main(void) { char d[4]; return DEC("x", d); }
 	chainTo(t, v, "myapp/src.main", "lz4/lib.LZ4_decompress_safe", "lz4/lib/lz4.c.LZ4_decompress_generic")
 }
 
+// A call written through an object-like macro that aliases a library
+// function (libavc's svc fuzzer: `#define ivd_api_function
+// isvcd_api_function`) calls that function, from C and from C++.
+func TestNativeLinkThroughAnAliasMacro(t *testing.T) {
+	src := `#include "lz4.h"
+#define decode LZ4_decompress_safe
+int main(void) { char d[4]; return decode("x", d, 1, 4); }
+`
+	t.Run("c", func(t *testing.T) {
+		v := verdictOf(t, nativeVerdicts(t, map[string]string{"src/main.c": src}, map[ComponentKey]map[string]string{lz4Key: lz4Lib}, lz4Card(t)), "CVE-2021-3520")
+		if v.Verdict != Reachable {
+			t.Fatalf("verdict %s (%s), want reachable; %+v", v.Verdict, v.Reason, v)
+		}
+		chainTo(t, v, "myapp/src.main", "lz4/lib.LZ4_decompress_safe", "lz4/lib/lz4.c.LZ4_decompress_generic")
+	})
+	t.Run("cpp", func(t *testing.T) {
+		appExport, appDir := buildNativeExport(t, "cpp", nativeAppModule, map[string]string{"src/main.cpp": src})
+		macros, err := cpreproc.FunctionMacrosInDir(appDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lib, _ := buildNativeExport(t, "c", "lz4", lz4Lib)
+		v := only(t, mustAnalyze(t, Input{
+			Dependencies: []appreach.Dependency{{Purl: lz4Key.Purl, Version: lz4Key.Version, Direct: true}},
+			Fragments:    map[ComponentKey]Fragment{lz4Key: lib.ToFragment(lz4Key)},
+			CallSites:    &appExport,
+			Cards:        &CardSet{Cards: []*Card{lz4Card(t)}},
+			NativeMacros: macros,
+		}))
+		if v.Verdict != Reachable {
+			t.Fatalf("verdict %s (%s), want reachable; %+v", v.Verdict, v.Reason, v)
+		}
+	})
+}
+
+// A C card's conditions name a library function by its link name, the way
+// its targets do: the arg_value and call_present conditions read the call
+// the application makes (LZ4_decompress_safe(s, d, 1, 4)) instead of finding
+// no function of that name.
+func TestNativeConditionsResolveByLinkName(t *testing.T) {
+	app := map[string]string{
+		"src/main.c": `#include "lz4.h"
+int main(void) { char d[4]; return LZ4_decompress_safe("x", d, 1, 4); }
+`,
+	}
+	idx := 3
+	withConditions := func(id string, cond *Condition) *Card {
+		c := *lz4Card(t)
+		c.Advisory, c.RuleID, c.Conditions = id, RuleIDPrefix+id, cond
+		return &c
+	}
+	r := nativeVerdicts(t, app, map[ComponentKey]map[string]string{lz4Key: lz4Lib},
+		withConditions("CVE-TEST-ARG-MET", &Condition{ArgValue: &ArgValue{Target: "LZ4_decompress_safe", Index: &idx, Keyword: "maxDecompressedSize", In: []string{"4"}}}),
+		withConditions("CVE-TEST-ARG-NOT-MET", &Condition{ArgValue: &ArgValue{Target: "LZ4_decompress_safe", Index: &idx, Keyword: "maxDecompressedSize", In: []string{"65536"}}}),
+		withConditions("CVE-TEST-CALL", &Condition{CallPresent: "LZ4_decompress_safe"}))
+	for id, want := range map[string]Verdict{"CVE-TEST-ARG-MET": Reachable, "CVE-TEST-ARG-NOT-MET": Unreachable, "CVE-TEST-CALL": Reachable} {
+		if v := verdictOf(t, r, id); v.Verdict != want {
+			t.Errorf("%s: verdict %s (%s), want %s; conditions %+v", id, v.Verdict, v.Reason, want, v.Conditions)
+		}
+	}
+}
+
 // Two component copies define inflate: a linker would pick one by link
 // order, which the source cannot tell, so a finding the application reaches
 // only through that call is unknown (ambiguous_symbol). A symbol only one

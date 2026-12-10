@@ -16,7 +16,9 @@ import (
 // (`#define NAME(params) body`): each name maps to the identifiers its body
 // calls, in order, without the parameters. A call written through such a
 // macro is a call to the macro's name in the graph; the stitch expands it one
-// level with this index (graphfrag StitchOptions.NativeMacros). Object-like
+// level with this index (graphfrag StitchOptions.NativeMacros). An
+// object-like macro whose body is one identifier (`#define api isvcd_api`)
+// is an alias: a call through it calls that identifier. Other object-like
 // macros, token pasting and stringizing are not read.
 func FunctionMacros(src string) map[string][]string {
 	out := map[string][]string{}
@@ -47,6 +49,7 @@ func FunctionMacrosInDir(dir string) (map[string][]string, error) {
 
 var (
 	defineRe = regexp.MustCompile(`^\s*#\s*define\s+([A-Za-z_]\w*)\(([^)]*)\)(.*)$`)
+	aliasRe  = regexp.MustCompile(`^\s*#\s*define\s+([A-Za-z_]\w*)\s+([A-Za-z_]\w*)\s*$`)
 	calledRe = regexp.MustCompile(`([A-Za-z_]\w*)\s*\(`)
 )
 
@@ -65,6 +68,10 @@ func addFunctionMacros(out map[string][]string, src string) {
 		for strings.HasSuffix(line, "\\") && i+1 < len(lines) {
 			i++
 			line = strings.TrimSuffix(line, "\\") + " " + lines[i]
+		}
+		if a := aliasRe.FindStringSubmatch(stripComments(line)); a != nil {
+			addAlias(out, a[1], a[2])
+			continue
 		}
 		m := defineRe.FindStringSubmatch(line)
 		if m == nil {
@@ -86,6 +93,28 @@ func addFunctionMacros(out map[string][]string, src string) {
 			out[name] = nil
 		}
 	}
+}
+
+// addAlias records `#define name target` as a macro calling target. A
+// keyword or a type word (`#define INLINE inline`, `#define BOOL int`) calls
+// nothing and is skipped.
+func addAlias(out map[string][]string, name, target string) {
+	if name == target || cKeywords[target] || cTypeWords[target] || slices.Contains(out[name], target) {
+		return
+	}
+	out[name] = append(out[name], target)
+}
+
+// cTypeWords are the C and C++ keywords an object-like macro aliases that
+// name no function.
+var cTypeWords = map[string]bool{
+	"inline": true, "__inline": true, "__inline__": true, "static": true, "extern": true,
+	"const": true, "volatile": true, "register": true, "restrict": true, "__restrict": true,
+	"void": true, "char": true, "short": true, "int": true, "long": true, "float": true,
+	"double": true, "signed": true, "unsigned": true, "bool": true, "_Bool": true,
+	"struct": true, "union": true, "enum": true, "class": true, "typename": true,
+	"constexpr": true, "noexcept": true, "virtual": true, "explicit": true, "auto": true,
+	"nullptr": true, "true": true, "false": true, "NULL": true,
 }
 
 // stripComments drops /* */ and // comments from one logical line.
