@@ -40,6 +40,7 @@ var (
 	flowThroughOnce sync.Once
 	flowThroughErr  error
 	flowThroughPy   *flowThrough
+	flowThroughJS   *flowThrough
 )
 
 // pythonFlowThrough is the Python table; it panics on a malformed embedded
@@ -52,9 +53,20 @@ func pythonFlowThrough() *flowThrough {
 	return flowThroughPy
 }
 
+// javascriptFlowThrough is the JavaScript and TypeScript table.
+func javascriptFlowThrough() *flowThrough {
+	loadFlowThroughs()
+	if flowThroughErr != nil {
+		panic(flowThroughErr)
+	}
+	return flowThroughJS
+}
+
 func loadFlowThroughs() {
 	flowThroughOnce.Do(func() {
-		flowThroughPy, flowThroughErr = loadFlowThrough("flows/python.yaml")
+		if flowThroughPy, flowThroughErr = loadFlowThrough("flows/python.yaml"); flowThroughErr == nil {
+			flowThroughJS, flowThroughErr = loadFlowThrough("flows/javascript.yaml")
+		}
 	})
 }
 

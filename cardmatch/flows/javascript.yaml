@@ -1,0 +1,32 @@
+# Library calls a cross-file flow passes through, JavaScript and TypeScript.
+# Argument positions start at 0.
+
+# Calls whose result carries the value of the arguments listed.
+returns:
+  - {call: JSON.parse, args: [0]}
+  - {call: Promise.all, args: [0]}
+  - {call: Promise.allSettled, args: [0]}
+  - {call: Promise.resolve, args: [0]}
+  - {call: JSON.stringify, args: [0]}
+  - {call: Array.from, args: [0]}
+  - {call: Object.values, args: [0]}
+  - {call: Object.assign, args: [all]}
+  - {call: Buffer.from, args: [0]}
+  - {call: decodeURIComponent, args: [0]}
+  - {call: path.join, args: [all]}
+  - {call: util.format, args: [all]}
+  # Methods of any receiver; the receiver's own value is followed anyway.
+  - {method: concat, args: [all]}
+  - {method: replace, args: [1]}
+  - {method: replaceAll, args: [1]}
+
+# Methods that store the value of the arguments listed in their receiver.
+stores:
+  - {method: push, args: [all]}
+  - {method: unshift, args: [all]}
+  - {method: set, args: [1]}
+  - {method: add, args: [0]}
+  - {method: write, args: [0]}
+
+# Globals whose result carries their arguments, read from the expression text.
+builtins: [String, Array, Object, structuredClone]

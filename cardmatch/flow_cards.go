@@ -29,7 +29,11 @@ func matchFlows(flows []*flowCard, fr *Frag) []*Finding {
 			out = append(out, fc.callFindings(s, fr, seen)...)
 		}
 	}
-	return dropCoveredTruncated(out)
+	out = dropCoveredTruncated(out)
+	if fr.Node {
+		out = dropSubmatches(out)
+	}
+	return out
 }
 
 // callSources are the calls of fr fc's from matches, in fragment order.

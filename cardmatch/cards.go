@@ -783,6 +783,9 @@ func mCall(patAny any, expr Expr, env Env, fr *Frag) iter.Seq[Env] { //nolint:fu
 		switch {
 		case site != nil:
 			method, cls, arity, positional = site.Method, site.receiverClass(), site.Arity, site.Positional
+			if site.node != nil && site.node.unbound {
+				cls = "" // a JavaScript call bound to no import: its class is the caller's own module
+			}
 			recvText = fr.receiverText(site)
 			assigned = site.AssignedVar
 			if assigned == "" {
@@ -850,9 +853,10 @@ func mCall(patAny any, expr Expr, env Env, fr *Frag) iter.Seq[Env] { //nolint:fu
 				}
 				e = e.withGroups(g)
 			}
-			if t.Type != "" && site != nil && (site.receiverless() || site.delegation()) {
-				// A typed call is not one written without a receiver, and
-				// `new T` is not a `this(...)` / `super(...)` delegation.
+			if t.Type != "" && site != nil && (site.receiverless() && !(fr.Node && cls != "") || site.delegation()) {
+				// A typed call is not one written without a receiver, but
+				// for a JavaScript function imported by name, and `new T` is
+				// not a `this(...)` / `super(...)` delegation.
 				continue
 			}
 			if t.Type != "" && fr.Go && cls != t.Type && goShortClass(cls) != t.Type {

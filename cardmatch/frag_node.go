@@ -144,6 +144,7 @@ func newNodeFrag(frag *FragmentJSON) *Frag {
 			sort.SliceStable(sites, func(i, j int) bool { return startBefore(sites[i], sites[j]) })
 		}
 	}
+	fr.newCrossFlow = func() *crossFlowData { return newNodeCrossFlowData(frag, fr) }
 	return fr
 }
 

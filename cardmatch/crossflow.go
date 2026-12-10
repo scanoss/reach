@@ -70,6 +70,7 @@ type crossFlowData struct {
 	// calls of each function (internal ones included), the calls bound to
 	// each (function, local), each function's parameters, and the call a
 	// call's text names when none is written where its tree places it.
+	js       bool
 	byCaller map[string][]*Site
 	varSites map[string][]*Site
 	params   map[string][]string
@@ -648,9 +649,13 @@ func (x *crossFlow) place(n *SourceNode, at *Site, fn string) (string, int) {
 	return file, line
 }
 
-// scopes are the functions a local read in fn may belong to.
+// scopes are the functions a local read in fn may belong to: fn, and for
+// JavaScript the functions it is nested in.
 func (x *crossFlow) scopes(fn string) []string {
-	return []string{fn}
+	if !x.d.js {
+		return []string{fn}
+	}
+	return append([]string{fn}, x.fr.NodeData.enclosingFunctions(fn)...)
 }
 
 // variable: the flows by which local n holds the source's result: each
@@ -851,6 +856,10 @@ func (x *crossFlow) site(s *Site, n *SourceNode, hops int, k string) flows {
 		}
 	}
 	var out flows
+	if x.d.js {
+		// xs.map(fn), p.then(fn): the result holds what fn returns.
+		out = append(out, x.jsCallbackReturns(s, hops, k)...)
+	}
 	for _, p := range x.d.returnsArgs(s) {
 		// json.loads(text), re.findall(p, text): the result carries text.
 		out = append(out, x.argument(p, s.Caller, s, hops, "")...)
@@ -876,6 +885,9 @@ func (x *crossFlow) site(s *Site, n *SourceNode, hops int, k string) flows {
 }
 
 func (x *crossFlow) stringLiteral(text string) (string, bool) {
+	if x.d.js {
+		return jsStringLiteral(text)
+	}
 	return pyStringLiteral(text)
 }
 
@@ -903,8 +915,13 @@ func (x *crossFlow) parameter(name string, idx int, fn string, hops int, k strin
 		x.calls = x.calls[:last]
 	}
 	for _, cs := range callers {
+		if x.d.js && cs.Kind == "internal" && len(cs.Params) == 0 {
+			// A callback (p.then(fn), xs.forEach(fn), setTimeout(fn, 0, a)).
+			out = append(out, x.inParameter(x.jsCallbackParam(cs, fn, idx, hops, k), fn)...)
+			continue
+		}
 		step := FlowStep{File: cs.File, Line: cs.Line, Kind: "call_arg", Caller: cs.Caller}
-		if cs.Kind == "internal" && cs.Raw == "" {
+		if !x.d.js && cs.Kind == "internal" && cs.Raw == "" {
 			// A callback reference (pool.submit(fn, x)): fn's arguments
 			// follow the function in the registering call.
 			if t := callbackArgument(cs, fn, idx); t != nil {
@@ -923,7 +940,7 @@ func (x *crossFlow) parameter(name string, idx int, fn string, hops int, k strin
 }
 
 // paramOwner is the function a parameter read in fn belongs to and its
-// index there.
+// index there: fn, or for JavaScript a function fn is nested in.
 func (x *crossFlow) paramOwner(name string, idx int, fn string) (string, int, bool) {
 	for _, f := range x.scopes(fn) {
 		params := x.d.params[f]
