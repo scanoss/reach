@@ -538,6 +538,9 @@ type FunctionCall struct {
 	// (python_class_values.go): indexed as one name_only edge to the class
 	// object, `pkg.(K).<class>`.
 	pythonClassValue bool
+	// callbackCandidates are the functions this call's arguments name, kept
+	// until the call is typed and its contract says which ones it calls back.
+	callbackCandidates []callbackCandidate
 	// ASTKind is the tree-sitter node kind of this call expression.
 	ASTKind string
 	// NamedASTPath is this call's named-node path relative to its containing function.

@@ -61,6 +61,10 @@ var pythonExecutorMethods = map[string]callbackAPI{
 // edge to every function it registers as a callback.
 func addPythonCallbackReferences(analysis *FileAnalysis, flow bool) {
 	executors, declared := pythonCallbackScope(analysis)
+	var contractNames map[string]bool
+	if flow {
+		contractNames = contractCallbackNames("python")
+	}
 	for i := range analysis.Functions {
 		decl := &analysis.Functions[i]
 		bound := make(map[string]bool, len(decl.Parameters)+len(decl.boundNames))
@@ -77,6 +81,9 @@ func addPythonCallbackReferences(analysis *FileAnalysis, flow bool) {
 				api, ok = pythonFlowCallbackAPI(call)
 			}
 			if !ok {
+				if contractNames[call.Callee.Name] {
+					call.callbackCandidates = pythonCallbackCandidates(call, decl, analysis, bound)
+				}
 				continue
 			}
 			for _, arg := range callbackArguments(call.Arguments, api) {

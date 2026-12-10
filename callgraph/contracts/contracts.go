@@ -223,7 +223,8 @@ type ParameterContract struct {
 	// argument_curve_bits may sit on a receiver, and a consumer reads it from
 	// the call that produced the receiver, never from an argument position.
 	Receiver bool
-	// Role is one of "operation-determining", "metadata-contributing", "none".
+	// Role is one of "operation-determining", "metadata-contributing",
+	// "none", ParameterReturned or ParameterCallback.
 	Role string
 	// Contributes describes the property this parameter contributes and the
 	// derivation strategy a downstream consumer should apply. Present only
@@ -515,11 +516,35 @@ var validRole = map[string]struct{}{
 	string(RoleOperation): {},
 }
 
+// Parameter roles that describe how a call moves a value or runs code rather
+// than what it computes.
+const (
+	// ParameterReturned marks an argument whose value the call returns
+	// (a pass-through): the result carries what was passed there.
+	ParameterReturned = "returned"
+	// ParameterCallback marks an argument holding a function the library
+	// calls later: the registering call reaches that function.
+	ParameterCallback = "callback"
+)
+
 // validParameterRole is the whitelist for ParameterContract.Role.
 var validParameterRole = map[string]struct{}{
 	"operation-determining": {},
 	"metadata-contributing": {},
 	"none":                  {},
+	ParameterReturned:       {},
+	ParameterCallback:       {},
+}
+
+// ParametersWithRole returns the parameters of c declared with role.
+func (c *Contract) ParametersWithRole(role string) []ParameterContract {
+	var out []ParameterContract
+	for i := range c.Parameters {
+		if c.Parameters[i].Role == role && !c.Parameters[i].Receiver {
+			out = append(out, c.Parameters[i])
+		}
+	}
+	return out
 }
 
 // validArgumentProperty is the shape of a contributes.argument_property: a
@@ -688,12 +713,18 @@ func validateParameters(i int, c yamlContract) ([]ParameterContract, error) {
 	for j, p := range c.Parameters {
 		if _, ok := validParameterRole[p.Role]; !ok {
 			return nil, fmt.Errorf(
-				"contracts: contract[%d] (%s): parameters[%d].role %q not in {operation-determining, metadata-contributing, none}",
+				"contracts: contract[%d] (%s): parameters[%d].role %q not in {operation-determining, metadata-contributing, none, returned, callback}",
 				i, c.Method, j, p.Role,
 			)
 		}
 		if err := validateReceiverRole(i, c.Method, j, p); err != nil {
 			return nil, err
+		}
+		if (p.Role == ParameterReturned || p.Role == ParameterCallback) && (p.Receiver || p.Contributes != nil || p.Index == nil && p.Name == "") {
+			return nil, fmt.Errorf(
+				"contracts: contract[%d] (%s): parameters[%d] role %s names an argument by index or name and contributes nothing",
+				i, c.Method, j, p.Role,
+			)
 		}
 		pc := ParameterContract{Index: p.Index, Name: p.Name, Receiver: p.Receiver, Role: p.Role}
 		if p.Contributes != nil {
