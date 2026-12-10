@@ -899,6 +899,9 @@ func (fr *Frag) insideCallOf(site *Site, pats any, env Env) bool {
 // matches `to` (card key flows_to): written there inline, or stored in a
 // local that a later call passes there.
 func (fr *Frag) flowsTo(site *Site, target *OMap, env Env) bool {
+	if fr.flowOf(target).crossFile {
+		return fr.crossFlowsTo(site, target, env)
+	}
 	key, to := target.GetOr("arg"), target.GetOr("to")
 	for _, t := range fr.ByCaller[site.Caller] {
 		if t == site {

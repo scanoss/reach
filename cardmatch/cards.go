@@ -1336,6 +1336,9 @@ type CardSet struct {
 	Formula []*Entry
 	// Rules are the rules entries of the v3 card files, in file order.
 	Rules []RuleRecord
+
+	flows       []*flowCard        // matched after every other card
+	flowTargets map[*OMap]flowSpec // the flows_to target of each flow, with how it follows its value
 }
 
 // loadCards is match2.load_cards.
