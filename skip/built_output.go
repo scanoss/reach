@@ -214,6 +214,14 @@ func topSegment(rel string) (string, bool) {
 	return segments[0], true
 }
 
+// InBuiltOutput reports whether rel, a slash path relative to a package
+// root, lies in one of the package's top-level built-output directories
+// (dist, build).
+func InBuiltOutput(rel string) bool {
+	top, nested := topSegment(strings.TrimPrefix(filepath.ToSlash(filepath.Clean(filepath.FromSlash(rel))), "./"))
+	return nested && slices.Contains(builtOutputDirs, top)
+}
+
 // DefaultPatternsForTarget returns DefaultPatterns with any built-output
 // directory that holds the only source, or that a Node package's entry points
 // load from, removed, so the scan reads the artifact instead of skipping it.

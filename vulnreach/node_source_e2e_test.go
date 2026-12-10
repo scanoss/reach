@@ -10,6 +10,7 @@ import (
 	"github.com/scanoss/reach/appreach"
 	"github.com/scanoss/reach/callgraph"
 	"github.com/scanoss/reach/fragbuild"
+	"github.com/scanoss/reach/skip"
 	"github.com/scanoss/reach/vulnreach/affected"
 )
 
@@ -29,6 +30,9 @@ func buildNodeGraph(t *testing.T, dir, module string) *callgraph.CallGraph {
 	t.Helper()
 	parser := callgraph.NewParserForEcosystem(fragbuild.EcosystemNode)
 	builder := callgraph.NewBuilderForEcosystem(fragbuild.EcosystemNode, parser)
+	// The skip patterns of the client's build and of the mining service: a
+	// package's dist/ that its manifest loads from is read, not skipped.
+	builder.SetSkipMatcher(skip.NewMatcher(skip.WithDefaultTestPatterns(skip.DefaultPatternsForTarget(dir)), true))
 	graph, err := builder.BuildFromDirectories([]callgraph.PackageDir{{Dir: dir, ImportPath: module}}, nil)
 	if err != nil {
 		t.Fatal(err)

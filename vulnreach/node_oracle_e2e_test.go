@@ -10,44 +10,69 @@ import "testing"
 // unreachable while the tests ran the function. Each test below is the
 // minimal shape, with a control that must stay unreachable.
 
-// An HTTP client whose package "exports" sends `require` to a bundle (which
-// a build skips as built output) and `default` to its sources, and whose
-// default export is a bound method of an instance (axios's createInstance:
-// `bind(Core.prototype.request, context)`). The bundle's exports named
-// nothing, so a call of the client joined nothing.
+// An HTTP client whose package "exports" sends `require` to a bundle and
+// `default` to its sources, and whose default export is a bound method of an
+// instance (axios's createInstance: `bind(Core.prototype.request, context)`).
+// "main" points into dist/, so the client's and the mining service's skip
+// patterns read the bundle too (skip.NodeEntryBuiltOutput); the bundle's
+// exports name nothing under lib/, so the entry must be the sources. The
+// nested manifest and the `export { client as default }` index are axios
+// 1.x's own shape.
 func TestNodeSourceBoundDefaultExportBehindABundle(t *testing.T) {
-	lib := map[string]string{
-		"package.json": `{"name": "httplib", "version": "1.0.0", "type": "module", "main": "./dist/node/httplib.cjs",
+	manifests := map[string]string{
+		"flat": `{"name": "httplib", "version": "1.0.0", "type": "module", "main": "./dist/node/httplib.cjs",
   "exports": {".": {"require": "./dist/node/httplib.cjs", "default": "./index.js"}}}`,
-		"dist/node/httplib.cjs": "'use strict';\nmodule.exports = function bundled() {};\n",
-		"index.js":              "import client from './lib/client.js';\nexport default client;\n",
-		"lib/client.js": `import Core from './core.js';
+		"nested": `{"name": "httplib", "version": "1.0.0", "type": "module", "main": "./dist/node/httplib.cjs",
+  "exports": {".": {"types": {"require": "./index.d.cts", "default": "./index.d.ts"},
+    "browser": {"require": "./dist/browser/httplib.cjs", "default": "./index.js"},
+    "default": {"require": "./dist/node/httplib.cjs", "default": "./index.js"}}}}`,
+	}
+	indexes := map[string]string{
+		"export default": "import client from './lib/client.js';\nexport default client;\n",
+		"export braces":  "import client from './lib/client.js';\nconst { create } = client;\nexport { client as default, create };\n",
+	}
+	lib := func(manifest, index string) map[string]string {
+		return map[string]string{
+			"package.json":             manifest,
+			"dist/node/httplib.cjs":    "'use strict';\nfunction bundled() {}\nmodule.exports = bundled;\n",
+			"dist/browser/httplib.cjs": "'use strict';\nfunction bundled() {}\nmodule.exports = bundled;\n",
+			"index.js":                 index,
+			"lib/client.js": `import Core from './core.js';
 function bind(fn, thisArg) { return function wrap() { return fn.apply(thisArg, arguments); }; }
 function createInstance(config) {
   const context = new Core(config);
-  return bind(Core.prototype.request, context);
+  const instance = bind(Core.prototype.request, context);
+  instance.create = function create(c) { return createInstance(c); };
+  return instance;
 }
 const client = createInstance({});
 export default client;
 `,
-		"lib/core.js": `export default class Core {
+			"lib/core.js": `export default class Core {
   constructor(config) { this.config = config; }
   request(config) { return send(config); }
 }
 function send(config) { return config; }
 `,
+		}
 	}
-	for _, app := range []string{
-		"const client = require('httplib');\nclient({ url: 'https://example.test' });\n",
-		"import client from 'httplib';\nclient({ url: 'https://example.test' });\n",
-	} {
-		file := "index.js"
-		if app[0] == 'i' {
-			file = "index.mjs"
+	apps := map[string]string{
+		"index.js":  "const client = require('httplib');\nclient({ url: 'https://example.test' });\n",
+		"index.mjs": "import client from 'httplib';\nclient({ url: 'https://example.test' });\n",
+	}
+	for manifestName, manifest := range manifests {
+		for indexName, index := range indexes {
+			for file, app := range apps {
+				if v := nodeSourceVerdict(t, lib(manifest, index), map[string]string{file: app}, "httplib/lib/core.send"); v.Verdict != Reachable {
+					t.Errorf("%s manifest, %s, %s: verdict = %s (%s), want reachable", manifestName, indexName, file, v.Verdict, v.Reason)
+				}
+			}
 		}
-		if v := nodeSourceVerdict(t, copyFiles(lib), map[string]string{file: app}, "httplib/lib/core.send"); v.Verdict != Reachable {
-			t.Errorf("%s: verdict = %s (%s), want reachable", file, v.Verdict, v.Reason)
-		}
+	}
+	// Loading the client calls nothing that sends.
+	control := map[string]string{"index.mjs": "import client from 'httplib';\nexport const c = client;\n"}
+	if v := nodeSourceVerdict(t, lib(manifests["nested"], indexes["export braces"]), control, "httplib/lib/core.send"); v.Verdict != Unreachable {
+		t.Errorf("import without a call: verdict = %s (%s), want unreachable", v.Verdict, v.Reason)
 	}
 }
 

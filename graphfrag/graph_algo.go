@@ -621,7 +621,17 @@ const rustGraphAlgoPrefix = "graph-algo-rs-"
 //     (`conn._handle(p)`, in the function that takes conn or a closure of it)
 //     reaches what that function writes into the member (`conn._handle =
 //     handle`): mysql2's enableCompression.
-const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "20"
+//
+// graph-algo-node-21: a package whose "main" lies in dist/ has dist/ read by
+// the client's and the mining service's builds (skip.NodeEntryBuiltOutput),
+// so node-20's "first condition target the build parsed" was the bundle again
+// (axios 1.x: `require` is dist/node/axios.cjs) and axios's default export
+// joined nothing there, in the stored graphs too. A condition target outside
+// the package's built output that the build parsed now comes first: the
+// sources the bundle was built from (`default` is ./index.js), under the
+// names the cards use. A package whose every condition is built output keeps
+// the first one the build parsed.
+const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "21"
 
 // nodeGraphAlgoPrefix starts every Node graph algorithm id: a fragment
 // stamped with one is a Node graph.
