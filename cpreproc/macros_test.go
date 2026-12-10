@@ -16,12 +16,17 @@ func TestFunctionMacros(t *testing.T) {
 #  define WRAP(fn, x) do { if (check(x)) fn(x); /* log(x) */ } \
 	while (sizeof(x) && finish(x))
 #define SELF(x) SELF(x)
+#define api_function isvcd_api_function /* the SVC decoder */
+#define INLINE inline
+#define SELF_ALIAS SELF_ALIAS
+#define WIDE unsigned int
 int not_a_macro(int a);
 `)
 	want := map[string][]string{
-		"DEC":  {"LZ4_decompress_safe"},
-		"WRAP": {"check", "finish"},
-		"SELF": nil,
+		"DEC":          {"LZ4_decompress_safe"},
+		"WRAP":         {"check", "finish"},
+		"SELF":         nil,
+		"api_function": {"isvcd_api_function"},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("FunctionMacros = %#v, want %#v", got, want)
