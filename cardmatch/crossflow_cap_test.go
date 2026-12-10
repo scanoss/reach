@@ -16,7 +16,8 @@ import (
 // cut no source can be reached from (deep_no_source). A second
 // source (other) leaves the truncated sink one finding, and a sink it
 // reaches (mixed) is not also reported truncated for the cut source. A
-// trace cut twice is reported when any cut reaches a source (two_cuts).
+// trace cut twice is reported when any cut reaches a source (two_cuts). Only a
+// complete flow records its source.
 func TestCrossFlowCapTruncates(t *testing.T) {
 	for _, c := range []struct {
 		lang                       string
@@ -31,6 +32,9 @@ func TestCrossFlowCapTruncates(t *testing.T) {
 			for _, f := range flowFixture(t, "crossflow_cap", c.lang, c.flow) {
 				if f.File != c.sinks {
 					t.Errorf("finding at %s:%d, want the sink file", f.File, f.Line)
+				}
+				if f.FlowTruncated != (f.Source == nil) {
+					t.Errorf("%s:%d: truncated=%v with source %v, want a source on complete flows only", f.File, f.Line, f.FlowTruncated, f.Source)
 				}
 				first, last := f.Flow[0], f.Flow[len(f.Flow)-1]
 				if last.Kind != "sink" || last.File != f.File || last.Line != f.Line {

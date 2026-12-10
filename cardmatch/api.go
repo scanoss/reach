@@ -210,14 +210,16 @@ func dropRepeats(found []*Finding) []*Finding {
 }
 
 // MetadataFields returns a finding's filled rule metadata (Options.MetadataKey) as a map.
-func (f *Finding) MetadataFields() map[string]any {
-	out := make(map[string]any, len(f.Metadata.Keys))
-	for i, k := range f.Metadata.Keys {
+func (f *Finding) MetadataFields() map[string]any { return metadataFields(f.Metadata) }
+
+func metadataFields(m *OMap) map[string]any {
+	out := make(map[string]any, len(m.Keys))
+	for i, k := range m.Keys {
 		name, ok := k.(string)
 		if !ok {
 			name = pyStr(k)
 		}
-		out[name] = f.Metadata.Vals[i]
+		out[name] = m.Vals[i]
 	}
 	return out
 }

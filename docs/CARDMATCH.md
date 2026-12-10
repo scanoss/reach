@@ -170,7 +170,8 @@ trees a flow follows.
 
 `from` may instead be a call pattern, in the syntax of `to`
 (`from: {call: [acme.client.ask]}`): the sources are the calls it matches.
-`from` with both
+The finding's `Source` then holds the call's file and line and the values
+the pattern bound, with no rule, constants or metadata. `from` with both
 `rules` and a call pattern, or with neither, is a load error.
 
 In a `scanoss-cards/4` file, `receiver: false` in a call pattern (of any

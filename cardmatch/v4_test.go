@@ -416,8 +416,9 @@ func matchFixtureCards(t *testing.T, dir, lang, cardsDir string) []*Finding {
 // matching by method is one, and call cards and site cards mix.
 func TestFlowSourcesAreFindings(t *testing.T) {
 	for _, c := range []struct{ lang, rule, want string }{
-		{"python", "acme.flow.run", "21<-app.py:5|23<-app.py:13|24<-app.py:17"},
-		{"javascript", "acme.js.run", "17<-app.js:5|19<-app.js:13"},
+		{"python", "acme.flow.run", "21<-acme.make.sized@app.py:5 map[SIZE:1] {'out': 'text', 'size': '1'}|" +
+			"23<-acme.ask.text@app.py:13 map[] {'out': 'text'}|24<-acme.fetch.text@app.py:17 map[] {'out': 'text'}"},
+		{"javascript", "acme.js.run", "17<-acme.js.sized@app.js:5 map[S:1] {'out': 'text', 'size': '1'}|19<-acme.js.ask@app.js:13 map[] {'out': 'text'}"},
 	} {
 		t.Run(c.lang, func(t *testing.T) {
 			var got []string
@@ -425,8 +426,11 @@ func TestFlowSourcesAreFindings(t *testing.T) {
 				if f.RuleID != c.rule {
 					continue
 				}
-				src := f.Flow[0]
-				got = append(got, fmt.Sprintf("%d<-%s:%d", f.Line, src.File, src.Line))
+				src := f.Source
+				if src == nil {
+					t.Fatalf("%s:%d: no source", f.File, f.Line)
+				}
+				got = append(got, fmt.Sprintf("%d<-%s@%s:%d %v %s", f.Line, src.RuleID, src.File, src.Line, src.Captured, pyRepr(src.Metadata)))
 			}
 			sort.Strings(got)
 			if strings.Join(got, "|") != c.want {
@@ -441,11 +445,11 @@ func TestFlowSourcesAreFindings(t *testing.T) {
 func TestFlowFromCallPattern(t *testing.T) {
 	for _, c := range []struct{ lang, sanitizers, main, quoted string }{
 		{"python", "    sanitizers: {call: [json.loads]}\n",
-			"app.py:7[source:5 return:11 call_arg:11 parameter:6 sink:7] {'kind': 'flow', 'q': 'q'}",
-			"app.py:7[source:5 return:15 call_arg:15 parameter:6 sink:7] {'kind': 'flow', 'q': 'q'}"},
+			"app.py:7[source:5 return:11 call_arg:11 parameter:6 sink:7] <-ask.py:5 map[Q:\"q\"] map[] {'kind': 'flow', 'q': 'q'}",
+			"app.py:7[source:5 return:15 call_arg:15 parameter:6 sink:7] <-ask.py:5 map[Q:\"q\"] map[] {'kind': 'flow', 'q': 'q'}"},
 		{"javascript", "    sanitizers: {call: [JSON.parse]}\n",
-			"app.js:5[source:4 return:9 call_arg:9 parameter:4 sink:5] {'kind': 'flow'}",
-			"app.js:5[source:4 return:13 call_arg:13 parameter:4 sink:5] {'kind': 'flow'}"},
+			"app.js:5[source:4 return:9 call_arg:9 parameter:4 sink:5] <-ask.js:4 map[] map[] {'kind': 'flow'}",
+			"app.js:5[source:4 return:13 call_arg:13 parameter:4 sink:5] <-ask.js:4 map[] map[] {'kind': 'flow'}"},
 	} {
 		t.Run(c.lang, func(t *testing.T) {
 			cardsDir := filepath.Join("testdata", "flow_call_source", c.lang, "cards")
@@ -460,11 +464,19 @@ func TestFlowFromCallPattern(t *testing.T) {
 			}{{cardsDir, []string{c.main}}, {unsanitized, []string{c.main, c.quoted}}} {
 				var got []string
 				for _, f := range matchFixtureCards(t, "flow_call_source", c.lang, run.cards) {
+					src := f.Source
+					if src == nil {
+						t.Fatalf("%s:%d: no source", f.File, f.Line)
+					}
+					if src.RuleID != "" || src.Metadata != nil || src.Constants != nil {
+						t.Errorf("source carries rule data: %+v", src)
+					}
 					var steps []string
 					for _, st := range f.Flow {
 						steps = append(steps, fmt.Sprintf("%s:%d", st.Kind, st.Line))
 					}
-					got = append(got, fmt.Sprintf("%s:%d[%s] %s", f.File, f.Line, strings.Join(steps, " "), pyRepr(f.Metadata)))
+					got = append(got, fmt.Sprintf("%s:%d[%s] <-%s:%d %v %v %s", f.File, f.Line, strings.Join(steps, " "),
+						src.File, src.Line, src.Captured, src.MetadataFields(), pyRepr(f.Metadata)))
 				}
 				sort.Strings(got)
 				sort.Strings(run.want)
