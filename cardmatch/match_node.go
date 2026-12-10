@@ -204,8 +204,16 @@ func matchNodeIndex(ix *nodeIndex, fr *Frag) []*Finding {
 		byCaller[s.Caller] = append(byCaller[s.Caller], s)
 	}
 	for _, c := range nodeCandidates(ix, fr) {
+		var won map[*altGroup]int // first_of: the alternative that matched at this call
 		for _, e := range c.es {
-			findings = append(findings, entryFindings(e, c.s, fr, byCaller[c.s.Caller], seen)...)
+			if e.alt != nil && lost(won, e.alt) {
+				continue
+			}
+			found, matched := entryFindings(e, c.s, fr, byCaller[c.s.Caller], seen)
+			if matched && e.alt != nil {
+				won = winAt(won, e.alt)
+			}
+			findings = append(findings, found...)
 		}
 	}
 	return dropSubmatches(findings)
@@ -225,29 +233,36 @@ func nodeCandidates(ix *nodeIndex, fr *Frag) []nodeCandidate {
 }
 
 // entryFindings are the findings of one entry on one site (sameCaller: the
-// sites of the site's caller).
-func entryFindings(e *Entry, s *Site, fr *Frag, sameCaller []*Site, seen map[string]bool) []*Finding {
+// sites of the site's caller), and whether the entry matched it, though
+// every finding it makes was already made.
+func entryFindings(e *Entry, s *Site, fr *Frag, sameCaller []*Site, seen map[string]bool) ([]*Finding, bool) {
 	var findings []*Finding
+	matched := false
 	for _, m := range nodeCalls(e, s, fr) {
 		groups, env := m.groups, m.env
 		if !nodeHolds(e, s, fr, env, sameCaller) {
 			continue
+		}
+		hits := nodeHits(e, s, fr)
+		if len(hits) > 0 {
+			matched = true
 		}
 		for k, v := range producerGroups(e.Producers, s, fr, env) {
 			if _, set := groups[k]; !set {
 				groups[k] = v
 			}
 		}
-		for _, h := range nodeHits(e, s, fr) {
+		for _, h := range hits {
 			f := newFinding(e, reportSite(e, s, env, fr), copyGroups(groups), h, "cf", seen)
 			if f == nil {
 				continue
 			}
+			f.site = s
 			nodeFocus(f, e, s, env, fr)
 			findings = append(findings, f)
 		}
 	}
-	return findings
+	return findings, matched
 }
 
 // nodeHits are the ways the site satisfies the entry once its call matched: a
@@ -797,8 +812,8 @@ func (c *NodeCallee) writtenHolds(s *Site, fr *Frag) bool {
 	if c.written == nil {
 		return true
 	}
-	site, err := jspat.ParseExpr(strings.TrimPrefix(s.Raw, "new "), false)
-	if err != nil {
+	site := jspat.ParseConcreteExprCasts(strings.TrimPrefix(s.Raw, "new "), fr.casts)
+	if site == nil {
 		return false
 	}
 	_, v := jspat.Unify(c.written, site, nil)
@@ -922,14 +937,19 @@ func bindingTexts(mv string, s *Site, env jspat.Env, calleeGroups Groups, resolv
 		return nil
 	}
 	var out []string
-	if v.Node != nil && (v.Node.Kind == jspat.String || v.Node.Kind == jspat.Number) {
+	if v.Node != nil && !v.Node.Cast && (v.Node.Kind == jspat.String || v.Node.Kind == jspat.Number) {
 		if i := s.argIndex(v); i >= 0 && s.node.texts[i] != "" {
 			return []string{s.node.texts[i]} // the source text: jspat writes strings double-quoted
 		}
 		return []string{v.Node.Text}
 	}
 	if v.Node != nil && v.Node.Text != "" {
-		out = append(out, v.Node.Text)
+		text := v.Node.Text
+		if i := s.argIndex(v); v.Node.Cast && i >= 0 && s.node.texts[i] != "" {
+			// A cast literal is read as written, cast included, then as reach resolves it.
+			text = s.node.texts[i]
+		}
+		out = append(out, text)
 	}
 	if !resolved {
 		return out

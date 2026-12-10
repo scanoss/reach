@@ -6,6 +6,7 @@ package cardmatch
 import (
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // DefaultMetadataKey is the rule metadata block a finding carries when
@@ -75,7 +76,8 @@ type settings struct {
 	comparisons ComparisonPolicy
 	membership  ComparisonPolicy
 	skipBad     bool
-	skipped     []SkippedCard // the cards Load left out under skipBad
+	skipped     []SkippedCard // the cards Load left out or Match dropped (Assets.Skipped)
+	skipMu      sync.Mutex    // guards skipped while matching
 }
 
 func (o Options) settings() *settings {

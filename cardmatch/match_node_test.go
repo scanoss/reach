@@ -743,7 +743,7 @@ func TestNodeObjectSiteSpans(t *testing.T) {
 	src := "{\n  a: 'x', // {not}\n  b: [ { c: \"y}\" } ],\n}"
 	sites := nodeObjectSites(map[string][]graphfrag.GraphFragmentObjectLiteral{"f.js": {
 		{Line: 3, StartCol: 11, EndLine: 6, EndCol: 2, Text: src, CallerKey: "f.<module>"},
-	}})
+	}}, false)
 	type span struct{ line, col, endLine, endCol int }
 	got := make([]span, 0, len(sites))
 	for _, s := range sites {

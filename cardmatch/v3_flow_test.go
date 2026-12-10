@@ -55,3 +55,88 @@ func TestV3FlowStaysInFunction(t *testing.T) {
 		}
 	}
 }
+
+// A v4 flow card sets the mode and sanitizers of its own sink.
+func TestFlowCardOwnsItsMode(t *testing.T) {
+	py := `# rulesetguard: invented
+format: scanoss-cards/4
+rules:
+  acme.make.text:
+    severity: INFO
+    message: m
+    meta: {out: text}
+  acme.flow.run:
+    severity: INFO
+    message: m
+    meta: {kind: flow}
+cards:
+- rule: acme.make.text
+  match: {call: acme.client.make}
+- rule: acme.flow.run
+  flow:
+    from: {rules: {out: text}}
+    to: {call: [acme.shell.run]}
+    mode: MODE
+`
+	for mode, want := range map[string]string{
+		"cross-file":    "[acme.flow.run@10[source:6 return:14 call_arg:14 parameter:9 sink:10]]",
+		"same-function": "[]",
+	} {
+		card := strings.Replace(py, "MODE", mode, 1)
+		if mode == "cross-file" {
+			card = strings.Replace(card, "    mode:", "    sanitizers: {call: [json.loads]}\n    mode:", 1)
+		}
+		dir := writeCards(t, map[string]string{"cards/flow.cards": card})
+		var got []string
+		for _, f := range v3FlowFindings(t, "python", filepath.Join(dir, "cards"), Options{}) {
+			if strings.HasPrefix(f, "acme.flow.run") {
+				got = append(got, f)
+			}
+		}
+		if fmt.Sprint(got) != want {
+			t.Errorf("%s: %v, want %s", mode, got, want)
+		}
+	}
+}
+
+// Cross-file mode and sanitizers are no card keys: a flows_to target or a
+// consumer that sets them fails to load as an unknown key does, in v3 and v4.
+// Only a flow card sets them.
+func TestFlowKeysRefused(t *testing.T) {
+	py, err := os.ReadFile(filepath.Join("testdata", "v3_flow", "python", "cards", "acme", "flow.cards"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	js, err := os.ReadFile(filepath.Join("testdata", "v3_flow", "javascript", "cards", "acme", "flow.cards"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pyTo := "to: {call: [acme.shell.run]}}"
+	for name, c := range map[string]struct{ lang, file, want string }{
+		"flows_to flow":       {"python", strings.Replace(string(py), pyTo, "to: {call: [acme.shell.run]}, flow: cross-file}", 1), "unknown keys in flows_to ['flow']"},
+		"flows_to sanitizers": {"python", strings.Replace(string(py), pyTo, "to: {call: [acme.shell.run]}, sanitizers: {call: [json.loads]}}", 1), "unknown keys in flows_to ['sanitizers']"},
+		"flows_to flow v4": {"python", strings.Replace(strings.Replace(string(py), CardsFormatV3, CardsFormatV4, 1), pyTo, "to: {call: [acme.shell.run]}, flow: cross-file}", 1),
+			"unknown keys in flows_to ['flow']"},
+		"flows_to mode v4": {"python", strings.Replace(strings.Replace(string(py), CardsFormatV3, CardsFormatV4, 1), pyTo, "to: {call: [acme.shell.run]}, mode: cross-file}", 1),
+			"unknown keys in flows_to ['mode']"},
+		"consumer flow": {"javascript", strings.Replace(string(js), "{via: var,", "{via: var, flow: cross-file,", 1), "unknown keys in a consumer ['flow']"},
+		"consumer flow v4": {"javascript", strings.Replace(strings.Replace(string(js), CardsFormatV3, CardsFormatV4, 1), "{via: var,", "{via: var, flow: cross-file,", 1),
+			"unknown keys in a consumer ['flow']"},
+		"consumer sanitizers": {"javascript", strings.Replace(string(js), "{via: var,", "{via: var, sanitizers: ['^x$'],", 1), "unknown keys in a consumer ['sanitizers']"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := filepath.Join(writeCards(t, map[string]string{"cards/" + c.lang + "/x.cards": c.file}), "cards")
+			_, err := Load("", dir, "", Options{MetadataKey: "meta"})
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("err = %v, want %q", err, c.want)
+			}
+			a, err := Load("", dir, "", Options{MetadataKey: "meta", SkipBadCards: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if sk := a.Skipped(); len(sk) != 1 || !strings.Contains(sk[0].Reason, c.want) {
+				t.Errorf("skipped %v, want one card: %s", sk, c.want)
+			}
+		})
+	}
+}

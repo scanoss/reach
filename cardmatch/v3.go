@@ -23,12 +23,15 @@ const CardsFormatV3 = "scanoss-cards/3"
 var (
 	v3FileKeys = setOf("format", "rules", "cards")
 	siteKeys   = setOf("rule", "site", "lossy", "note")
+	// consumerKeys are NodeConsumer's fields.
+	consumerKeys = setOf("via", "callee_regex", "method_regex", "arg_pattern", "use", "constraints", "producers")
 )
 
 // cardFile is one parsed card file.
 type cardFile struct {
 	path, rel string
 	doc       *OMap
+	v4        bool // format scanoss-cards/4: flow and first_of cards allowed
 }
 
 // readCardFiles parses the card files under cardsDir and reports whether
@@ -51,8 +54,8 @@ func (s *settings) readCardFiles(cardsDir string) ([]cardFile, bool, error) {
 				return err
 			}
 			file := mustMap(doc, path)
-			if f, has := file.Get("format"); has && f != any(CardsFormatV3) {
-				return fmt.Errorf("%s: card format %v, want %s", path, f, CardsFormatV3)
+			if f, has := file.Get("format"); has && f != any(CardsFormatV3) && f != any(CardsFormatV4) {
+				return fmt.Errorf("%s: card format %v, want %s or %s", path, f, CardsFormatV3, CardsFormatV4)
 			}
 			m = file
 			return nil
@@ -63,7 +66,7 @@ func (s *settings) readCardFiles(cardsDir string) ([]cardFile, bool, error) {
 		if m == nil {
 			continue
 		}
-		files = append(files, cardFile{path: path, rel: rel, doc: m})
+		files = append(files, cardFile{path: path, rel: rel, doc: m, v4: m.GetOr("format") == any(CardsFormatV4)})
 		if m.Has("format") {
 			v3++
 		} else {
@@ -122,7 +125,77 @@ func (s *settings) loadV3(files []cardFile) (*Index, *CardSet, error) { //nolint
 		}
 	}
 	set := &CardSet{RuleIDs: map[string]bool{}, Rules: records}
+	for _, f := range files {
+		set.casts = set.casts || f.v4
+	}
 	var entries []*OMap
+	var entryAlts []*altTag // parallel to entries: nil but for first_of alternatives
+	one := func(f cardFile, c *OMap) error {
+		if f.v4 {
+			noReceiverCards(c)
+		}
+		rule := asOr[string](c.GetOr("rule"))
+		site, isSite := c.Get("site")
+		if !isSite {
+			return set.add(c, f.path, s.languageOf(f.path), f.rel, table)
+		}
+		info, known := table[rule]
+		if unk := unknownKeys(c, siteKeys); len(unk) > 0 || !known {
+			return fmt.Errorf("%s: bad site card %s %v", f.path, rule, unk)
+		}
+		if err := info.sameLanguage(f.path, s.languageOf(f.path), rule); err != nil {
+			return err
+		}
+		if unk := consumerUnknown(site); len(unk) > 0 {
+			return fmt.Errorf("%s: bad site card %s: unknown keys in a consumer %v", f.path, rule, unk)
+		}
+		entries = append(entries, siteIndexEntry(mustMap(site, f.path), rule, info.Meta, listOf(c.GetOr("lossy"))))
+		entryAlts = append(entryAlts, nil)
+		return nil
+	}
+	// alternatives loads the cards of a first_of card, all or none.
+	alternatives := func(f cardFile, c *OMap) error {
+		cards, err := expandFirstOf(c, f.path)
+		if err != nil {
+			return err
+		}
+		baseCards, baseEntries := len(set.Cards), len(entries)
+		had := map[string]bool{}
+		for i, x := range cards {
+			r := asOr[string](x.GetOr("rule"))
+			if pending[r] {
+				return fmt.Errorf("%s: rule %s is pending and has a card (first_of alternative %d)", f.path, r, i)
+			}
+			had[r] = set.RuleIDs[r]
+		}
+		done := false
+		defer func() { // an alternative that fails or panics leaves none of the card loaded
+			if done {
+				return
+			}
+			set.Cards, entries, entryAlts = set.Cards[:baseCards], entries[:baseEntries], entryAlts[:baseEntries]
+			for r, was := range had {
+				if !was {
+					delete(set.RuleIDs, r)
+				}
+			}
+		}()
+		g := &altGroup{}
+		for i, x := range cards {
+			n := len(entries)
+			if err := one(f, x); err != nil {
+				return fmt.Errorf("%w (first_of alternative %d)", err, i)
+			}
+			t := &altTag{group: g, idx: i}
+			if len(entries) > n {
+				entryAlts[len(entryAlts)-1] = t
+			} else {
+				set.Cards[len(set.Cards)-1].alt = t
+			}
+		}
+		done = true
+		return nil
+	}
 	for _, f := range files {
 		for _, cAny := range listOf(f.doc.GetOr("cards")) {
 			err := s.tryCard(f.path, f.rel, cardRule(cAny), func() error {
@@ -131,18 +204,29 @@ func (s *settings) loadV3(files []cardFile) (*Index, *CardSet, error) { //nolint
 				if pending[rule] {
 					return fmt.Errorf("%s: rule %s is pending and has a card", f.path, rule)
 				}
-				site, isSite := c.Get("site")
-				if !isSite {
-					return set.add(c, f.path, s.languageOf(f.path), f.rel, table)
+				if f.v4 && c.Has(keyFirstOf) {
+					return alternatives(f, c)
 				}
-				info, known := table[rule]
-				if unk := unknownKeys(c, siteKeys); len(unk) > 0 || !known {
-					return fmt.Errorf("%s: bad site card %s %v", f.path, rule, unk)
+				if !c.Has(keyFlow) {
+					return one(f, c)
 				}
-				if err := info.sameLanguage(f.path, s.languageOf(f.path), rule); err != nil {
+				if f.v4 {
+					noReceiverCards(c)
+				}
+				fc, err := s.loadFlow(c, f, files, table, pending)
+				if isUnknownFlow(err) {
+					s.skip(f.path, f.rel, rule, err)
+					return nil
+				}
+				if err != nil {
 					return err
 				}
-				entries = append(entries, siteIndexEntry(mustMap(site, f.path), rule, info.Meta, listOf(c.GetOr("lossy"))))
+				set.flows = append(set.flows, fc)
+				if set.flowTargets == nil {
+					set.flowTargets = map[*OMap]flowSpec{}
+				}
+				set.flowTargets[fc.target] = fc.spec
+				set.RuleIDs[fc.rule] = true // as a hand card of the rule would
 				return nil
 			})
 			if err != nil {
@@ -153,6 +237,12 @@ func (s *settings) loadV3(files []cardFile) (*Index, *CardSet, error) { //nolint
 	index, err := (&compiledRules{Entries: entries}).index()
 	if err != nil {
 		return nil, nil, err
+	}
+	if len(index.Entries) != len(entryAlts) {
+		return nil, nil, fmt.Errorf("%d index entries from %d site cards", len(index.Entries), len(entryAlts))
+	}
+	for i, t := range entryAlts {
+		index.Entries[i].alt = t
 	}
 	return index, set, nil
 }
@@ -174,4 +264,20 @@ func siteIndexEntry(site *OMap, rule string, meta *OMap, lossy []any) *OMap {
 	e.Set("rule_id", rule)
 	e.Set("metadata", meta)
 	return e
+}
+
+// consumerUnknown are the keys of site's consumers that are not consumer
+// fields.
+func consumerUnknown(site any) []string {
+	m, ok := site.(*OMap)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for _, c := range listOf(m.GetOr("consumers")) {
+		if cm, ok := c.(*OMap); ok {
+			out = append(out, unknownKeys(cm, consumerKeys)...)
+		}
+	}
+	return out
 }

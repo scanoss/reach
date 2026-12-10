@@ -62,11 +62,12 @@ var (
 	callKeys = setOf("call", "new", "super", "method", "method_regex", strType, "arity", "args", "any_arg", "receiver", "assigned",
 		"stored", "assigned_type", "cast", "bind_method", "not", "when", "min_count", strAny, "inside", "not_inside", "flows_to",
 		"element")
-	valueKeys = setOf("var", "bind", "regex", strTaint, "resolves", strLiteral, "literal_in", "string_var", "init_search", "string", "number", "const", "member", strType, "from", "via", keyDeep, "not", strAny)
-	cardKeys  = setOf("rule", "match", strConstant, "declaration", "store", keyRustCard, ecosystemC, ecosystemCPP, jsLanguage, "not_in", "caller_type", "with", "without", "optional", "metadata", "lossy", "note")
-	declKeys  = setOf(strType, "init")
-	storeKeys = setOf("attribute", "operator", "receiver", "value")
-	constKeys = setOf("const", "member", "at")
+	valueKeys   = setOf("var", "bind", "regex", strTaint, "resolves", strLiteral, "literal_in", "string_var", "init_search", "string", "number", "const", "member", strType, "from", "via", keyDeep, "not", strAny)
+	cardKeys    = setOf("rule", "match", strConstant, "declaration", "store", keyRustCard, ecosystemC, ecosystemCPP, jsLanguage, "not_in", "caller_type", "with", "without", "optional", "metadata", "lossy", "note")
+	declKeys    = setOf(strType, "init")
+	flowsToKeys = setOf("arg", "to")
+	storeKeys   = setOf("attribute", "operator", "receiver", "value")
+	constKeys   = setOf("const", "member", "at")
 )
 
 // Patterns already checked for unknown keys (Python checks on every call; the answer is fixed).
@@ -78,6 +79,33 @@ func setOf(xs ...string) map[string]bool {
 		m[x] = true
 	}
 	return m
+}
+
+// flowsToUnknown are the keys of the flows_to targets in pattern pat that
+// are not arg or to.
+func flowsToUnknown(pat any) []string {
+	var out []string
+	switch v := pat.(type) {
+	case *OMap:
+		if v == nil {
+			return nil
+		}
+		for i, k := range v.Keys {
+			if k == "flows_to" {
+				for _, t := range asList(v.Vals[i]) {
+					if m, ok := t.(*OMap); ok {
+						out = append(out, unknownKeys(m, flowsToKeys)...)
+					}
+				}
+			}
+			out = append(out, flowsToUnknown(v.Vals[i])...)
+		}
+	case []any:
+		for _, x := range v {
+			out = append(out, flowsToUnknown(x)...)
+		}
+	}
+	return out
 }
 
 func unknownKeys(m *OMap, allowed map[string]bool) []string {
@@ -1162,7 +1190,8 @@ type Card struct {
 	Optional []any
 	NotIn    []any
 
-	mark int // last site (ID+1) this card was tried on: a card in both buckets runs once
+	mark int     // last site (ID+1) this card was tried on: a card in both buckets runs once
+	alt  *altTag // a first_of alternative, nil for any other card
 }
 
 func listOf(v any) []any {
@@ -1343,6 +1372,7 @@ type CardSet struct {
 
 	flows       []*flowCard        // matched after every other card
 	flowTargets map[*OMap]flowSpec // the flows_to target of each flow, with how it follows its value
+	casts       bool               // a v4 card file is loaded: JavaScript arguments read TypeScript casts
 }
 
 // loadCards is match2.load_cards.
@@ -1403,6 +1433,9 @@ func (set *CardSet) add(c *OMap, path, lang, rel string, table map[string]ruleIn
 	}
 	if unk := unknownKeys(c, cardKeys); len(unk) > 0 {
 		return fmt.Errorf("%s: bad card %s: unknown keys %v", path, rule, unk)
+	}
+	if unk := flowsToUnknown(c.GetOr("match")); len(unk) > 0 {
+		return fmt.Errorf("%s: bad card %s: unknown keys in flows_to %v", path, rule, unk)
 	}
 	if !known {
 		return fmt.Errorf("%s: bad card %s: no rule with this id in the file's rules table", path, rule)
@@ -1583,9 +1616,14 @@ func matchCards(cards []*Card, fr *Frag) []*Finding { //nolint:funlen,gocognit,g
 			Metadata: fillCard(c.Metadata, env), Approx: append([]string{}, c.Lossy...), Card: &file, Caller: s.Caller, EndCol: pos.EndCol, EndLine: pos.EndLine,
 			Constants: boundConstants(env),
 		})
+		if how == "card" {
+			last := findings[len(findings)-1]
+			last.site, last.captured = s, capturedValues(env) // a call card: a flow card's possible source
+		}
 	}
 	anyFor := map[string][]*Card{} // cards of the "any method" bucket whose targets can take this name
 	for _, s := range fr.Sites {
+		var won map[*altGroup]int // first_of: the alternative that matched at this call
 		var named []*Card
 		if s.Method != "" {
 			named = byMethod[s.Method]
@@ -1608,8 +1646,14 @@ func matchCards(cards []*Card, fr *Frag) []*Finding { //nolint:funlen,gocognit,g
 				if !patAccepts(c.Match, s.Method) {
 					continue
 				}
+				if c.alt != nil && lost(won, c.alt) {
+					continue
+				}
 				current = c
 				if env, ok := cardEnvs(c, s, fr); ok {
+					if c.alt != nil {
+						won = winAt(won, c.alt)
+					}
 					emit(c, s, env, "card")
 				}
 			}

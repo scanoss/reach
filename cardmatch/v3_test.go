@@ -76,7 +76,7 @@ func TestLoadV3(t *testing.T) {
 func TestLoadV3Refuses(t *testing.T) {
 	for name, files := range map[string]map[string]string{
 		"mixed formats":      {"a/rules.cards": v3Synthetic, "b/rules.cards": "cards:\n- rule: x\n  match: {call: x}\n"},
-		"another format":     {"a/rules.cards": strings.Replace(v3Synthetic, "scanoss-cards/3", "scanoss-cards/4", 1)},
+		"another format":     {"a/rules.cards": strings.Replace(v3Synthetic, "scanoss-cards/3", "scanoss-cards/9", 1)},
 		"card on pending":    {"a/rules.cards": v3Synthetic + "- rule: example.pending\n  match: {call: x}\n"},
 		"card on no rule":    {"a/rules.cards": v3Synthetic + "- rule: example.none\n  site: {receiver: any}\n"},
 		"site card key":      {"a/rules.cards": v3Synthetic + "- rule: example.site\n  site: {receiver: any}\n  with: []\n"},

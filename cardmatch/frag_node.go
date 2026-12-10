@@ -33,6 +33,7 @@ type nodeSite struct {
 	// so its key is the caller's own module path and the method name.
 	unbound bool
 	hasArgs bool // the fragment lists the call's arguments
+	casts   bool // read TypeScript casts in the arguments (Frag.casts)
 	// The arguments parsed once (nodeArgs); argsOK is false when one of them
 	// is missing from the fragment.
 	parsed bool
@@ -92,10 +93,11 @@ func newNodeFrag(frag *FragmentJSON) *Frag {
 	}
 	fr := &Frag{
 		Node: true, NodeData: data, Incoming: map[string][]*Site{}, ByCaller: map[string][]*Site{},
-		CallerFile: map[string]string{}, Lines: frag.SourceLines,
+		CallerFile: map[string]string{}, Lines: frag.SourceLines, casts: frag.casts,
 	}
 	for i := range frag.ExternalCalls {
 		s := nodeSiteOf(&frag.ExternalCalls[i], fns[frag.ExternalCalls[i].CallerKey])
+		s.node.casts = frag.casts
 		s.ID = len(fr.Sites)
 		n := s.node
 		fr.Sites = append(fr.Sites, s)
@@ -117,6 +119,7 @@ func newNodeFrag(frag *FragmentJSON) *Frag {
 		}
 	}
 	for _, s := range nodeReadSites(frag.PropertyReads, fns) {
+		s.node.casts = frag.casts
 		s.ID = len(fr.Sites)
 		fr.Sites = append(fr.Sites, s)
 		fr.ByCaller[s.Caller] = append(fr.ByCaller[s.Caller], s)
@@ -126,7 +129,7 @@ func newNodeFrag(frag *FragmentJSON) *Frag {
 		}
 	}
 	nodeIncoming(frag, fr)
-	data.objects = nodeObjectSites(frag.ObjectLiterals)
+	data.objects = nodeObjectSites(frag.ObjectLiterals, frag.casts)
 	for i, o := range data.objects {
 		o.ID = len(fr.Sites) + i // after the calls: findings are told apart by site
 		if o.AssignedVar != "" {
@@ -236,7 +239,7 @@ func (s *Site) nodeArgs() ([]jspat.Concrete, bool) {
 		}
 		texts[i], resolved[i] = p.ArgumentExpression, p.ResolvedValue
 		node := &jspat.Node{Kind: jspat.Opaque, Text: p.ArgumentExpression}
-		if nodes := jspat.ParseConcreteArgs(p.ArgumentExpression); len(nodes) == 1 {
+		if nodes := jspat.ParseConcreteArgsCasts(p.ArgumentExpression, n.casts); len(nodes) == 1 {
 			node = nodes[0]
 		} else {
 			split = true
@@ -247,7 +250,7 @@ func (s *Site) nodeArgs() ([]jspat.Concrete, bool) {
 		// reach v0.1.1 lists the arguments after a shift (`f(a, 1 << 14, 8)`)
 		// as one text: the list read whole has them all. Only the arguments
 		// before the joined one keep their resolved values.
-		whole := jspat.ParseConcreteArgs(strings.Join(texts, ", "))
+		whole := jspat.ParseConcreteArgsCasts(strings.Join(texts, ", "), n.casts)
 		joined := make([]jspat.Concrete, len(whole))
 		jtexts, jresolved := make([]string, len(whole)), make([]string, len(whole))
 		keep := true
@@ -507,7 +510,7 @@ const siteObjectLiteral = "object_literal"
 // outermost literal and every object nested in it (OpenGrep matches an
 // object pattern on any object expression), in file and source order. A
 // site's one argument is the object.
-func nodeObjectSites(objects map[string][]graphfrag.GraphFragmentObjectLiteral) []*Site {
+func nodeObjectSites(objects map[string][]graphfrag.GraphFragmentObjectLiteral, casts bool) []*Site {
 	files := make([]string, 0, len(objects))
 	for f := range objects {
 		files = append(files, f)
@@ -516,7 +519,7 @@ func nodeObjectSites(objects map[string][]graphfrag.GraphFragmentObjectLiteral) 
 	var out []*Site
 	for _, file := range files {
 		for _, o := range objects[file] {
-			out = append(out, literalSites(file, o)...)
+			out = append(out, literalSites(file, o, casts)...)
 		}
 	}
 	return out
@@ -524,8 +527,8 @@ func nodeObjectSites(objects map[string][]graphfrag.GraphFragmentObjectLiteral) 
 
 // literalSites are the sites of one outermost object literal and the
 // objects nested in it, outer first.
-func literalSites(file string, o graphfrag.GraphFragmentObjectLiteral) []*Site {
-	nodes := jspat.ParseConcreteArgs(o.Text)
+func literalSites(file string, o graphfrag.GraphFragmentObjectLiteral, casts bool) []*Site {
+	nodes := jspat.ParseConcreteArgsCasts(o.Text, casts)
 	if len(nodes) != 1 || nodes[0].Kind != jspat.Object {
 		return nil
 	}
@@ -851,7 +854,7 @@ func (fr *Frag) siteText(s *Site) (string, bool) {
 	if !ok || !s.ColOK || s.EndCol <= s.Col || s.EndLine != 0 && s.EndLine != s.Line || s.EndCol-1 > len(line) {
 		return "", false
 	}
-	nodes := jspat.ParseConcreteArgs(line[s.Col-1 : s.EndCol-1])
+	nodes := jspat.ParseConcreteArgsCasts(line[s.Col-1:s.EndCol-1], fr.casts)
 	if len(nodes) != 1 {
 		return "", false
 	}

@@ -21,7 +21,7 @@ func mustPattern(t *testing.T, s string) *Node {
 }
 
 func concrete(s string) *Node {
-	n, _ := ParseExpr(s, false)
+	n, _ := parseExpr(s, false, true)
 	return n
 }
 
@@ -68,14 +68,21 @@ func TestParseTexts(t *testing.T) {
 		{`function (a) { return a }`, false, Opaque, `function(a){return a}`},
 		{"`a${b}`", false, Opaque, "`a${b}`"},
 		{`/ab+c/gi`, false, Opaque, `/ab+c/gi`},
-		{`x as Buffer`, false, Opaque, `x as Buffer`},
+		{`x as`, false, Opaque, `x as`},
+		{`x as Buffer || y`, false, Binary, `x as Buffer||y`},
+		// concrete: TypeScript casts read as their operand
+		{`x as Buffer`, false, Ident, `x`},
 		{`x!`, false, Opaque, `x!`},
+		{`{a: 1} satisfies Opts`, false, Object, `{a:1}`},
+		{`<Opts>{a: 1}`, false, Object, `{a:1}`},
+		{`(v as unknown) as Map<string, Item[]>`, false, Ident, `v`},
+		{`x as const`, false, Ident, `x`},
 		{`c ? a : b`, false, Opaque, `c?a:b`},
 		{`...rest`, false, Opaque, `...rest`},
 		{``, false, Opaque, ``},
 	}
 	for _, c := range cases {
-		n, err := ParseExpr(c.in, c.pattern)
+		n, err := parseExpr(c.in, c.pattern, true)
 		if err != nil {
 			t.Errorf("ParseExpr(%q): %v", c.in, err)
 			continue
@@ -96,12 +103,12 @@ func TestNewCalleeText(t *testing.T) {
 
 func TestOpaqueReasons(t *testing.T) {
 	for in, want := range map[string]string{
-		`x => 1`:           "fn",
-		`function(){}`:     "fn",
-		`/a/`:              "regex",
-		"`a${b}`":          "expr",
-		`x as T`:           "expr",
-		`foo(x => 1) as T`: "expr",
+		`x => 1`:          "fn",
+		`function(){}`:    "fn",
+		`/a/`:             "regex",
+		"`a${b}`":         "expr",
+		`(x => 1) as T`:   "fn",
+		`<div>text</div>`: "expr",
 	} {
 		if n := concrete(in); n.Kind != Opaque || n.Name != want {
 			t.Errorf("%q: got kind %d name %q, want Opaque %q", in, n.Kind, n.Name, want)
@@ -110,7 +117,7 @@ func TestOpaqueReasons(t *testing.T) {
 }
 
 func TestConcreteNestedOpaque(t *testing.T) {
-	n := concrete(`f(x => x, {cb: function () {}, k: "v"}, [a as B, ...c])`)
+	n := concrete(`f(x => x, {cb: function () {}, k: "v"}, [a ? b : c, ...c])`)
 	if n.Kind != Call || len(n.Kids) != 4 {
 		t.Fatalf("got %+v", n)
 	}
@@ -308,7 +315,7 @@ func args(t *testing.T, pat string) []*Node {
 }
 
 func cargs(conc string, resolved ...string) []Concrete {
-	nodes := ParseConcreteArgs(conc)
+	nodes := ParseConcreteArgsCasts(conc, true)
 	out := make([]Concrete, len(nodes))
 	for i, n := range nodes {
 		out[i].Node = n
@@ -361,6 +368,16 @@ func TestUnifyArgs(t *testing.T) {
 		{`"=~/^(?!-----BEGIN)/", ...`, `"-----BEGIN KEY", k`, nil, No, ``},
 		{`"=~/aes/"`, `alg`, []string{"x-aes-y"}, Yes, ``},
 		{`"=~/aes/"`, `alg`, nil, No, ``},
+		// TypeScript casts are seen through, as parentheses are.
+		{`{..., k: $V, ...}`, `{j: 1, k: "v"} as Opts`, nil, Yes, `$V="v"`},
+		{`{..., k: $V, ...}`, `{k: "v"} satisfies Opts`, nil, Yes, `$V="v"`},
+		{`{..., k: $V, ...}`, `({k} as Opts) satisfies Base`, nil, Yes, `$V=k`},
+		{`{..., k: $V, ...}`, `<Opts>{k: w}`, nil, Yes, `$V=w`},
+		{`{..., k: $V, ...}`, `{j: 1} as Opts`, nil, No, ``},
+		{`{..., k: $V, ...}`, `name as Opts`, nil, No, ``},
+		{`"v", ...`, `"v" as const, a`, nil, Yes, ``},
+		{`$A, $B`, `a as T, b!`, nil, Yes, `$A=a;$B=b!`},
+		{`{..., k: $V, ...}`, `{k: "v"}`, nil, Yes, `$V="v"`},
 	}
 	for _, c := range cases {
 		env, got := UnifyArgs(args(t, c.pat), cargs(c.conc, c.resolved...), nil)
@@ -538,5 +555,19 @@ func TestParseGuardUnsupported(t *testing.T) {
 		if _, err := ParseGuard(in); !errors.Is(err, ErrUnsupported) {
 			t.Errorf("ParseGuard(%q) err = %v, want ErrUnsupported", in, err)
 		}
+	}
+}
+
+// Without casts (a ruleset of v3 files only) a cast argument stays opaque,
+// as before casts were read.
+func TestCastsOff(t *testing.T) {
+	if n, _ := ParseExpr(`x as Buffer`, false); n.Kind != Opaque {
+		t.Errorf("ParseExpr without casts: kind %d, want Opaque", n.Kind)
+	}
+	if got := ParseConcreteArgs(`"md5" as string, k`); len(got) != 2 || got[0].Kind != Opaque {
+		t.Errorf("ParseConcreteArgs without casts = %+v, want an opaque cast and k", got)
+	}
+	if got := ParseConcreteArgsCasts(`"md5" as string, k`, true); len(got) != 2 || got[0].Kind != String || !got[0].Cast {
+		t.Errorf("ParseConcreteArgsCasts = %+v, want a cast string and k", got)
 	}
 }
