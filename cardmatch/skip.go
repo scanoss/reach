@@ -8,8 +8,11 @@ import (
 	"strings"
 )
 
-// SkippedCard is a card, or a whole card file, that Load left out under
-// Options.SkipBadCards because it could not read it.
+// SkippedCard is a card, or a whole card file, that Load left out because it
+// could not read it: under Options.SkipBadCards any such card, and always a
+// flow card with a key or value this reader does not know, or of a language
+// it cannot run a flow on. A flow card Match cannot evaluate is dropped from
+// then on and recorded too.
 type SkippedCard struct {
 	// File is the card file's path under the cards directory.
 	File string
@@ -20,9 +23,11 @@ type SkippedCard struct {
 	Reason string
 }
 
-// Skipped returns the cards Load left out under Options.SkipBadCards, in
-// the order it met them.
+// Skipped returns the cards Load left out and Match dropped (SkippedCard),
+// in the order they were met.
 func (a *Assets) Skipped() []SkippedCard {
+	a.opts.skipMu.Lock()
+	defer a.opts.skipMu.Unlock()
 	return append([]SkippedCard(nil), a.opts.skipped...)
 }
 
@@ -44,10 +49,15 @@ func (s *settings) tryCard(path, rel, rule string, load func() error) error {
 		return load()
 	}()
 	if err != nil {
-		reason := strings.TrimPrefix(err.Error(), path+": ")
-		s.skipped = append(s.skipped, SkippedCard{File: rel, Rule: rule, Reason: reason})
+		s.skip(path, rel, rule, err)
 	}
 	return nil
+}
+
+// skip records the card of rule in the file at path (rel) as left out for err.
+func (s *settings) skip(path, rel, rule string, err error) {
+	reason := strings.TrimPrefix(err.Error(), path+": ")
+	s.skipped = append(s.skipped, SkippedCard{File: rel, Rule: rule, Reason: reason})
 }
 
 // cardRule is the rule a card names, "" when it names none.

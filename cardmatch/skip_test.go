@@ -50,7 +50,7 @@ cards:
 		"cards/java/a/rules.cards": v3Synthetic,
 		"cards/java/b/rules.cards": bad,
 		"cards/java/c/rules.cards": "format: scanoss-cards/3\ncards: [unclosed\n",
-		"cards/java/d/rules.cards": strings.Replace(v3Synthetic, "scanoss-cards/3", "scanoss-cards/4", 1),
+		"cards/java/d/rules.cards": strings.Replace(v3Synthetic, "scanoss-cards/3", "scanoss-cards/9", 1),
 	}
 	cards := filepath.Join(writeCards(t, files), "cards")
 
@@ -75,7 +75,7 @@ cards:
 	// Whole files are read, and skipped, before any card.
 	skippedSummary(t, a.Skipped(), [][3]string{
 		{"java/c/rules.cards", "", "yaml: line 1"},
-		{"java/d/rules.cards", "", "card format scanoss-cards/4"},
+		{"java/d/rules.cards", "", "card format scanoss-cards/9"},
 		{"java/b/rules.cards", "example.future", "bad card example.future: unknown keys ['quantum']"},
 		{"java/b/rules.cards", "", "expected a mapping"},
 		{"java/b/rules.cards", "example.unknown", "no rule with this id"},

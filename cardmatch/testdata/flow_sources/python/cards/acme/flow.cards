@@ -1,0 +1,42 @@
+# rulesetguard: invented
+format: scanoss-cards/4
+rules:
+  acme.make.sized:
+    severity: INFO
+    message: m
+    meta: {out: text, size: $SIZE}
+  acme.ask.text:
+    severity: INFO
+    message: m
+    meta: {out: text}
+  acme.fetch.text:
+    severity: INFO
+    message: m
+    meta: {out: text}
+  acme.flow.run:
+    severity: INFO
+    message: m
+    meta: {kind: flow}
+cards:
+- rule: acme.make.sized
+  match: {call: acme.client.make, args: {size: {bind: SIZE, regex: '^\d+$'}}}
+- rule: acme.ask.text
+  match: {method: [ask]}
+- rule: acme.fetch.text
+  site:
+    receiver: "type"
+    type: "acme.client"
+    method: "fetch"
+    min_arity: 0
+    max_arity: null
+    args: [{"kind": "ellipsis", "index": 0}]
+    method_regex: null
+    constraints: []
+    not_calls: []
+    focus_arg: null
+    taint: false
+- rule: acme.flow.run
+  flow:
+    from: {rules: {out: text}}
+    to: {call: [acme.shell.run]}
+    mode: cross-file

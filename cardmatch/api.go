@@ -110,6 +110,12 @@ func matchError(r any) error {
 }
 
 func (a *Assets) match(frag *FragmentJSON) ([]*Finding, int) {
+	if a.cards.casts && frag.node() {
+		// Reading casts is a v4 feature: a v3-only ruleset matches as before.
+		cp := *frag
+		cp.casts = true
+		frag = &cp
+	}
 	fr := newFrag(frag)
 	if fr.Node {
 		fr.flows = a.cards.flowTargets
@@ -133,7 +139,7 @@ func (a *Assets) match(frag *FragmentJSON) ([]*Finding, int) {
 	found := matchIndex(compiled, fr, true, "cf")
 	found = append(found, matchCards(a.cards.Cards, fr)...)
 	if len(a.cards.flows) > 0 {
-		found = append(found, matchFlows(a.cards.flows, fr)...)
+		found = append(found, a.opts.matchFlows(a.cards.flows, fr, found)...)
 	}
 	if fr.Python {
 		found = dropRepeats(found)
@@ -150,7 +156,7 @@ func (a *Assets) matchNode(fr *Frag) []*Finding {
 	}
 	found := matchNodeIndex(a.node, fr)
 	if len(a.cards.flows) > 0 {
-		found = append(found, matchFlows(a.cards.flows, fr)...)
+		found = append(found, a.opts.matchFlows(a.cards.flows, fr, found)...)
 	}
 	return found
 }

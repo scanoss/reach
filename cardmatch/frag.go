@@ -181,6 +181,9 @@ func (e *CompactEdge) UnmarshalJSON(b []byte) error {
 
 // FragmentJSON is the graph fragment document the matcher reads.
 type FragmentJSON struct {
+	// casts: the matcher reads TypeScript casts (a v4 card file is loaded).
+	casts bool
+
 	SchemaVersion string `json:"schema_version"`
 	ScanMetadata  struct {
 		EntryKinds bool   `json:"entry_kinds"`
@@ -524,6 +527,7 @@ func pairKey(a, b string) string { return a + "\x00" + b }
 
 // Frag holds the call sites plus the per-function lookups the card matcher needs.
 type Frag struct {
+	casts    bool // JavaScript: read TypeScript casts (FragmentJSON.casts)
 	Sites    []*Site
 	Incoming map[string][]*Site // callee function key -> internal call sites
 	// crossFlow holds what a cross-file flows_to read (crossflow.go); nil

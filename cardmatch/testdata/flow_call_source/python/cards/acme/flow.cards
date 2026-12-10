@@ -1,0 +1,14 @@
+# rulesetguard: invented
+format: scanoss-cards/4
+rules:
+  acme.flow.run:
+    severity: INFO
+    message: m
+    meta: {kind: flow, q: $Q}
+cards:
+- rule: acme.flow.run
+  flow:
+    from: {call: [acme.client.ask], args: {0: {bind: Q}}}
+    to: {call: [acme.shell.run]}
+    sanitizers: {call: [json.loads]}
+    mode: cross-file

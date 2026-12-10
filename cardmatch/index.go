@@ -241,6 +241,8 @@ type Entry struct {
 
 	methodGroups map[string]Groups // re.match(method_regex) per method name, nil = no match
 	jsArgs       []*jspat.Node     // ArgPattern parsed (prepareNode)
+	// alt places a first_of alternative in its card, nil for any other entry.
+	alt *altTag
 }
 
 // Index is the compiled card index: the entries the matcher tests call sites against.
@@ -909,7 +911,8 @@ type Finding struct {
 	Flow          []FlowStep
 	FlowTruncated bool
 
-	site *Site // the call a flow source was found at
+	site     *Site             // the call a flow source was found at
+	captured map[string]string // the values its card bound, which a flow from it fills its metadata with
 }
 
 func calleeOf(s *Site) string {
@@ -996,6 +999,14 @@ func newFinding(e *Entry, s *Site, groups Groups, h taintHit, fill string, seen 
 		Taint: e.Taint, How: h.How, Value: val, Resolution: s.Resolution, SiteKind: s.Kind,
 		Callee: calleeOf(s), Metadata: md, Approx: approx, Caller: s.Caller, EndCol: s.EndCol, EndLine: s.EndLine,
 	}
+	if len(fg) > 0 {
+		f.captured = make(map[string]string, len(fg))
+		for k, v := range fg {
+			if v != nil {
+				f.captured[k] = *v
+			}
+		}
+	}
 	if e.FocusReceiver {
 		goFocusReceiver(f, s)
 	}
@@ -1040,6 +1051,7 @@ func matchIndex(entries []*Entry, fr *Frag, resolveParams bool, fill string) []*
 	var findings []*Finding
 	seen := map[string]bool{}
 	for _, s := range fr.Sites {
+		var won map[*altGroup]int // first_of: the alternative that matched at this call
 		rx, ok := regexFor[s.Method]
 		if !ok {
 			for _, e := range regexEntries {
@@ -1055,6 +1067,9 @@ func matchIndex(entries []*Entry, fr *Frag, resolveParams bool, fill string) []*
 		}
 		for _, list := range [2][]*Entry{cands, rx} {
 			for _, e := range list {
+				if e.alt != nil && lost(won, e.alt) {
+					continue
+				}
 				groups := callMatches(e, s, fr)
 				if groups == nil || !constraintsHold(e, s, groups, fr) {
 					continue
@@ -1082,8 +1097,12 @@ func matchIndex(entries []*Entry, fr *Frag, resolveParams bool, fill string) []*
 					}
 					hits = []taintHit{{How: how}}
 				}
+				if e.alt != nil && len(hits) > 0 {
+					won = winAt(won, e.alt)
+				}
 				for _, h := range hits {
 					if f := newFinding(e, s, groups, h, fill, seen); f != nil {
+						f.site = s
 						findings = append(findings, f)
 					}
 				}

@@ -52,6 +52,7 @@ type Node struct {
 	Name  string
 	Op    string
 	Meta  bool // Member: Name is a metavariable
+	Cast  bool // concrete side: read through a TypeScript cast
 	Kids  []*Node
 	Props []Prop
 }
@@ -97,6 +98,7 @@ type parser struct {
 	toks    []token
 	i, end  int
 	pattern bool
+	casts   bool // concrete side: read TypeScript casts as their operand
 }
 
 func (p *parser) fail(format string, a ...any) {
@@ -288,6 +290,13 @@ func (p *parser) binary(minPrec int) *Node {
 	left := p.unary()
 	for {
 		t := p.peek()
+		if p.casts && t.kind == tIdent && (t.s == "as" || t.s == "satisfies") {
+			// A TypeScript `e as T` or `e satisfies T` is e, as `(e)` is.
+			p.next()
+			p.skipType()
+			left.Cast = true
+			continue
+		}
 		prec := binPrec(t)
 		if prec == 0 || prec < minPrec {
 			return left
@@ -315,8 +324,88 @@ func (p *parser) unary() *Node { //nolint:gocyclo // one case per grammar constr
 		p.next()
 		k := p.unary()
 		return p.mk(start, &Node{Kind: Unary, Op: t.s, Kids: []*Node{k}})
+	case p.casts && t.kind == tPunct && t.s == "<":
+		// A TypeScript `<T>e` is e.
+		p.skipAngleType()
+		n := p.unary()
+		n.Cast = true
+		return n
 	}
 	return p.postfix(p.primary(), start, true)
+}
+
+// skipType reads the type after `as` or `satisfies`: up to the end of the
+// element, a depth-0 operator a type cannot hold, or the next cast.
+func (p *parser) skipType() {
+	from, depth := p.i, 0
+	for p.i < p.end {
+		t := p.peek()
+		if depth == 0 && typeEnds(t) {
+			break
+		}
+		if t.kind == tPunct {
+			switch t.s {
+			case "(", "[", "{", "<":
+				depth++
+			case ")", "]", "}", ">":
+				depth--
+			case ">>":
+				depth -= 2
+			case ">>>":
+				depth -= 3
+			}
+			if depth < 0 {
+				p.fail("unbalanced type")
+			}
+		}
+		p.i++
+	}
+	if p.i == from || depth != 0 {
+		p.fail("missing type")
+	}
+}
+
+func typeEnds(t token) bool {
+	switch t.kind { //nolint:exhaustive // only identifiers and punctuators end a type
+	case tIdent:
+		return t.s == "as" || t.s == "satisfies"
+	case tPunct:
+		switch t.s {
+		case ",", ";", ")", "]", "}", ":", "?", "=", "||", "&&", "??", "==", "!=", "===", "!==":
+			return true
+		}
+	}
+	return false
+}
+
+// skipAngleType reads `<T>` before an operand: a type written with names,
+// dots, brackets, `|` and `&` only, so that markup is not taken for a cast.
+func (p *parser) skipAngleType() {
+	p.next()
+	depth := 1
+	for depth > 0 {
+		t := p.next()
+		switch {
+		case t.kind == tIdent:
+		case t.kind != tPunct:
+			p.fail("not a type")
+		case t.s == "<":
+			depth++
+		case t.s == ">":
+			depth--
+		case t.s == ">>":
+			depth -= 2
+		case t.s == "." || t.s == "[" || t.s == "]" || t.s == "|" || t.s == "&" || t.s == ",":
+		default:
+			p.fail("not a type")
+		}
+		if depth < 0 {
+			p.fail("not a type")
+		}
+	}
+	if t := p.peek(); t.kind == tEOF || t.kind == tPunct && (t.s == "<" || t.s == "/") {
+		p.fail("not a cast")
+	}
 }
 
 func (p *parser) args() []*Node {
@@ -644,7 +733,21 @@ func newParser(text string, pattern bool) (*parser, error) {
 // ParseExpr parses one expression. pattern=false is tolerant: it never fails, and text it
 // cannot model comes back as an Opaque node.
 func ParseExpr(text string, pattern bool) (*Node, error) {
+	return parseExpr(text, pattern, false)
+}
+
+// ParseConcreteExprCasts is ParseExpr(text, false) that, with casts, reads
+// a TypeScript cast as its operand.
+func ParseConcreteExprCasts(text string, casts bool) *Node {
+	n, _ := parseExpr(text, false, casts)
+	return n
+}
+
+func parseExpr(text string, pattern, casts bool) (*Node, error) {
 	p, err := newParser(text, pattern)
+	if err == nil {
+		p.casts = casts && !pattern
+	}
 	if err != nil {
 		if pattern {
 			return nil, unsupported(err)
@@ -673,11 +776,12 @@ func ParseExpr(text string, pattern bool) (*Node, error) {
 	return n, nil
 }
 
-func parseList(text string, pattern bool) ([]*Node, error) {
+func parseList(text string, pattern, casts bool) ([]*Node, error) {
 	p, err := newParser(text, pattern)
 	if err != nil {
 		return nil, unsupported(err)
 	}
+	p.casts = casts && !pattern
 	var out []*Node
 	_, err = p.try(func() *Node {
 		for p.i < p.end {
@@ -698,12 +802,18 @@ func parseList(text string, pattern bool) ([]*Node, error) {
 
 // ParseArgs parses the text between a call's parentheses as an argument-list pattern:
 // `$K, ..., {..., mode: $M, ...}`.
-func ParseArgs(text string) ([]*Node, error) { return parseList(text, true) }
+func ParseArgs(text string) ([]*Node, error) { return parseList(text, true, false) }
 
 // ParseConcreteArgs parses the text between a call's parentheses as concrete arguments. It
 // never fails: an argument it cannot model is Opaque.
 func ParseConcreteArgs(text string) []*Node {
-	out, err := parseList(text, false)
+	return ParseConcreteArgsCasts(text, false)
+}
+
+// ParseConcreteArgsCasts is ParseConcreteArgs that, with casts, reads a
+// TypeScript `e as T`, `e satisfies T` or `<T>e` as e.
+func ParseConcreteArgsCasts(text string, casts bool) []*Node {
+	out, err := parseList(text, false, casts)
 	if err != nil {
 		return nil // unreachable: concrete lists never fail
 	}

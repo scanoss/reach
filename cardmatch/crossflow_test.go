@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-// testFlow is a flow as a flow card will declare it: the call pattern of its
+// testFlow is a flow as a flow card declares it: the call pattern of its
 // sources, of its sinks and of its sanitizers (YAML, "" for none), and the
 // sink argument the value reaches.
 type testFlow struct {

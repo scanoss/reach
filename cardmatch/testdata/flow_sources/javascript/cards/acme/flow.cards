@@ -1,0 +1,41 @@
+# rulesetguard: invented
+format: scanoss-cards/4
+rules:
+  acme.js.sized:
+    severity: INFO
+    message: m
+    meta: {out: text, size: $S}
+  acme.js.ask:
+    severity: INFO
+    message: m
+    meta: {out: text}
+  acme.js.run:
+    severity: INFO
+    message: m
+    meta: {kind: flow}
+cards:
+- rule: acme.js.sized
+  site:
+    callee: {bind: text, modules: [acme], path_regex: '^[\w$.]+\.make$'}
+    method: "make"
+    min_arity: 1
+    max_arity: null
+    arg_pattern: "{..., size: $S, ...}, ..."
+    constraints: [{metavar: $S, regex: '^\d+$'}]
+    not_calls: []
+    taint: false
+- rule: acme.js.ask
+  site:
+    callee: {bind: text, modules: [acme], path_regex: '^[\w$.]+\.ask$'}
+    method: "ask"
+    min_arity: 0
+    max_arity: null
+    arg_pattern: "..."
+    constraints: []
+    not_calls: []
+    taint: false
+- rule: acme.js.run
+  flow:
+    from: {rules: {out: text}}
+    to: {call: [shell.run]}
+    mode: cross-file
