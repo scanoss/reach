@@ -14,10 +14,11 @@ import (
 )
 
 // testFlow is a flow as a flow card will declare it: the call pattern of its
-// sources and of its sinks (YAML), and the sink argument the value reaches.
+// sources, of its sinks and of its sanitizers (YAML, "" for none), and the
+// sink argument the value reaches.
 type testFlow struct {
-	from, to string
-	arg      int64
+	from, to, sanitizers string
+	arg                  int64
 }
 
 // yamlPattern parses a YAML call pattern, nil for "".
@@ -55,6 +56,9 @@ func flowFragment(t *testing.T, path, lang string, flows ...testFlow) []*Finding
 	a.cards.flowTargets = map[*OMap]flowSpec{}
 	for _, f := range flows {
 		fc := &flowCard{rule: "acme.flow.run", from: yamlPattern(t, f.from), spec: flowSpec{crossFile: true}}
+		if san := yamlPattern(t, f.sanitizers); san != nil {
+			fc.spec.sanitizers = san
+		}
 		fc.target = omap("arg", f.arg, "to", yamlPattern(t, f.to))
 		fc.card = &Card{Raw: omap("rule", fc.rule), Rule: fc.rule, Match: omap("flows_to", fc.target), Metadata: omap("kind", "flow"), File: "flow.cards"}
 		a.cards.flows = append(a.cards.flows, fc)

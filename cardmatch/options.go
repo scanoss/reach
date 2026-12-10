@@ -49,7 +49,8 @@ type Options struct {
 
 // flowSpec is how one flow card's flows_to target follows its value.
 type flowSpec struct {
-	crossFile bool
+	crossFile  bool
+	sanitizers any // Python call patterns, nil for none
 }
 
 // CardsDirLanguage is the language of a card file as rulesets lay them out:
