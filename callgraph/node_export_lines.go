@@ -96,6 +96,13 @@ func NodeModuleExports(filePath string) (*NodeExports, error) {
 			}
 		}
 	}
+	if g, ok := nodeDirectoryGetterOf(statements, src); ok {
+		for _, name := range nodeDirectoryExportNames(filePath, g) {
+			if _, seen := out.Lines[name]; !seen {
+				out.Lines[name] = nodeLine(g.site)
+			}
+		}
+	}
 	return out, nil
 }
 
