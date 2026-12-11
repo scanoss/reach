@@ -173,6 +173,7 @@ func TestRustReturnedTypeName(t *testing.T) {
 		"Box<dyn Hasher>": "Hasher", "ClientBuilder": "ClientBuilder", "Self": "Owner", "&mut Self": "Owner",
 		"Result<Client, Error>": "Client", "crate::Result<Client>": "Client", "Option<Arc<dyn tls::Signer + Send>>": "Signer",
 		"impl Hasher + 'static": "Hasher", "&'a Config<T>": "Config", "Vec<u8>": "Vec",
+		"impl Future<Output = crate::Result<Response>>": "Response", "impl Future<Output = T>": "",
 		"": "", "T": "", "(A, B)": "", "u64": "", "[u8; 32]": "",
 	} {
 		if got := rustReturnedTypeName(returned, "hashlib.Owner"); got != want {
