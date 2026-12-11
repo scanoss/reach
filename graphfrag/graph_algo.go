@@ -266,7 +266,21 @@ const pythonGraphAlgoPrefix = "graph-algo-py-"
 // (`crate::ssh::Identity::from_buffer` under `pub use identity::Identity;`)
 // also reaches the declaration. A stored rs-14 graph has none of these
 // edges.
-const GraphAlgoVersionRust = rustGraphAlgoPrefix + "15"
+// graph-algo-rs-16: a crate's graph follows what an async HTTP client runs.
+// The body of an item-level macro that parses as items is read as items
+// (hyper 0.14 declares its client, and tokio its runtime, inside `cfg_*!`
+// macros); a function that builds a value of a type the crate implements
+// Future or Stream for references its poll or poll_next, since an executor,
+// not the crate, polls it (hyper's Dispatcher, reqwest's Pending); a
+// receiver typed through a `pub(crate) use` re-export is keyed in the
+// declaring module (h2's `proto::Connection`); a match typed by an arm that
+// hands back what its pattern unwraps (`Ok(v) => v`), a field read through
+// an Arc or a Box, a method's return through a path the crate re-exports,
+// and a recorded return or field type the declaring file itself declares are
+// typed (reqwest's two Clients). A stored rs-15 graph lacks those edges:
+// reqwest's blocking client reached no hyper connection, and must be mined
+// again.
+const GraphAlgoVersionRust = rustGraphAlgoPrefix + "16"
 
 // rustGraphAlgoPrefix starts every Rust graph algorithm id: a fragment
 // stamped with one is a Rust graph.

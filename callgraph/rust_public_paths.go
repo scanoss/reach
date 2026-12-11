@@ -33,8 +33,10 @@ func (p *RustParser) rustPublicTypePaths(scope *sitter.Node, src []byte, moduleP
 				p.rustPublicTypePaths(child.ChildByFieldName("body"), src, rustQualifyFactKey(modulePath, name), facts)
 			}
 		case rustNodeUseDeclaration:
-			if rustItemVisibility(child, src) == "pub" {
+			if visibility := rustItemVisibility(child, src); visibility == "pub" {
 				p.recordRustPublicUse(child, src, modulePath, facts)
+			} else if strings.HasPrefix(visibility, "pub(") {
+				p.recordRustCrateUse(child, src, modulePath, facts)
 			}
 		case rustNodeTypeItem:
 			if rustItemVisibility(child, src) == "pub" {
@@ -107,6 +109,50 @@ func (p *RustParser) recordRustPublicTypeAlias(item *sitter.Node, src []byte, mo
 	}
 }
 
+// recordRustCrateUse records the types one restricted `pub(..) use` item
+// re-exports inside the crate from modulePath, in facts.crateTypePaths.
+func (p *RustParser) recordRustCrateUse(useDecl *sitter.Node, src []byte, modulePath string, facts *rustFileFacts) {
+	staging := &FileAnalysis{
+		PackagePath:   modulePath,
+		Imports:       make(map[string]string),
+		ImportAliases: make(map[string]string),
+		rustFacts:     facts,
+	}
+	p.processUseDecl(useDecl, src, staging, "")
+	for name, pkg := range staging.Imports {
+		if pkg != "" && rustIsTypeCase(name) {
+			facts.crateTypePaths[rustQualifyFactKey(modulePath, name)] = rustQualifyFactKey(pkg, name)
+		}
+	}
+}
+
+// crateTypePath returns the path that declares the type a crate-visible
+// re-export gives the path public, from the crate index.
+func (f *rustFileFacts) crateTypePath(public string) (string, bool) {
+	for ; f != nil; f = f.fallback {
+		if declared, ok := f.crateTypePaths[public]; ok && declared != "" && declared != public {
+			return declared, true
+		}
+	}
+	return "", false
+}
+
+// mergeCrateTypePaths folds one file's crate-visible re-exports into the
+// crate's, dropping a path two files point at different types.
+func (f *rustFileFacts) mergeCrateTypePaths(other *rustFileFacts) {
+	for public, target := range other.crateTypePaths {
+		if f.conflicting["cratepath:"+public] {
+			continue
+		}
+		if existing, seen := f.crateTypePaths[public]; seen && existing != target {
+			delete(f.crateTypePaths, public)
+			f.conflicting["cratepath:"+public] = true
+			continue
+		}
+		f.crateTypePaths[public] = target
+	}
+}
+
 // rustItemVisibility returns an item's visibility modifier as written, or ""
 // for a private item.
 func rustItemVisibility(item *sitter.Node, src []byte) string {
@@ -120,6 +166,17 @@ func rustItemVisibility(item *sitter.Node, src []byte) string {
 
 // mergePublicTypePaths folds one file's public re-exports into the crate's,
 // dropping a public path two files point at different types.
+// publicTypePath returns the path that declares the type a crate's `pub use`
+// gives the public path public, from the crate index.
+func (f *rustFileFacts) publicTypePath(public string) (string, bool) {
+	for ; f != nil; f = f.fallback {
+		if declared, ok := f.publicTypePaths[public]; ok && declared != "" {
+			return declared, true
+		}
+	}
+	return "", false
+}
+
 func (f *rustFileFacts) mergePublicTypePaths(other *rustFileFacts) {
 	for public, target := range other.publicTypePaths {
 		if f.conflicting["public:"+public] {

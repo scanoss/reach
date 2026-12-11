@@ -442,7 +442,7 @@ func rustPackageDir(filePath string) string {
 }
 
 func (p *RustParser) readCrateMacroUseCrates(rootFile string) []string {
-	src, err := os.ReadFile(rootFile)
+	src, err := rustReadSource(p.parser, rootFile)
 	if err != nil {
 		return nil
 	}

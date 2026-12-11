@@ -232,6 +232,18 @@ type rustFileFacts struct {
 	// table below: their Deref impl lives in the standard library, whose
 	// source this parser never reads.
 	derefTransparent map[string]bool
+	// polled maps a type's bare name to the method the runtime polls it
+	// through, when the crate implements Future (poll) or Stream (poll_next)
+	// for it (rust_polled.go).
+	polled map[string]string
+	// crateTypePaths maps the path a `pub(crate) use` (or any other
+	// restricted `pub(..) use`) gives a type inside the crate to the path that
+	// declares it: h2's `pub(crate) use self::connection::Connection;` in
+	// proto/mod.rs gives "h2::proto::Connection" ->
+	// "h2::proto::connection::Connection". No consumer can name such a path,
+	// so the stitch's exports never join it; a receiver typed through it is
+	// keyed in the declaring module instead. Crate index only.
+	crateTypePaths map[string]string
 	// assocTypes maps an `impl Trait for Type { type Assoc = T; }` item to T:
 	// rustAssocTypeKey(Type, Trait, Assoc), both bare, to T as the impl's file
 	// names it, qualified (qualifyCrateFacts) when the crate index merges it.
@@ -394,6 +406,10 @@ func (f *rustFileFacts) mergeCrateFacts(other *rustFileFacts) {
 	for name := range other.derefTransparent {
 		f.derefTransparent[name] = true
 	}
+	for name, method := range other.polled {
+		f.polled[name] = method
+	}
+	f.mergeCrateTypePaths(other)
 	f.mergeAssocTypes(other)
 }
 
@@ -486,6 +502,8 @@ func newRustFileFacts() *rustFileFacts {
 		publicPaths:      make(map[string]string),
 		publicGlobs:      make(map[string][]string),
 		derefTransparent: make(map[string]bool),
+		polled:           make(map[string]string),
+		crateTypePaths:   make(map[string]string),
 		assocTypes:       make(map[string]rustAssocType),
 	}
 }
@@ -629,6 +647,7 @@ func (f *rustFileFacts) recordTypeOwner(node *sitter.Node, src []byte, modulePat
 			typeName = rustTypeHead(t.Content(src))
 		}
 		f.recordDerefTransparentWrapper(node, src)
+		f.recordPolledType(node, src, typeName)
 		f.recordAssocTypes(node, src, typeName, modulePath)
 		f.walkImplBody(node.ChildByFieldName("body"), src, typeName, modulePath)
 	}
@@ -2169,6 +2188,26 @@ func (c *rustTypeCtx) factKeyCandidates(pathText, name string) []string {
 		}
 		if resolved != "" {
 			keys = append(keys, resolved+"::"+name)
+			// A path through a module the file imports (`use crate::{async_impl,
+			// ..}; async_impl::ClientBuilder`) names the module the import binds.
+			if imported := resolveRustTypePackage(pathText, c.analysis); imported != "" && imported != resolved {
+				resolved = imported
+				keys = append(keys, resolved+"::"+name)
+			}
+			// A type the path only re-exports (`reqwest::async_impl::ClientBuilder`
+			// under `pub use self::client::ClientBuilder;`) has its facts keyed in
+			// the module that declares it. Without that key the lookup fell
+			// through to the observing module's own item of the same name:
+			// blocking/client.rs's ClientBuilder::build answered for the async
+			// builder's.
+			if typ, member, ok := strings.Cut(name, "::"); ok {
+				public := rustQualifyFactKey(resolved, typ)
+				if declared, found := c.facts.publicTypePath(public); found {
+					keys = append(keys, declared+"::"+member)
+				} else if pkg, target, found := c.facts.reExportTarget(public); found {
+					keys = append(keys, pkg+"::"+target+"::"+member)
+				}
+			}
 		}
 	}
 	if qualified := rustQualifyFactKey(c.modulePath(), name); qualified != name {
@@ -2194,7 +2233,9 @@ func (c *rustTypeCtx) rustFieldType(node *sitter.Node, depth int) string {
 	if field == "" {
 		return ""
 	}
-	owner := c.rustExprType(node.ChildByFieldName("value"), depth+1)
+	// A field access auto-derefs, as a method call does: reqwest's
+	// `self.inner.hyper` reads ClientRef's field through `inner: Arc<ClientRef>`.
+	owner := rustUnwrapWrapperType(c.rustExprType(node.ChildByFieldName("value"), depth+1), c.facts)
 	if owner == "" {
 		return ""
 	}
@@ -2209,18 +2250,31 @@ func (c *rustTypeCtx) rustFieldType(node *sitter.Node, depth int) string {
 	return ""
 }
 
+// rustMatchType types a match by the first arm whose value has a type.
+//
+// Each arm's value is typed in a scope its pattern binds from the matched
+// value, as walkRustMatch binds it, so an arm that hands back what its
+// pattern unwraps types the match: `let client = match builder.build() {
+// Err(e) => { ..; return; } Ok(v) => v };` is the Ok type of build's Result.
+// reqwest's blocking client runs `client.execute(req)` on that binding, and
+// leaving it untyped cut every request off from the async client.
 func (c *rustTypeCtx) rustMatchType(node *sitter.Node, depth int) string {
 	body := node.ChildByFieldName("body")
 	if body == nil {
 		return ""
 	}
+	valueType := c.rustExprType(node.ChildByFieldName("value"), depth+1)
 	bodyNamedChildren := int(body.NamedChildCount())
 	for i := 0; i < bodyNamedChildren; i++ {
 		arm := body.NamedChild(i)
 		if arm.Type() != "match_arm" {
 			continue
 		}
-		if t := c.rustExprType(arm.ChildByFieldName("value"), depth+1); t != "" {
+		inner := c.withBindings(c.bindings.child())
+		// Typing binds no value: the value walk is the call walk's own.
+		inner.values = nil
+		inner.bindPattern(arm.ChildByFieldName("pattern"), valueType, 0)
+		if t := inner.rustExprType(arm.ChildByFieldName("value"), depth+1); t != "" {
 			return t
 		}
 	}
@@ -2702,6 +2756,21 @@ func rustIsNameableType(head string) bool {
 // callee key, keeping a path the type text already carries and otherwise
 // resolving the bare name through this file's imports.
 func rustQualifyType(analysis *FileAnalysis, facts *rustFileFacts, typeText string) (pkg, typ string) {
+	pkg, typ = rustQualifyTypeAsWritten(analysis, facts, typeText)
+	if pkg == "" || typ == "" {
+		return pkg, typ
+	}
+	if declared, ok := facts.crateTypePath(rustQualifyFactKey(pkg, typ)); ok {
+		if i := strings.LastIndex(declared, "::"); i > 0 {
+			return declared[:i], declared[i+2:]
+		}
+	}
+	return pkg, typ
+}
+
+// rustQualifyTypeAsWritten is rustQualifyType before a crate-visible
+// re-export is followed.
+func rustQualifyTypeAsWritten(analysis *FileAnalysis, facts *rustFileFacts, typeText string) (pkg, typ string) {
 	unwrapped := rustUnwrapWrapperType(typeText, facts)
 	head := rustTypeHead(unwrapped)
 	if head == "" || head == rustSelfType {
@@ -3962,7 +4031,7 @@ func (p *RustParser) crateExternAliases(filePath string) map[string]string {
 }
 
 func (p *RustParser) readCrateExternAliases(rootFile string) map[string]string {
-	src, err := os.ReadFile(rootFile)
+	src, err := rustReadSource(p.parser, rootFile)
 	if err != nil {
 		return nil
 	}
