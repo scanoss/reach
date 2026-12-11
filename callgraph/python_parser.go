@@ -661,6 +661,9 @@ func (l *pythonBindingLayer) bind(name string) {
 type pythonPendingCall struct {
 	node  *sitter.Node
 	layer *pythonBindingLayer
+	// propertyRead marks an attribute node read, not called: recorded as a
+	// call of the getter it may name (python_property_reads.go).
+	propertyRead bool
 }
 
 // pythonScope is one scope's accumulated state: its root binding layer,
@@ -874,6 +877,10 @@ func (p *PythonParser) pythonWalkSideEffects(node *sitter.Node, sym sitter.Symbo
 		recordPythonImports(node, src, analysis, !moduleDirect)
 		if isInitPy {
 			p.recordPythonReExportsFromStatement(node, src, analysis)
+		}
+	case pythonSyms.attribute:
+		if pythonIsAttributeRead(node) {
+			recordPythonPendingPropertyRead(node, layer, fw, activeFunc, activeClassDirect, moduleDirect)
 		}
 	case pythonSyms.call:
 		fw.moduleSources.observeDynamicBinding(node, src)
@@ -1343,6 +1350,14 @@ func (p *PythonParser) resolvePythonPendingCalls(scope *pythonScope, attrs map[s
 	var dynamicImports map[string]bool
 	attributeGenerations := make(map[string]int)
 	for _, pc := range scope.pending {
+		if pc.propertyRead {
+			bindings := pythonBindings{layer: pc.layer, attrs: attrs, staticMethod: scope.staticMethod, selfAlias: scope.selfAlias,
+				bases: scope.bases, className: scope.className, varTypes: scope.varTypes, locals: &scope.sources, classNames: fw.classNames}
+			if call := p.parsePythonPropertyRead(pc.node, src, filePath, analysis, bindings); call != nil {
+				calls = append(calls, *call)
+			}
+			continue
+		}
 		bindings := pythonBindings{
 			layer:          pc.layer,
 			attrs:          attrs,
@@ -1796,7 +1811,7 @@ func (p *PythonParser) buildModuleInitDecl(root *sitter.Node, src []byte, filePa
 	refs := p.resolvePythonConstantRefs(fw.moduleScope, nil, src, filePath, analysis, fw, true)
 	stores := p.resolvePythonAttributeStores(fw.moduleScope, nil, src, filePath, analysis, fw)
 	declarations, casts := resolvePythonDeclarations(fw.moduleScope, src, analysis)
-	if len(calls) == 0 && len(refs) == 0 && len(stores) == 0 && len(declarations) == 0 && len(casts) == 0 {
+	if !pythonHasCall(calls) && len(refs) == 0 && len(stores) == 0 && len(declarations) == 0 && len(casts) == 0 {
 		return nil
 	}
 	return &FunctionDecl{
@@ -1901,7 +1916,7 @@ func (p *PythonParser) parseFunctionDef(node *sitter.Node, src []byte, filePath,
 	// program, and their calls are code that runs. An abstract stub or a
 	// one-line attribute read has nothing to graph.
 	if strings.HasPrefix(name, "__") && strings.HasSuffix(name, "__") && name != pythonInitMethodName && !pythonKeptDunderMethods[name] {
-		if scope := fw.funcScopes[node.StartByte()]; scope == nil || len(scope.pending) == 0 {
+		if scope := fw.funcScopes[node.StartByte()]; scope == nil || !pythonHasPendingCall(scope.pending) {
 			return nil
 		}
 	}
@@ -1953,6 +1968,7 @@ func (p *PythonParser) parseFunctionDef(node *sitter.Node, src []byte, filePath,
 		boundNames:      pythonBoundNames(node, src),
 		pythonStatic:    scope != nil && scope.staticMethod,
 		pythonAsync:     node.ChildCount() > 0 && node.Child(0).Type() == "async",
+		pythonProperty:  className != "" && pythonIsPropertyGetter(node, src),
 	}
 	if annotation := node.ChildByFieldName("return_type"); annotation != nil {
 		decl.pythonReturn, _ = pythonAnnotationClass(pythonNormalizeAnnotation(annotation, src), className, packagePath, fw.classNames, analysis)
@@ -2098,7 +2114,7 @@ func (p *PythonParser) buildClassInitDecl(classBody *sitter.Node, src []byte, fi
 	refs := p.resolvePythonConstantRefs(direct, attrs, src, filePath, analysis, fw, true)
 	stores := p.resolvePythonAttributeStores(direct, attrs, src, filePath, analysis, fw)
 	declarations, casts := resolvePythonDeclarations(direct, src, analysis)
-	if len(calls) == 0 && len(refs) == 0 && len(stores) == 0 && len(declarations) == 0 && len(casts) == 0 {
+	if !pythonHasCall(calls) && len(refs) == 0 && len(stores) == 0 && len(declarations) == 0 && len(casts) == 0 {
 		return nil
 	}
 	return &FunctionDecl{

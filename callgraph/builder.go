@@ -1269,6 +1269,7 @@ func (b *Builder) finishPythonBuild(graph *CallGraph) {
 	applyPythonReExports(graph, b.pythonReExports)
 	b.pythonClasses = newPythonClassIndex(graph)
 	resolvePythonOwnClassCalls(graph, b.pythonClasses)
+	settlePythonPropertyReads(graph, b.pythonClasses)
 	graph.PythonExports = resolvePythonExports(graph, b.pythonClasses, b.pythonModules, pythonExportModules(b.pythonProjectAnalyses))
 	settlePythonImportCalls(graph, b.pythonProjectAnalyses)
 }

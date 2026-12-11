@@ -284,6 +284,9 @@ type FunctionDecl struct {
 	// pythonAsync marks an `async def`: calling it returns a coroutine, and
 	// only awaiting that yields the annotated return type (Python only).
 	pythonAsync bool
+	// pythonProperty marks a getter a property-like decorator wraps
+	// (@property, @cached_property, @reify): reading the attribute calls it.
+	pythonProperty bool
 	// pythonReturn is the class the return annotation names, resolved where
 	// the function is declared (pythonAnnotationClass); zero when it names
 	// none (Python only).
@@ -534,6 +537,10 @@ type FunctionCall struct {
 	// pythonImport marks a Python import-time edge (python_import_time.go):
 	// indexed as one exact edge, with none of a call's dispatch.
 	pythonImport bool
+	// pythonPropertyRead marks a Python attribute read recorded as a call of
+	// its getter (python_property_reads.go): kept only when it resolves to a
+	// property getter of the build, dropped otherwise.
+	pythonPropertyRead bool
 	// pythonClassValue marks a Python class read as a value
 	// (python_class_values.go): indexed as one name_only edge to the class
 	// object, `pkg.(K).<class>`.
