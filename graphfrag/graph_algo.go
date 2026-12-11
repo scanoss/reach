@@ -930,7 +930,15 @@ const cGraphAlgoPrefix = "graph-algo-c-"
 // Before, a function a thread pool runs from `new Task(read_func, arg)` read
 // unreachable. A stored graph-algo-cpp-8 graph lacks those edges and must be
 // mined again.
-const GraphAlgoVersionCPP = cppGraphAlgoPrefix + "9"
+//
+// graph-algo-cpp-10: a file whose preprocessor conditional splits a statement
+// (an #ifdef and its #else each closing a block, as cpp-httplib's
+// read_headers) is read from its reparse with the conditionals blanked, as C
+// is. Before, the walk lost the enclosing namespace and class after the error,
+// so every later function was keyed without it (Server::listen for
+// httplib::Server::listen) and calls into it did not link. A stored
+// graph-algo-cpp-9 graph keys those functions wrongly and must be mined again.
+const GraphAlgoVersionCPP = cppGraphAlgoPrefix + "10"
 
 // cppGraphAlgoPrefix starts every C++ graph algorithm id: a fragment stamped
 // with one is a C++ graph.

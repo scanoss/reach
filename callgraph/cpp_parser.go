@@ -9,6 +9,8 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strings"
 
 	"github.com/rs/zerolog/log"
@@ -93,6 +95,25 @@ func (p *CPPParser) parseFile(filePath, packagePath string) (*FileAnalysis, erro
 	defer tree.Close()
 	defer p.anchors.reset()
 
+	analysis := p.readFile(tree.RootNode(), src, filePath, packagePath)
+	// A conditional that splits a statement (an #ifdef and its #else each
+	// closing a block and opening another, as cpp-httplib's read_headers) is
+	// an error to tree-sitter, and the walk loses the enclosing namespace and
+	// class for the rest of the file. The file is then read from its reparse
+	// with the conditionals blanked (cFunctionTree, as for C), and the
+	// functions of its own tree that the reparse dropped (those of #else
+	// branches) are kept.
+	if altRoot, altSrc, altTree := cFunctionTree(p.parser, tree.RootNode(), src); altTree != nil {
+		defer altTree.Close()
+		alt := p.readFile(altRoot, altSrc, filePath, packagePath)
+		alt.Functions = cppKeepDropped(alt.Functions, analysis.Functions)
+		analysis = alt
+	}
+	return analysis, nil
+}
+
+// readFile reads the functions, types and facts of one tree of a file.
+func (p *CPPParser) readFile(root *sitter.Node, src []byte, filePath, packagePath string) *FileAnalysis {
 	analysis := &FileAnalysis{
 		FilePath:      filePath,
 		PackageName:   packagePath,
@@ -101,17 +122,34 @@ func (p *CPPParser) parseFile(filePath, packagePath string) (*FileAnalysis, erro
 		DeclaredTypes: make(map[string]bool),
 	}
 	staticFunctions := make(map[string]bool)
-	collectCPPStaticFunctions(tree.RootNode(), src, staticFunctions)
-	collectCPPDeclaredTypes(tree.RootNode(), src, "", analysis.DeclaredTypes)
-	p.walkFile(tree.RootNode(), src, filePath, packagePath, "", staticFunctions, analysis.DeclaredTypes, analysis)
-	if varinit := cppFileVarinit(tree.RootNode(), src, filePath, packagePath, staticFunctions, analysis.DeclaredTypes); varinit != nil {
+	collectCPPStaticFunctions(root, src, staticFunctions)
+	collectCPPDeclaredTypes(root, src, "", analysis.DeclaredTypes)
+	p.walkFile(root, src, filePath, packagePath, "", staticFunctions, analysis.DeclaredTypes, analysis)
+	if varinit := cppFileVarinit(root, src, filePath, packagePath, staticFunctions, analysis.DeclaredTypes); varinit != nil {
 		analysis.Functions = append(analysis.Functions, *varinit)
 	}
-	analysis.cNonFunctions = cNonFunctionNames(tree.RootNode(), src)
+	analysis.cNonFunctions = cNonFunctionNames(root, src)
 	dropNonFunctionReferences(analysis.Functions, analysis.cNonFunctions)
-	analysis.CStrings = cStringLiterals(tree.RootNode(), src)
-	analysis.cppFacts = collectCPPFileFacts(tree.RootNode(), src, filePath, analysis.CIncludes)
-	return analysis, nil
+	analysis.CStrings = cStringLiterals(root, src)
+	analysis.cppFacts = collectCPPFileFacts(root, src, filePath, analysis.CIncludes)
+	return analysis
+}
+
+// cppKeepDropped adds to the functions of a reparsed tree those of the file's
+// own tree that overlap none of them: functions of the branches the reparse
+// blanked.
+func cppKeepDropped(reparsed, own []FunctionDecl) []FunctionDecl {
+	out := reparsed
+	for _, f := range own {
+		if f.StartLine == 0 || slices.ContainsFunc(reparsed, func(r FunctionDecl) bool {
+			return r.StartLine != 0 && r.StartLine <= f.EndLine && f.StartLine <= r.EndLine
+		}) {
+			continue
+		}
+		out = append(out, f)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].StartLine < out[j].StartLine })
+	return out
 }
 
 func (p *CPPParser) walkFile(node *sitter.Node, src []byte, filePath, packagePath, scope string, staticFunctions, localTypes map[string]bool, analysis *FileAnalysis) {

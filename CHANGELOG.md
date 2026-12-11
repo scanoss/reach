@@ -9,6 +9,14 @@ pull requests.
 
 ### Fixed
 
+- callgraph (C++): a file whose preprocessor conditional splits a statement (cpp-httplib's
+  `#ifdef … } else { … #else } else { … #endif`) is read from its reparse with the conditionals
+  blanked, as C files are; functions only in the blanked `#else` branches are kept from the file's
+  own tree. Before, every function after the error lost its namespace and class
+  (`(Server).listen` for `httplib::Server::listen`), so calls into it did not link and httplib
+  advisories read unreachable or unknown. `graph-algo-cpp-10`; stored cpp-9 graphs must be mined
+  again.
+
 - vulnreach: a C or C++ card target's `file` is a hint. When no function of the target's name is
   in that file, the copy's one definition of the name resolves: sqlite vendored as the
   `sqlite3.c` amalgamation for a card's `src/main.c`, libpcap 1.9.0's `pcap_offline_filter` in
