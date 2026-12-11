@@ -87,14 +87,22 @@ func rustUntypedCandidates(
 			returned[local][typ] = true
 		}
 	}
+	typer := newRustReceiverTyper(resolve, fragment, fragments, functionsByNode, byMethodArity, scope)
 	return func(e callEdge) edgeTargets {
 		targets := resolve(e)
-		if len(targets.nodes) > 0 || e.internal || e.resolution != ResolutionExact || e.method == "" || e.receiverVar == "" {
+		if len(targets.nodes) > 0 || e.internal || e.resolution != ResolutionExact || e.method == "" {
 			return targets
 		}
+		typed, unique := typer.targetsOf(e)
+		if unique {
+			return edgeTargets{nodes: typed}
+		}
+		if e.receiverVar == "" {
+			return rustNameOnly(targets, typed)
+		}
 		types := returned[e.caller+"\x00"+e.receiverVar]
-		if len(types) == 0 || types[""] || e.target != functionKeyPackage(e.caller)+"."+e.method {
-			return targets
+		if len(types) == 0 || types[""] || e.target != rustCallerLocalKey(e.caller, e.method) {
+			return rustNameOnly(targets, typed)
 		}
 		var nodes []graphNode
 		for _, callee := range byMethodArity[arityFreeMethodKey(e.method)] {
@@ -104,10 +112,19 @@ func rustUntypedCandidates(
 			}
 		}
 		if len(nodes) == 0 {
-			return targets
+			return rustNameOnly(targets, typed)
 		}
 		return edgeTargets{nodes: nodes, nameOnly: true}
 	}
+}
+
+// rustNameOnly gives an unresolved call the candidates its typed receiver
+// found but could not narrow to one method, as name_only ones.
+func rustNameOnly(targets edgeTargets, candidates []graphNode) edgeTargets {
+	if len(candidates) == 0 {
+		return targets
+	}
+	return edgeTargets{nodes: candidates, nameOnly: true}
 }
 
 // rustTypeIsOrImplements reports whether owner, a type as `module.Type`, is
@@ -154,6 +171,13 @@ func rustReturnedTypeName(returned, owner string) string {
 			text = rustFirstTypeArgument(arguments)
 			continue
 		}
+		// `impl Future<Output = T>` is awaited for its T.
+		if output, ok := strings.CutPrefix(strings.TrimSpace(arguments), "Output"); generic && name == "Future" && ok {
+			if value, assigned := strings.CutPrefix(strings.TrimSpace(output), "="); assigned {
+				text = rustFirstTypeArgument(strings.TrimSpace(value))
+				continue
+			}
+		}
 		if name == "Self" {
 			name = simpleTypeName(owner)
 		}
@@ -197,4 +221,14 @@ func functionKeyPackage(key string) string {
 		return key[:dot]
 	}
 	return ""
+}
+
+// rustCallerLocalKey is the key a Rust producer gives a method call whose
+// receiver it could not type: the method name in the caller's own module,
+// bare at the crate root (`execute`, `app.util.execute`).
+func rustCallerLocalKey(caller, method string) string {
+	if pkg := functionKeyPackage(caller); pkg != "" {
+		return pkg + "." + method
+	}
+	return method
 }

@@ -17,6 +17,19 @@ pull requests.
   advisories read unreachable or unknown. `graph-algo-cpp-10`; stored cpp-9 graphs must be mined
   again.
 
+- graphfrag: a Rust method call the project's graph left untyped is typed at the stitch from
+  what its receiver holds, read in the dependency that built it: the link before it in a
+  chain (`Client::builder().redirect(..)`), or the value the nearest earlier call bound to
+  its local (`let client = client.build()?; client.execute(..)`), typed by that function's
+  declared return type through `Result`, `Option`, `Box`, `Arc`, `?` and
+  `impl Future<Output = T>`, in the module that declares it. One method of that name on that
+  type is an exact edge: xh 0.9 reaches hyper 0.14.4's chunked decoder (RUSTSEC-2021-0079)
+  and h2 0.3.1's stream reset (GHSA-8r5v-vm4m-4g25) through reqwest's blocking client.
+  A trait, two methods, a type two modules declare, or a local another call binds to a
+  type that also has the method keeps the call name_only (unknown); a value nothing types
+  keeps none. A crate-root caller's untyped calls (`main`) now find their name_only
+  candidates too. Analysis only: the graphs are unchanged.
+
 - vulnreach: a C or C++ card target's `file` is a hint. When no function of the target's name is
   in that file, the copy's one definition of the name resolves: sqlite vendored as the
   `sqlite3.c` amalgamation for a card's `src/main.c`, libpcap 1.9.0's `pcap_offline_filter` in
