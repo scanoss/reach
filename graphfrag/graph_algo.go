@@ -152,7 +152,13 @@ import "strings"
 // binds (`load(stream, SafeLoader)` in pyyaml's yaml/__init__.py) passes the
 // module's public name for it (yaml.SafeLoader) when the module's exports
 // resolve it to a class of the project.
-const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "46"
+// graph-algo-py-47: the body of an `if __name__ == "__main__":` block is its
+// own function `<main>`, a main root, instead of part of `<module>`: it runs
+// when the file is the script, not when another module imports it. Reading a
+// property (@property, functools.cached_property, aiohttp's @reify) calls its
+// getter: `request.http_range` in FileResponse.prepare is a call edge to
+// BaseRequest.http_range.
+const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "47"
 
 // pythonGraphAlgoPrefix starts every Python graph algorithm id: a fragment
 // stamped with one is a Python graph.

@@ -108,6 +108,17 @@ pull requests.
 
 ### Fixed
 
+- Python: the body of an `if __name__ == "__main__":` block is now its own
+  function `<main>`, rooted as `main`, instead of part of `<module>`. Code
+  there runs when the file is the script, not when another module imports it,
+  so a chain through an imported module no longer starts in its `__main__`
+  block. Reading a property (`@property`, `functools.cached_property`,
+  aiohttp's `@reify`) is now a call to its getter, as Python runs it:
+  `request.http_range` in aiohttp's `FileResponse.prepare` reaches
+  `BaseRequest.http_range`. An attribute read becomes a call only when it
+  resolves to a property getter of the project. The Python graph algorithm id
+  is now `graph-algo-py-47`.
+
 - callgraph: a Node module that defines one export per file of its own directory, in a
   `fs.readdirSync(dir).forEach(..)` loop whose getter requires the file (body-parser 1.0–1.11),
   exports each file's module under its base name: `bodyParser.json()` reaches

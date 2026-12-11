@@ -370,7 +370,14 @@ A chain's `root_kind` says what its first frame is (`main`,
 at an activated framework entry (see above). A frame carries its component, function
 key, file and line, the resolution of the call into it when it is not exact
 (`resolution`, `entry_declared_type`), and the call that leaves it, into the
-next frame, read caller side as the crypto chains are:
+next frame, read caller side as the crypto chains are. In Python, a `main`
+chain starts at the file's `<module>` or, for the body of an
+`if __name__ == "__main__":` block, at its `<main>`: that block is the
+script's entry, and no chain enters it from a module that imports the file.
+Reading a property (`@property`, `functools.cached_property`, `@reify`) is a
+call to its getter, so a chain can pass through one. Each frame has these
+fields:
+
 
 | Field | Meaning |
 |---|---|
