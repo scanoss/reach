@@ -631,7 +631,25 @@ const rustGraphAlgoPrefix = "graph-algo-rs-"
 // sources the bundle was built from (`default` is ./index.js), under the
 // names the cards use. A package whose every condition is built output keeps
 // the first one the build parsed.
-const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "21"
+//
+// graph-algo-node-22: two library shapes from an exploratory run on
+// snyk-labs/nodejs-goof:
+//   - a module that defines one export per file of a directory of its own,
+//     in a `fs.readdirSync(dir).forEach(..)` loop whose getter requires the
+//     file (`Object.defineProperty(exports, path.basename(f, '.js'), { get:
+//     load })`, body-parser 1.0–1.11), exports each file's module under the
+//     file's base name: body-parser.json is lib/types/json.json, where
+//     node-21 listed no export and `bodyParser.json()` reached nothing
+//     (GHSA-27r3-jxmh-p828 read unreachable);
+//   - a function object handed to a call is a namespace: the members a body
+//     writes into it are not handed over with it. lodash's runInContext
+//     writes `lodash.trim = trim` for each function and passes `lodash` to
+//     its own mixin; node-21 drew an edge from runInContext to every one of
+//     them, so loading lodash reached all of lodash (GHSA-35jh-r3h4-6jhm read
+//     conditional at the assignment `lodash.template = template`). A plain
+//     object handed over keeps its written members
+//     (`opts.createConnection = tlsConnect; http.request(opts)`).
+const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "22"
 
 // nodeGraphAlgoPrefix starts every Node graph algorithm id: a fragment
 // stamped with one is a Node graph.

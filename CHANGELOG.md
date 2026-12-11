@@ -101,6 +101,15 @@ pull requests.
 
 ### Fixed
 
+- callgraph: a Node module that defines one export per file of its own directory, in a
+  `fs.readdirSync(dir).forEach(..)` loop whose getter requires the file (body-parser 1.0–1.11),
+  exports each file's module under its base name: `bodyParser.json()` reaches
+  `lib/types/json.json` (GHSA-27r3-jxmh-p828 read unreachable). A function object handed to a
+  call is a namespace whose written members are not handed over: loading lodash no longer
+  reaches every lodash function through `lodash.trim = trim` and `mixin(lodash, ..)`
+  (GHSA-35jh-r3h4-6jhm read conditional with `_.template` never called). Mining-time: Node graph
+  algorithm id graph-algo-node-22 (re-mine npm graphs). Found by the 2026-12-11 exploratory run
+  on snyk-labs/nodejs-goof.
 - callgraph: a Node package whose "exports" sends `require` to a bundle in dist/ and `default`
   to its sources, and whose "main" lies in dist/, published the bundle as its entry, so
   `require('axios')`, `import axios from 'axios'` and `axios.get(..)` reached nothing under
