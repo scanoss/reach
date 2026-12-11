@@ -507,7 +507,7 @@ func (index *rustCrateIndex) indexCrateSources(p *RustParser, root string) *rust
 	indexParser := sitter.NewParser()
 	indexParser.SetLanguage(rust.GetLanguage())
 	for _, path := range files {
-		src, err := os.ReadFile(path)
+		src, err := rustReadSource(indexParser, path)
 		if err != nil {
 			continue
 		}
@@ -725,11 +725,11 @@ func (p *RustParser) qualifyCrateFacts(facts *rustFileFacts, root *sitter.Node, 
 	}
 	p.collectRustAllImports(root, src, staging)
 	for name, ret := range facts.fnReturns {
-		facts.fnReturns[name] = rustQualifyFactType(staging, ret)
+		facts.fnReturns[name] = facts.qualifyOwnTypes(rustQualifyFactType(staging, ret), modulePath)
 	}
 	for _, fields := range facts.structFields {
 		for field, typeText := range fields {
-			fields[field] = rustQualifyFactType(staging, typeText)
+			fields[field] = facts.qualifyOwnTypes(rustQualifyFactType(staging, typeText), modulePath)
 		}
 	}
 	for key, target := range facts.reExports {
@@ -739,6 +739,35 @@ func (p *RustParser) qualifyCrateFacts(facts *rustFileFacts, root *sitter.Node, 
 		}
 	}
 	facts.qualifyAssocTypes(staging)
+}
+
+// qualifyOwnTypes qualifies the identity a recorded type text holds (inside
+// its wrappers, each element of a tuple) with the module of the file that
+// declared it, when it is still a bare name that file declares itself: an
+// item of the module shadows any import, as qualifyAssocTypes reads it.
+// reqwest 0.11.1 declares a Client in async_impl/client.rs and another in
+// blocking/client.rs; `-> crate::Result<Client>` in the first was left bare,
+// declaringModule has no single answer for a name two modules declare, and a
+// caller in blocking/client.rs then read the async builder's result as its
+// own blocking Client.
+func (f *rustFileFacts) qualifyOwnTypes(typeText, modulePath string) string {
+	if modulePath == "" || typeText == "" {
+		return typeText
+	}
+	unwrapped := rustUnwrapAnyWrapperType(typeText, nil)
+	parts := []string{unwrapped}
+	if elements, ok := rustTupleElements(unwrapped); ok {
+		parts = elements
+	}
+	for _, part := range parts {
+		if strings.Contains(rustStripLifetimes(part), "::") {
+			continue
+		}
+		if head := rustTypeHead(part); head != "" && head != rustSelfType && f.localTypes[head] {
+			typeText = rustReplaceTypeHead(typeText, head, modulePath+"::"+head)
+		}
+	}
+	return typeText
 }
 
 // qualifyReExportPackage makes a re-export's path absolute. Under the 2018

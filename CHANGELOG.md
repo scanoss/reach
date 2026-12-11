@@ -144,6 +144,14 @@ pull requests.
   each table it names), so a call through the table reaches them inside a dependency.
   libpcap 1.9.0 CVE-2019-15165 (`(*check_headers[i])(...)` to `pcap_ng_check_header`) read
   unreachable. A stored graph-algo-c-5 graph must be mined again.
+- callgraph (Rust, graph-algo-rs-16): an async HTTP client's request reaches its connection
+  code. Item-level macro bodies that parse as items are read (hyper's `cfg_feature!`); building
+  a value of a type the crate implements Future or Stream for references its `poll` or
+  `poll_next`; a `pub(crate) use` re-export keys a receiver in the declaring module; match
+  arms, fields behind `Arc`/`Box`, returns through a re-exported path, and same-file return
+  types are typed. hyper 0.14 RUSTSEC-2021-0079 and h2 0.3 GHSA-8r5v-vm4m-4g25 read
+  unreachable from a `reqwest::blocking::Client`. A stored graph-algo-rs-15 graph must be
+  mined again.
 - callgraph: a Node package whose "exports" sends `require` to a bundle in dist/ and `default`
   to its sources, and whose "main" lies in dist/, published the bundle as its entry, so
   `require('axios')`, `import axios from 'axios'` and `axios.get(..)` reached nothing under

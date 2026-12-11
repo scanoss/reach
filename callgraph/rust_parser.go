@@ -257,15 +257,15 @@ func (p *RustParser) rustGlobReExportedModules(dir string) map[string]bool {
 // memoizes: one read and one parse of the directory's own module file.
 func (p *RustParser) readRustGlobReExportedModules(dir string) map[string]bool {
 	for _, name := range []string{"mod.rs", "lib.rs", "main.rs"} {
-		src, err := os.ReadFile(filepath.Join(dir, name))
-		if err != nil {
-			continue
-		}
 		// A dedicated parser: this runs before the directory's files are
 		// parsed, and reusing p.parser while any tree is open is what deadlocks
 		// tree-sitter.
 		parser := sitter.NewParser()
 		parser.SetLanguage(rust.GetLanguage())
+		src, err := rustReadSource(parser, filepath.Join(dir, name))
+		if err != nil {
+			continue
+		}
 		tree, err := parser.ParseCtx(context.TODO(), nil, src)
 		if err != nil {
 			continue
@@ -337,7 +337,7 @@ func rustCollectGlobReExports(root *sitter.Node, src []byte, atCrateRoot bool) m
 
 // parseFile extracts declarations, imports, and calls from a single Rust file.
 func (p *RustParser) parseFile(filePath, packagePath string) (*FileAnalysis, error) {
-	src, err := os.ReadFile(filePath)
+	src, err := rustReadSource(p.parser, filePath)
 	if err != nil {
 		return nil, fmt.Errorf("reading %s: %w", filePath, err)
 	}
@@ -1452,6 +1452,12 @@ func (p *RustParser) extractCalls(body *sitter.Node, ctx *rustTypeCtx, filePath 
 	ctx.walkRustScoped(body, func(node *sitter.Node, nodeCtx *rustTypeCtx) bool {
 		if facts != nil && !facts.visit(node, nodeCtx.src) {
 			return false
+		}
+		if node.Type() == rustNodeStructExpression {
+			if poll := p.rustPolledConstruction(node, nodeCtx, filePath); poll != nil {
+				implicit = appendCallbackReference(implicit, poll)
+			}
+			return true
 		}
 		if node.Type() != rustNodeCallExpression {
 			return true
