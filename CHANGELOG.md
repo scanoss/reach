@@ -30,6 +30,10 @@ pull requests.
   keeps none. A crate-root caller's untyped calls (`main`) now find their name_only
   candidates too. Analysis only: the graphs are unchanged.
 
+- cardmatch: in `scanoss-cards/4` files, a hand card whose pattern holds a key or value this
+  reader does not know fails at load, so `SkipBadCards` leaves it out. It used to fail `Match`
+  for the whole language. `/3` files are unchanged.
+
 - vulnreach: a C or C++ card target's `file` is a hint. When no function of the target's name is
   in that file, the copy's one definition of the name resolves: sqlite vendored as the
   `sqlite3.c` amalgamation for a card's `src/main.c`, libpcap 1.9.0's `pcap_offline_filter` in
