@@ -9,6 +9,13 @@ pull requests.
 
 ### Added
 
+- vulnreach: dependency code a framework calls itself (the embedded server Spring Boot
+  starts, actuator's metrics filter, the handler of an aiohttp static route) is an entry
+  point once the application starts the framework. The entry-point catalog lists it in a
+  file's `dependency_entries` (functions, `when_called`, `when_present`); the stitch roots
+  it with `graphfrag.StitchOptions.ActivatedEntries` (`appreach.RunConfig.ActivatedEntries`),
+  after the application's own entries. Analysis only: the graphs are unchanged.
+
 - callgraph: `WithFlowReturns` adds flow nodes to Python and JavaScript/TypeScript
   argument and return sources. Without the option the graph is unchanged.
 - cardmatch: flow cards follow a value across functions and files in Python and

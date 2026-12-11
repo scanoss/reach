@@ -174,6 +174,27 @@ type Entry struct {
 	ID string
 }
 
+// DependencyEntry is code of a dependency that the framework's runtime calls
+// itself once the application has started the framework: a servlet filter an
+// auto-configuration registers, the embedded server a boot application
+// starts, the handler a static route installs. It is written in a catalog
+// file's dependency_entries, apart from entries: the parsers never read it.
+// The stitch roots it (graphfrag.ActivatedEntry) when the application reaches
+// one of WhenCalled and every component of WhenPresent is in the closure.
+type DependencyEntry struct {
+	// Language and Framework name the catalog file the entry comes from; File
+	// is its path in the catalog.
+	Language, Framework, File string
+	// Functions are the graph keys of the dependency functions the framework
+	// calls; "*" matches any run of characters.
+	Functions []string
+	// WhenCalled are the graph keys of which the application must reach one,
+	// as the call that starts the framework; "*" as in Functions.
+	WhenCalled []string
+	// WhenPresent are versionless purls the closure must all hold.
+	WhenPresent []string
+}
+
 // HasName reports whether the entry names name, or every name. The names of a
 // server registration are patterns ("Register*Server"), and so may be those
 // of a supertype ("resolve_*", "clean_*").
@@ -221,8 +242,17 @@ func (e *Entry) HasType(typeName string) bool {
 
 // Catalog is the loaded, validated entry-point catalog.
 type Catalog struct {
-	entries map[string]map[Shape][]Entry
-	byID    map[string]*Entry
+	entries    map[string]map[Shape][]Entry
+	byID       map[string]*Entry
+	dependency []DependencyEntry
+}
+
+// DependencyEntries returns every file's dependency entries, in file order.
+func (c *Catalog) DependencyEntries() []DependencyEntry {
+	if c == nil {
+		return nil
+	}
+	return c.dependency
 }
 
 // Entry returns the entry with the given ID.
@@ -308,6 +338,39 @@ type yamlFile struct {
 	Language      string        `yaml:"language"`
 	Framework     yamlFramework `yaml:"framework"`
 	Entries       []yamlEntry   `yaml:"entries"`
+	// DependencyEntries are the file's DependencyEntry list.
+	DependencyEntries []yamlDependencyEntry `yaml:"dependency_entries"`
+}
+
+type yamlDependencyEntry struct {
+	Functions   []string `yaml:"functions"`
+	WhenCalled  []string `yaml:"when_called"`
+	WhenPresent []string `yaml:"when_present"`
+}
+
+// validateDependencyEntry checks one dependency entry: it names functions and
+// the calls that activate them (an entry nothing activates would make the
+// dependency's code live in every application), and its purls are versionless.
+func validateDependencyEntry(raw *yamlDependencyEntry) (DependencyEntry, error) {
+	switch {
+	case len(raw.Functions) == 0:
+		return DependencyEntry{}, errors.New("functions must not be empty")
+	case len(raw.WhenCalled) == 0:
+		return DependencyEntry{}, errors.New("when_called must not be empty")
+	}
+	for _, list := range [][]string{raw.Functions, raw.WhenCalled, raw.WhenPresent} {
+		for _, value := range list {
+			if strings.TrimSpace(value) == "" || strings.Trim(value, "*") == "" {
+				return DependencyEntry{}, errors.New("a list holds an empty value or a bare \"*\"")
+			}
+		}
+	}
+	for _, purl := range raw.WhenPresent {
+		if !strings.HasPrefix(purl, "pkg:") || strings.Contains(purl, "@") {
+			return DependencyEntry{}, fmt.Errorf("when_present %q must be a versionless purl", purl)
+		}
+	}
+	return DependencyEntry{Functions: raw.Functions, WhenCalled: raw.WhenCalled, WhenPresent: raw.WhenPresent}, nil
 }
 
 type yamlFramework struct {
@@ -352,12 +415,16 @@ func LoadFS(fsys fs.FS) (*Catalog, error) {
 		if readErr != nil {
 			return nil, fmt.Errorf("entrypoints: read %s: %w", file, readErr)
 		}
-		entries, loadErr := Load(file, data)
+		entries, dependency, loadErr := load(file, data)
 		if loadErr != nil {
 			return nil, loadErr
 		}
+		catalog.dependency = append(catalog.dependency, dependency...)
 		if dir := path.Dir(file); len(entries) > 0 && entries[0].Language != dir {
 			return nil, fmt.Errorf("entrypoints: %s: language %q does not match its directory %q", file, entries[0].Language, dir)
+		}
+		if dir := path.Dir(file); len(dependency) > 0 && dependency[0].Language != dir {
+			return nil, fmt.Errorf("entrypoints: %s: language %q does not match its directory %q", file, dependency[0].Language, dir)
 		}
 		if len(entries) > 0 {
 			id := entries[0].Language + "/" + entries[0].Framework
@@ -417,27 +484,42 @@ func claim(claims map[string]string, e *Entry) error {
 // Load parses and validates one catalog file. file names it in errors and in
 // the entries.
 func Load(file string, data []byte) ([]Entry, error) {
+	entries, _, err := load(file, data)
+	return entries, err
+}
+
+// load is Load that also returns the file's dependency entries.
+func load(file string, data []byte) ([]Entry, []DependencyEntry, error) {
 	var raw yamlFile
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&raw); err != nil && !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("entrypoints: %s: %w", file, err)
+		return nil, nil, fmt.Errorf("entrypoints: %s: %w", file, err)
 	}
 	if err := validateHeader(&raw); err != nil {
-		return nil, fmt.Errorf("entrypoints: %s: %w", file, err)
+		return nil, nil, fmt.Errorf("entrypoints: %s: %w", file, err)
 	}
 	entries := make([]Entry, 0, len(raw.Entries))
 	for i := range raw.Entries {
 		entry, err := validateEntry(raw.Language, &raw.Entries[i])
 		if err != nil {
-			return nil, fmt.Errorf("entrypoints: %s: entries[%d]: %w", file, i, err)
+			return nil, nil, fmt.Errorf("entrypoints: %s: entries[%d]: %w", file, i, err)
 		}
 		entry.Framework = raw.Framework.Name
 		entry.File = file
 		entry.ID = entryID(&entry)
 		entries = append(entries, entry)
 	}
-	return entries, nil
+	dependency := make([]DependencyEntry, 0, len(raw.DependencyEntries))
+	for i := range raw.DependencyEntries {
+		entry, err := validateDependencyEntry(&raw.DependencyEntries[i])
+		if err != nil {
+			return nil, nil, fmt.Errorf("entrypoints: %s: dependency_entries[%d]: %w", file, i, err)
+		}
+		entry.Language, entry.Framework, entry.File = raw.Language, raw.Framework.Name, file
+		dependency = append(dependency, entry)
+	}
+	return entries, dependency, nil
 }
 
 func entryID(e *Entry) string {
@@ -456,8 +538,8 @@ func validateHeader(raw *yamlFile) error {
 		return fmt.Errorf("unsupported language %q", raw.Language)
 	case raw.Framework.Name == "":
 		return errors.New("framework.name is required")
-	case len(raw.Entries) == 0:
-		return errors.New("entries must not be empty")
+	case len(raw.Entries) == 0 && len(raw.DependencyEntries) == 0:
+		return errors.New("entries and dependency_entries must not both be empty")
 	}
 	return nil
 }

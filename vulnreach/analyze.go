@@ -389,6 +389,7 @@ func (r *Report) analyze(ctx context.Context, in Input, pins appreach.Pins, frag
 	out, err := closure.Run(ctx, appreach.RunConfig{
 		SelectorCalls: plan.Calls, EnteredComponents: true,
 		NativeLink: true, NativeMacros: in.NativeMacros,
+		ActivatedEntries: catalogActivatedEntries(),
 	})
 	if err != nil {
 		return err

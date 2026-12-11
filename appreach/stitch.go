@@ -171,6 +171,10 @@ type RunConfig struct {
 	// (gf.StitchOptions.NativeLink), expanding NativeMacros one level.
 	NativeLink   bool
 	NativeMacros map[string][]string
+	// ActivatedEntries are dependency functions a framework's runtime calls
+	// once the application starts the framework, rooted when their rule's
+	// activation holds (gf.StitchOptions.ActivatedEntries).
+	ActivatedEntries []gf.ActivatedEntry
 }
 
 // Outcome is a run's result.
@@ -226,6 +230,7 @@ func (c *Closure) Run(ctx context.Context, cfg RunConfig) (*Outcome, error) {
 		GoPackageInit:            true,
 		NativeLink:               cfg.NativeLink,
 		NativeMacros:             cfg.NativeMacros,
+		ActivatedEntries:         cfg.ActivatedEntries,
 	})
 	if err != nil {
 		return nil, &RunError{Stage: "stitch", Err: err}

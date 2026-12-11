@@ -285,3 +285,48 @@ func TestCatalog_MatchInFileHonoursDirectory(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadDependencyEntries(t *testing.T) {
+	t.Parallel()
+	header := "schema_version: \"1\"\nlanguage: java\nframework:\n  name: acme\ndependency_entries:\n"
+	valid := header + "  - functions: [\"org.acme.(Filter).doFilter#*\"]\n    when_called: [\"org.acme.(App).run#*\"]\n    when_present: [\"pkg:maven/org.acme/acme-web\"]\n"
+	if _, err := Load("java/acme.yaml", []byte(valid)); err != nil {
+		t.Fatalf("a file with only dependency entries: %v", err)
+	}
+	catalog, err := LoadFS(fstest.MapFS{"java/acme.yaml": {Data: []byte(valid)}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := catalog.DependencyEntries()
+	if len(got) != 1 || got[0].Framework != "acme" || got[0].Language != "java" || got[0].WhenPresent[0] != "pkg:maven/org.acme/acme-web" {
+		t.Fatalf("DependencyEntries() = %+v", got)
+	}
+	for name, body := range map[string]string{
+		"no when_called": "  - functions: [\"org.acme.(Filter).doFilter#*\"]\n",
+		"no functions":   "  - when_called: [\"org.acme.(App).run#*\"]\n",
+		"bare star":      "  - functions: [\"*\"]\n    when_called: [\"org.acme.(App).run#*\"]\n",
+		"versioned purl": "  - functions: [\"a\"]\n    when_called: [\"b\"]\n    when_present: [\"pkg:maven/org.acme/acme-web@1.0\"]\n",
+		"unknown field":  "  - functions: [\"a\"]\n    when_called: [\"b\"]\n    names: [\"c\"]\n",
+	} {
+		if _, err := Load("java/acme.yaml", []byte(header+body)); err == nil {
+			t.Errorf("%s: want an error", name)
+		}
+	}
+}
+
+func TestEmbeddedDependencyEntries(t *testing.T) {
+	t.Parallel()
+	catalog, err := LoadEmbedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	frameworks := map[string]bool{}
+	for _, e := range catalog.DependencyEntries() {
+		frameworks[e.Language+"/"+e.Framework] = true
+	}
+	for _, want := range []string{"java/spring-boot", "python/aiohttp"} {
+		if !frameworks[want] {
+			t.Errorf("embedded catalog has no dependency entries for %s", want)
+		}
+	}
+}
