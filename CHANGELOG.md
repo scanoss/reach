@@ -9,6 +9,11 @@ pull requests.
 
 ### Added
 
+- callgraph: `WithFlowReturns` adds flow nodes to Python and JavaScript/TypeScript
+  argument and return sources. Without the option the graph is unchanged.
+- cardmatch: flow cards follow a value across functions and files in Python and
+  JavaScript/TypeScript (`Finding.Flow`). The walk is capped; a sink cut by a cap is
+  reported with `Finding.FlowTruncated` only if the source can still reach it.
 - cardmatch: a flow finding records the finding it started from in `Finding.Source` (rule,
   place, captured values, metadata), and its sink step names the matched call (`FlowStep.Call`).
 - cardmatch: `Assets.ReadsFlowTrees()` reports whether a loaded ruleset has flow cards, so a
