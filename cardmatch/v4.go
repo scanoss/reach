@@ -549,6 +549,19 @@ func callSink(flow *OMap) *OMap {
 	return omap("arg", arg, "to", flow.GetOr("to"))
 }
 
+// v4Card prepares card c of a v4 file: it rewrites `receiver: false` and fails a
+// hand card whose patterns hold a key or value this reader does not know.
+func v4Card(c *OMap, path, rule string) error {
+	noReceiverCards(c)
+	if c.Has("site") {
+		return nil
+	}
+	if bad := handPatternError(c); bad != "" {
+		return fmt.Errorf("%s: bad card %s: %s", path, rule, bad)
+	}
+	return nil
+}
+
 // noReceiverCards rewrites `receiver: false` in the call patterns of card c
 // of a v4 file into `not: {method_regex: '^', receiver: {regex: '.'}}`: a
 // call written without a receiver.
