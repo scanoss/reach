@@ -24,3 +24,11 @@ entries:
     types: [View]
     names: [get, post, put, patch, delete, head, options]
     root_kind: framework_entry
+# aiohttp's own code that its server calls once the application installs it.
+# A static route (router.add_static, web.static) serves files through
+# StaticResource._handle, and the server prepares the FileResponse it returns.
+dependency_entries:
+  - functions: ["aiohttp.web_urldispatcher.(StaticResource)._handle"]
+    when_called: ["aiohttp.web_urldispatcher.(UrlDispatcher).add_static", "aiohttp.web_routedef.(StaticDef).register"]
+  - functions: ["aiohttp.web_fileresponse.(FileResponse).prepare"]
+    when_called: ["aiohttp.web_fileresponse.(FileResponse).<init>"]

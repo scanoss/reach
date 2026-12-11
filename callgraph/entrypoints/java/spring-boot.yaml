@@ -1,0 +1,32 @@
+schema_version: "1"
+language: java
+framework:
+  name: spring-boot
+  description: "Spring Boot's own runtime code, live once the application calls SpringApplication.run: the embedded servlet container it starts, and the request filters actuator's auto-configuration registers. The application's own Spring entry points are the spring catalog's."
+# Each dependency entry is code of Spring Boot that Spring Boot calls itself
+# (through auto-configuration and bean factories, which no call edge
+# follows). when_present lists what Spring Boot needs on the classpath to
+# register it: the container for its web server factory, actuator's
+# auto-configuration, Micrometer and Spring MVC for the metrics filter.
+dependency_entries:
+  # A servlet web application starts the embedded Tomcat at startup
+  # (ServletWebServerApplicationContext.createWebServer, through the
+  # ServletWebServerFactory bean).
+  - functions: ["org.springframework.boot.web.embedded.tomcat.(TomcatServletWebServerFactory).getWebServer#*"]
+    when_called: ["org.springframework.boot.(SpringApplication).run#*", "org.springframework.boot.builder.(SpringApplicationBuilder).run#*"]
+    when_present: ["pkg:maven/org.springframework.boot/spring-boot-autoconfigure", "pkg:maven/org.springframework/spring-web", "pkg:maven/org.apache.tomcat.embed/tomcat-embed-core"]
+  - functions: ["org.springframework.boot.web.embedded.jetty.(JettyServletWebServerFactory).getWebServer#*"]
+    when_called: ["org.springframework.boot.(SpringApplication).run#*", "org.springframework.boot.builder.(SpringApplicationBuilder).run#*"]
+    when_present: ["pkg:maven/org.springframework.boot/spring-boot-autoconfigure", "pkg:maven/org.springframework/spring-web", "pkg:maven/org.eclipse.jetty/jetty-server"]
+  - functions: ["org.springframework.boot.web.embedded.undertow.(UndertowServletWebServerFactory).getWebServer#*"]
+    when_called: ["org.springframework.boot.(SpringApplication).run#*", "org.springframework.boot.builder.(SpringApplicationBuilder).run#*"]
+    when_present: ["pkg:maven/org.springframework.boot/spring-boot-autoconfigure", "pkg:maven/org.springframework/spring-web", "pkg:maven/io.undertow/undertow-servlet"]
+  # Actuator's Spring MVC metrics filter (WebMvcMetricsAutoConfiguration)
+  # runs on every request.
+  - functions: ["org.springframework.boot.actuate.metrics.web.servlet.(WebMvcMetricsFilter).doFilterInternal#*"]
+    when_called: ["org.springframework.boot.(SpringApplication).run#*", "org.springframework.boot.builder.(SpringApplicationBuilder).run#*"]
+    when_present: ["pkg:maven/org.springframework.boot/spring-boot-actuator-autoconfigure", "pkg:maven/io.micrometer/micrometer-core", "pkg:maven/org.springframework/spring-webmvc"]
+  # Actuator's WebFlux metrics filter (WebFluxMetricsAutoConfiguration).
+  - functions: ["org.springframework.boot.actuate.metrics.web.reactive.server.(MetricsWebFilter).filter#*"]
+    when_called: ["org.springframework.boot.(SpringApplication).run#*", "org.springframework.boot.builder.(SpringApplicationBuilder).run#*"]
+    when_present: ["pkg:maven/org.springframework.boot/spring-boot-actuator-autoconfigure", "pkg:maven/io.micrometer/micrometer-core", "pkg:maven/org.springframework/spring-webflux"]

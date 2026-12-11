@@ -158,6 +158,15 @@ type StitchOptions struct {
 	// call to one links those identifiers (one level of expansion).
 	NativeMacros map[string][]string
 
+	// ActivatedEntries are dependency functions a framework's runtime calls
+	// once the application starts the framework (stitch_activated_entries.go).
+	// With EntryRootedOnly, an active rule's functions are entries of kind
+	// framework_entry, tried after the application's own: an operation the
+	// application's roots reach keeps the application's chains, and one only
+	// an activated entry reaches gets a chain rooted at that entry. Nil adds
+	// none.
+	ActivatedEntries []ActivatedEntry
+
 	// MaxChains is the per-operation emit budget for condensed call_chains.
 	// Zero uses DefaultMaxChainsPerOp (128). Local CLI defaults to 8 and may
 	// explicitly request 128. Depth remains stitchMaxDepth (32).
@@ -359,12 +368,16 @@ func StitchWithOptions(root ComponentKey, deps DependencyGraph, fragments map[Co
 		// latter proves reachability through a dependency's mine-time index, which
 		// records a depth and no route, so no enumeration can confirm it.
 		out.rootKinds, out.liveRoots = classifyRootKinds(&rootFragment, roots)
+		activated := activatedEntries(root, closure, fragments, roots, opts.ActivatedEntries, adjacency, ambiguousCandidates, nameOnly)
+		for _, node := range activated {
+			out.rootKinds[node] = RootKindFrameworkEntry
+		}
 		callers := callerLists(adjacency)
 		composeDependencyEntryPoints(root, closure, fragments, adjacency, callers, ambiguousCandidates, &out)
 		composedRoutes := make(map[string][]graphNode)
 		chainEntries := chainEntryNodes(functionsByNode, opts.ChainEntrySignatures)
 		traceBackward(adjacency, callers, opsByNode, supportingByNode, fragments, functionsByNode, roots,
-			chainEntries,
+			activated, chainEntries,
 			composedChainEntryFindings(root, &out, functionsByNode, opts.ChainEntrySignatures, composedRoutes),
 			composedRoutes, ambiguousCandidates, ResolveMaxChains(opts.MaxChains), &out)
 		attachAnnotationSupportingCalls(closure, fragments, &out)
@@ -1740,6 +1753,7 @@ func traceBackward(
 	fragments map[ComponentKey]Fragment,
 	functionsByNode map[graphNode]*Function,
 	roots []graphNode,
+	activated []graphNode,
 	chainEntries map[graphNode]bool,
 	composedFindings map[string]bool,
 	composedRoutes map[string][]graphNode,
@@ -1786,6 +1800,20 @@ func traceBackward(
 	// are not downstream of any of them; skipping the walk for those is what
 	// turns an O(operations × graph size) worst case back into O(graph size).
 	reachableFromChainEntry := forwardReachableSet(adjacency, chainEntrySet)
+	// Activated dependency entries (StitchOptions.ActivatedEntries) are tried
+	// for an operation no application entry reaches. A restricted enumeration
+	// names its entries itself and takes none.
+	var activatedSet, reachableFromActivated map[graphNode]bool
+	if len(activated) > 0 && chainEntries == nil {
+		activatedSet = make(map[graphNode]bool, len(entrySet)+len(activated))
+		for node := range entrySet {
+			activatedSet[node] = true
+		}
+		for _, node := range activated {
+			activatedSet[node] = true
+		}
+		reachableFromActivated = forwardReachableSet(adjacency, activatedSet)
+	}
 	// A request naming anything keeps unreached operations in the index; one
 	// naming nothing yields nothing.
 	keepIndex := len(chainEntries) > 0 || composedFindings != nil
@@ -1800,6 +1828,9 @@ func traceBackward(
 		var truncated bool
 		if reachableFromChainEntry[opNode] {
 			chains, _, truncated = condensedBackwardChainsFast(opNode, callers, inbounds, direct, chainEntrySet, maxChains)
+		}
+		if len(chains) == 0 && !truncated && reachableFromActivated[opNode] {
+			chains, _, truncated = condensedBackwardChainsFast(opNode, callers, inbounds, direct, activatedSet, maxChains)
 		}
 		if len(chains) == 0 {
 			if truncated {

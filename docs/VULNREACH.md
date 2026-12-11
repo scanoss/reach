@@ -342,10 +342,32 @@ functions, lenient or not, reachability), the shortest call chains (at most
 `Input.MaxChains`, default 5), and, when a chain exists and the card has
 conditions, the outcome of the tree and of every leaf.
 
+### Framework code the framework calls
+
+Some flaws sit in code that no call of the closure reaches, because the
+framework calls it itself: the embedded server Spring Boot starts, the
+request filter an auto-configuration registers, the handler aiohttp installs
+for a static route. The entry-point catalog lists such code in a file's
+`dependency_entries` (callgraph/entrypoints): the dependency functions, the
+calls of which the application must reach one (`when_called`, as
+`SpringApplication.run`), and the components the closure must hold
+(`when_present`, as the servlet container). When both hold, the stitch roots
+those functions as `framework_entry` (`graphfrag.StitchOptions.ActivatedEntries`);
+an entry activated so may activate another rule. They are tried only for a
+target no application entry reaches, so a chain from the application's own
+code is kept when there is one.
+
+The cost is false reachables where the framework has the code on its path
+but the application turns it off in configuration (a disabled metrics filter,
+a custom server factory): the rule reads the classpath, not the
+configuration. A rule never activates from the classpath alone, and adds
+nothing to an application that does not start the framework.
+
 ### Chain evidence
 
 A chain's `root_kind` says what its first frame is (`main`,
-`framework_entry`, `no_callers`). A frame carries its component, function
+`framework_entry`, `no_callers`). A chain that starts in a dependency starts
+at an activated framework entry (see above). A frame carries its component, function
 key, file and line, the resolution of the call into it when it is not exact
 (`resolution`, `entry_declared_type`), and the call that leaves it, into the
 next frame, read caller side as the crypto chains are:
