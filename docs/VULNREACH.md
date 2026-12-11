@@ -329,8 +329,8 @@ version, plus `NotAnalyzed` entries for advisories the caller names
 | Verdict | Meaning | VEX mapping |
 |---|---|---|
 | `reachable` | A chain from an entry point reaches a target and the conditions are met, or there are none. | `affected` |
-| `conditional` | A chain reaches a target but a condition is undetermined. | `under_investigation` |
-| `unreachable` | No chain reaches any target, every target resolved exactly, and nothing was suppressed or ambiguous; or a chain exists and the conditions are decided not met (reason `conditions_not_met`); or no code of the closure calls into the dependency at all (reason `dependency_not_entered`). | `not_affected` |
+| `conditional` | A chain reaches a target but a condition is undetermined, or decided not met (reason `conditions_not_met`). | `under_investigation` |
+| `unreachable` | No chain reaches any target, every target resolved exactly, and nothing was suppressed or ambiguous; or no code of the closure calls into the dependency at all (reason `dependency_not_entered`). | `not_affected` |
 | `unknown` | Ambiguous dispatch, a capped search, a dependency without a graph, an undecidable range, a weakened card with no chain, or chains only from dead code (reason `only_from_uncalled_code`). | `under_investigation` |
 | `not_analyzed` | The advisory is known to affect the dependency and no card covers it (reason `no_card`), or its card says the fix has no function-level sink, such as a dependency bump (reason `no_sink`, from `vuln.no_sink`). | no statement |
 
@@ -422,9 +422,11 @@ code. A fragment without entry kinds or without the dead-code judgement, an
 application with no recognized entry point (a library), a capped chain
 search, or conditions decided not met keep the usual verdict.
 
-With a chain, a condition decided not met ends `unreachable` only on a card
-with none of the first five weaknesses; otherwise it is `conditional` with
-reason `conditions_not_met_partial_card`. A lenient or partial card can still
+With a chain, a condition decided not met never ends `unreachable`: it is
+`conditional` with reason `conditions_not_met`, or
+`conditions_not_met_partial_card` on a card with one of the first five
+weaknesses. A wrongly resolved argument or a card whose conditions are too
+narrow must not clear an advisory; only "no target is reached" does. A lenient or partial card can still
 prove a chain: `reachable` and `conditional` are not weakened by it.
 
 ## Using it
@@ -487,11 +489,10 @@ envelope, `NO_INFO` means no dependency had a graph.
 
 Choices made fail-closed that the owner may want to revisit.
 
-1. **Chain with conditions decided not met.** The plan's verdict list has no
-   slot for it. It is served as `unreachable` with reason `conditions_not_met`
-   (VEX `not_affected`), and as `conditional` when the card is weakened. If a
-   not-met condition from a wrongly resolved argument must never clear an
-   advisory, serve `conditional` for it too.
+1. **Chain with conditions decided not met.** Decided (owner, 2026-12-11):
+   served as `conditional` with reason `conditions_not_met`, never
+   `unreachable`. Measured on the live cards, narrow conditions were the
+   largest cause of false `unreachable` verdicts.
 2. **Undecidable ranges are analyzed, not skipped.** A GIT-only range or an
    unparseable version is analyzed like an in-range card and can never end
    `unreachable`. The alternative, `not_analyzed`, hides advisories whose OSV

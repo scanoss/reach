@@ -64,15 +64,15 @@ func TestEndToEndPyYAML(t *testing.T) {
 			t.Errorf("verdict = %+v", v)
 		}
 	})
-	t.Run("conditions not met: SafeLoader", func(t *testing.T) {
+	t.Run("conditional: SafeLoader, conditions not met", func(t *testing.T) {
 		v := run(load(opaque(0, "stream"), keyword(1, "Loader", "yaml.SafeLoader")))
-		if v.Verdict != Unreachable || v.Reason != ReasonConditionsNotMet || v.ConditionsOutcome != NotMet || len(v.CallChains) == 0 {
+		if v.Verdict != Conditional || v.Reason != ReasonConditionsNotMet || v.ConditionsOutcome != NotMet || len(v.CallChains) == 0 {
 			t.Errorf("verdict = %+v", v)
 		}
 	})
-	t.Run("conditions not met: safe_load", func(t *testing.T) {
+	t.Run("conditional: safe_load, conditions not met", func(t *testing.T) {
 		v := run(appCall{caller: "app.main.run", target: fnSafeLoad, line: 8, args: []gf.Parameter{opaque(0, "stream")}})
-		if v.Verdict != Unreachable || v.Reason != ReasonConditionsNotMet {
+		if v.Verdict != Conditional || v.Reason != ReasonConditionsNotMet {
 			t.Errorf("verdict = %+v", v)
 		}
 	})

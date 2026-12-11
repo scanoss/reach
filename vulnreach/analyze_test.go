@@ -45,7 +45,7 @@ func TestAnalyzeVerdicts(t *testing.T) {
 		{"unsafe Loader: reachable", []appCall{loadCall(opaque(0, "f"), keyword(1, "Loader", "yaml.UnsafeLoader"))}, Reachable, "", true},
 		{"full_load: reachable", []appCall{{caller: "app.main.run", target: fnFullLoad, line: 9, args: []gf.Parameter{opaque(0, "f")}}}, Reachable, "", true},
 		{"loader unreadable: conditional", []appCall{loadCall(opaque(0, "f"), opaqueKeyword(1, "Loader", "chosen"))}, Conditional, "", true},
-		{"safe Loader: conditions not met", []appCall{loadCall(opaque(0, "f"), keyword(1, "Loader", "yaml.SafeLoader"))}, Unreachable, ReasonConditionsNotMet, true},
+		{"safe Loader: conditions not met", []appCall{loadCall(opaque(0, "f"), keyword(1, "Loader", "yaml.SafeLoader"))}, Conditional, ReasonConditionsNotMet, true},
 		{"dump only: unreachable", []appCall{{caller: "app.main.run", target: fnDump, line: 3, args: []gf.Parameter{opaque(0, "d")}}}, Unreachable, "", false},
 		{"no calls into yaml", []appCall{{caller: "app.main.run", target: "json.dumps", line: 3}}, Unreachable, "", false},
 		{"name-only call: unknown", []appCall{{caller: "app.main.run", target: fnLoad, line: 12, resolution: gf.ResolutionNameOnly,

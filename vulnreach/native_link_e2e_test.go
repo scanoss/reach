@@ -195,10 +195,14 @@ int main(void) { char d[4]; return LZ4_decompress_safe("x", d, 1, 4); }
 		withConditions("CVE-TEST-ARG-MET", &Condition{ArgValue: &ArgValue{Target: "LZ4_decompress_safe", Index: &idx, Keyword: "maxDecompressedSize", In: []string{"4"}}}),
 		withConditions("CVE-TEST-ARG-NOT-MET", &Condition{ArgValue: &ArgValue{Target: "LZ4_decompress_safe", Index: &idx, Keyword: "maxDecompressedSize", In: []string{"65536"}}}),
 		withConditions("CVE-TEST-CALL", &Condition{CallPresent: "LZ4_decompress_safe"}))
-	for id, want := range map[string]Verdict{"CVE-TEST-ARG-MET": Reachable, "CVE-TEST-ARG-NOT-MET": Unreachable, "CVE-TEST-CALL": Reachable} {
+	for id, want := range map[string]Verdict{"CVE-TEST-ARG-MET": Reachable, "CVE-TEST-ARG-NOT-MET": Conditional, "CVE-TEST-CALL": Reachable} {
 		if v := verdictOf(t, r, id); v.Verdict != want {
 			t.Errorf("%s: verdict %s (%s), want %s; conditions %+v", id, v.Verdict, v.Reason, want, v.Conditions)
 		}
+	}
+	// The argument resolves by link name and is decided, not left undetermined.
+	if v := verdictOf(t, r, "CVE-TEST-ARG-NOT-MET"); v.ConditionsOutcome != NotMet || v.Reason != ReasonConditionsNotMet {
+		t.Errorf("CVE-TEST-ARG-NOT-MET: outcome %s reason %s, want not_met / %s", v.ConditionsOutcome, v.Reason, ReasonConditionsNotMet)
 	}
 }
 
