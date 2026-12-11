@@ -32,16 +32,32 @@ import (
 // `&f`, casts, parentheses and both branches of `?:`. A name a parameter or
 // a local declaration of the function shadows is not read.
 
+// A function that reads a file-scope table also references every function
+// the table's initializer names: `p = (*check_headers[i])(magic, fp, ...)`
+// in libpcap's pcap_fopen_offline_with_tstamp_precision runs each entry of
+// `static pcap_t *(*check_headers[])(...) = { pcap_check_header,
+// pcap_ng_check_header };`. The <varinit:file> root covers that in an
+// application, but a component's <varinit:file> is no root: there the edge
+// has to come from the function that reads the table. A table naming another
+// table (`{ &sha_ops, &md5_ops }`) holds that table's functions too.
+
 // cVarinitPrefix starts the name of a C file's synthetic file-scope
 // declaration.
 const cVarinitPrefix = "<varinit:"
 
 // cValueReferences lists the reference calls a function body makes: every
 // function name it reads as a value.
-func cValueReferences(fn, body *sitter.Node, src []byte, filePath, packagePath string, staticFunctions map[string]bool) []FunctionCall {
+func cValueReferences(fn, body *sitter.Node, src []byte, filePath, packagePath string, staticFunctions map[string]bool, tables cTables) []FunctionCall {
 	locals := cLocalNames(fn, body, src)
 	var out []FunctionCall
 	walkCNodes(body, func(n *sitter.Node) {
+		if n.Type() == cNodeIdentifier {
+			if name := n.Content(src); !locals[name] {
+				for _, held := range tables.functions(name) {
+					out = appendCallbackReference(out, cReference(n, held, filePath, packagePath, staticFunctions))
+				}
+			}
+		}
 		for _, value := range cValueOperands(n) {
 			for _, ident := range cValueIdentifiers(value) {
 				name := ident.Content(src)
@@ -91,6 +107,92 @@ func cFileVarinit(root *sitter.Node, src []byte, filePath, packagePath string, s
 	}
 	visit(root)
 	return cVarinitDecl(root, filePath, packagePath, refs)
+}
+
+// cTables maps each variable a file declares outside any function body with
+// an initializer to the names its initializer reads as values, in the
+// positions cValueIdentifiers reads them.
+type cTables map[string][]string
+
+// cFileTables returns the file's tables: its file-scope variables whose
+// initializer names an identifier.
+func cFileTables(root *sitter.Node, src []byte) cTables {
+	tables := cTables{}
+	var visit func(n *sitter.Node)
+	visit = func(n *sitter.Node) {
+		switch n.Type() {
+		case cNodeFunctionDefinition:
+			// As in cFileVarinit: only what precedes the body is file scope.
+			body := n.ChildByFieldName("body")
+			for i := 0; i < int(n.ChildCount()); i++ {
+				if child := n.Child(i); child.Type() == "declaration" && (body == nil || child.StartByte() < body.StartByte()) {
+					visit(child)
+				}
+			}
+			return
+		case "init_declarator":
+			name := cTableName(n.ChildByFieldName("declarator"), src)
+			if name == "" {
+				return
+			}
+			for _, ident := range cValueIdentifiers(n.ChildByFieldName("value")) {
+				if held := ident.Content(src); held != name {
+					tables[name] = append(tables[name], held)
+				}
+			}
+			return
+		}
+		for i := 0; i < int(n.ChildCount()); i++ {
+			visit(n.Child(i))
+		}
+	}
+	visit(root)
+	return tables
+}
+
+// cTableName is the name a file-scope declarator declares, through every
+// pointer, array, function and parenthesized declarator: a table of
+// function pointers returning a pointer is `*(*t[])(int)`.
+func cTableName(n *sitter.Node, src []byte) string {
+	for n != nil {
+		switch n.Type() {
+		case cNodeIdentifier:
+			return n.Content(src)
+		case "pointer_declarator", "array_declarator", "function_declarator":
+			n = n.ChildByFieldName("declarator")
+		case "parenthesized_declarator":
+			n = n.NamedChild(0)
+		default:
+			return ""
+		}
+	}
+	return ""
+}
+
+// functions returns the names table name holds, and those of every table it
+// holds in turn; nil when name is no table.
+func (t cTables) functions(name string) []string {
+	if len(t[name]) == 0 {
+		return nil
+	}
+	seen := map[string]bool{name: true}
+	var out []string
+	var add func(string)
+	add = func(table string) {
+		for _, held := range t[table] {
+			if seen[held] {
+				continue
+			}
+			seen[held] = true
+			if len(t[held]) > 0 {
+				add(held)
+				continue
+			}
+			out = append(out, held)
+		}
+	}
+	add(name)
+	return out
 }
 
 // cVarinitDecl is the file's synthetic <varinit:file> declaration holding

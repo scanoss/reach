@@ -12,7 +12,8 @@ import (
 
 // A C function handed out as a value has a caller: the function that hands
 // it out (a callback argument, an assignment, a return, a local initializer),
-// or the file's <varinit:file> for a file-scope table. A name a parameter or
+// or the file's <varinit:file> for a file-scope table, and every function
+// that reads the table (setup calls table.size()). A name a parameter or
 // a local shadows, and a name that is no declared function, add nothing.
 func TestCFunctionValuesAreReferences(t *testing.T) {
 	t.Parallel()
@@ -66,9 +67,9 @@ int shadow(int unused)
 		return out
 	}
 	want := map[string][]string{
-		"sha_init":  {"<varinit:a>"},
-		"sha_final": {"<varinit:a>"},
-		"md_size":   {"<varinit:a>"},
+		"sha_init":  {"<varinit:a>", "setup"},
+		"sha_final": {"<varinit:a>", "setup"},
+		"md_size":   {"<varinit:a>", "setup"},
 		"serial_cb": {"setup"},
 		"on_done":   {"setup"},
 		"pick":      {"chooser", "setup"},

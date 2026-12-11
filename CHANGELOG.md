@@ -128,6 +128,11 @@ pull requests.
   (GHSA-35jh-r3h4-6jhm read conditional with `_.template` never called). Mining-time: Node graph
   algorithm id graph-algo-node-22 (re-mine npm graphs). Found by the 2026-12-11 exploratory run
   on snyk-labs/nodejs-goof.
+- callgraph (C, graph-algo-c-6): a function that reads a file-scope table of function
+  pointers or structs references every function the table's initializer names (and those of
+  each table it names), so a call through the table reaches them inside a dependency.
+  libpcap 1.9.0 CVE-2019-15165 (`(*check_headers[i])(...)` to `pcap_ng_check_header`) read
+  unreachable. A stored graph-algo-c-5 graph must be mined again.
 - callgraph: a Node package whose "exports" sends `require` to a bundle in dist/ and `default`
   to its sources, and whose "main" lies in dist/, published the bundle as its entry, so
   `require('axios')`, `import axios from 'axios'` and `axios.get(..)` reached nothing under
