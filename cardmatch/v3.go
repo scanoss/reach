@@ -131,17 +131,14 @@ func (s *settings) loadV3(files []cardFile) (*Index, *CardSet, error) { //nolint
 	var entries []*OMap
 	var entryAlts []*altTag // parallel to entries: nil but for first_of alternatives
 	one := func(f cardFile, c *OMap) error {
-		if f.v4 {
-			noReceiverCards(c)
-		}
 		rule := asOr[string](c.GetOr("rule"))
+		if f.v4 {
+			if err := v4Card(c, f.path, rule); err != nil {
+				return err
+			}
+		}
 		site, isSite := c.Get("site")
 		if !isSite {
-			if f.v4 {
-				if bad := handPatternError(c); bad != "" {
-					return fmt.Errorf("%s: bad card %s: %s", f.path, rule, bad)
-				}
-			}
 			return set.add(c, f.path, s.languageOf(f.path), f.rel, table)
 		}
 		info, known := table[rule]
