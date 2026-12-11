@@ -146,6 +146,7 @@ func ServedFindingID(module, version string, op CryptoOperation) string {
 type functionIndex struct {
 	byKey      map[string]Function
 	native     map[string][]string // C link name or C++ qualified name -> function keys, in fragment order
+	nativeBase map[string][]string // the unqualified name of native -> its C link or C++ qualified names
 	normalized map[string][]string // key without punctuation -> function keys, in fragment order
 	canonical  map[string][]string // canonical name -> function keys, in fragment order
 }
@@ -172,6 +173,13 @@ func newFunctionIndex(frag Fragment) *functionIndex {
 		if name, _ := gf.NativeLinkName(fn.Signature); name != "" {
 			if idx.native == nil {
 				idx.native = map[string][]string{}
+			}
+			if len(idx.native[name]) == 0 {
+				if idx.nativeBase == nil {
+					idx.nativeBase = map[string][]string{}
+				}
+				base := nativeBase(name)
+				idx.nativeBase[base] = append(idx.nativeBase[base], name)
 			}
 			idx.native[name] = append(idx.native[name], fn.Signature)
 		}
@@ -304,25 +312,109 @@ func (idx *functionIndex) resolveLinkName(symbol string) (keys []string, lenient
 // by its file, so the key cannot be written in a card; the name and the
 // upstream file can. The match is lenient when the target gives no arity and
 // the functions found differ in it (C++ overloads).
+//
+// The file is a hint, and so are a C++ name's qualifiers. When nothing
+// matches both, the one function the copy defines under that name, in any
+// file, resolves (sqlite's amalgamation sqlite3.c for a card's src/main.c, a
+// function libpcap moved): it is the function the card names. Else the one
+// function under a name whose qualifiers contain the target's or are
+// contained in them (httplib::detail::stream_line_reader for a card's
+// httplib::stream_line_reader) resolves leniently. A name defined in two
+// places (a static of two files, a method of two classes) stays unresolved:
+// nothing says which one is meant.
 func (idx *functionIndex) resolveNative(target Target, paths map[string]string) (keys []string, lenient bool) {
 	name, arity := gf.NativeLinkName(target.Function)
 	if name == "" {
 		return nil, false
 	}
+	keys, lenient = idx.nativeMatches([]string{name}, arity, target.File, paths)
+	if len(keys) > 0 {
+		return keys, lenient
+	}
+	if keys, lenient = idx.nativeMatches([]string{name}, arity, "", nil); idx.oneDefinition(keys) {
+		return keys, lenient
+	}
+	var similar []string
+	for _, other := range idx.nativeBase[nativeBase(name)] {
+		if other != name && qualifiersCompatible(name, other) {
+			similar = append(similar, other)
+		}
+	}
+	if keys, _ = idx.nativeMatches(similar, arity, target.File, paths); idx.oneDefinition(keys) {
+		return keys, true
+	}
+	if keys, _ = idx.nativeMatches(similar, arity, "", nil); idx.oneDefinition(keys) {
+		return keys, true
+	}
+	return nil, false
+}
+
+// nativeMatches are the functions with one of names, of the arity when given,
+// in file when given. Lenient: no arity given and the functions differ in it.
+func (idx *functionIndex) nativeMatches(names []string, arity int, file string, paths map[string]string) (keys []string, lenient bool) {
 	arities := map[int]bool{}
-	for _, key := range idx.native[name] {
-		fn := idx.byKey[key]
-		fnArity := functionArity(fn)
-		if arity >= 0 && fnArity != arity {
-			continue
+	for _, name := range names {
+		for _, key := range idx.native[name] {
+			fn := idx.byKey[key]
+			fnArity := functionArity(fn)
+			if arity >= 0 && fnArity != arity {
+				continue
+			}
+			if file != "" && !sameFile(fn.FilePath, file, paths) {
+				continue
+			}
+			keys = append(keys, key)
+			arities[fnArity] = true
 		}
-		if !sameFile(fn.FilePath, target.File, paths) {
-			continue
-		}
-		keys = append(keys, key)
-		arities[fnArity] = true
 	}
 	return keys, arity < 0 && len(arities) > 1
+}
+
+// oneDefinition reports whether keys are one function: one name in one file
+// (its overloads included).
+func (idx *functionIndex) oneDefinition(keys []string) bool {
+	if len(keys) == 0 {
+		return false
+	}
+	first := idx.byKey[keys[0]]
+	firstName, _ := gf.NativeLinkName(keys[0])
+	for _, key := range keys[1:] {
+		name, _ := gf.NativeLinkName(key)
+		if name != firstName || idx.byKey[key].FilePath != first.FilePath {
+			return false
+		}
+	}
+	return true
+}
+
+// nativeBase is the last part of a C++ qualified name (a C name is its own).
+func nativeBase(name string) string {
+	if i := strings.LastIndex(name, "::"); i >= 0 {
+		return name[i+2:]
+	}
+	return name
+}
+
+// qualifiersCompatible reports whether two C++ names of one base name have
+// qualifiers one of which holds the other's in order: a::c and a::b::c are,
+// a::c and d::c are not; a bare c is either (a card that omits the
+// namespace), which oneDefinition then requires to be the only one.
+func qualifiersCompatible(a, b string) bool {
+	qa, qb := strings.Split(a, "::"), strings.Split(b, "::")
+	qa, qb = qa[:len(qa)-1], qb[:len(qb)-1]
+	if len(qa) == 0 && len(qb) == 0 {
+		return false
+	}
+	if len(qa) > len(qb) {
+		qa, qb = qb, qa
+	}
+	i := 0
+	for _, q := range qb {
+		if i < len(qa) && qa[i] == q {
+			i++
+		}
+	}
+	return i == len(qa)
 }
 
 // functionArity is the arity a function's key records, else the number of

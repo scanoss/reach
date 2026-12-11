@@ -7,6 +7,17 @@ pull requests.
 
 ## [Unreleased]
 
+### Fixed
+
+- vulnreach: a C or C++ card target's `file` is a hint. When no function of the target's name is
+  in that file, the copy's one definition of the name resolves: sqlite vendored as the
+  `sqlite3.c` amalgamation for a card's `src/main.c`, libpcap 1.9.0's `pcap_offline_filter` in
+  `pcap.c` for a card's `bpf_filter.c`. A C++ name the card qualifies differently from the graph
+  (`httplib::stream_line_reader` for `httplib::detail::stream_line_reader`, a missing namespace)
+  resolves leniently when one function matches. A name defined in two places (a static of two
+  files, a method of two classes) stays unresolved. Resolution runs where the verdict is
+  computed; no graph changes.
+
 ### Added
 
 - callgraph: `WithFlowReturns` adds flow nodes to Python and JavaScript/TypeScript

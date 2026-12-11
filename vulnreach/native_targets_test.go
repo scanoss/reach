@@ -112,13 +112,13 @@ func TestResolveNativeTargetAcrossRoots(t *testing.T) {
 			if len(keys) != 1 || keys[0] != tc.want || lenient {
 				t.Fatalf("resolved %v (lenient %v), want [%s]; functions: %v", keys, lenient, tc.want, functionKeys(frag))
 			}
-			// The trigger resolves the same way; the name alone in another
-			// file does not.
+			// The trigger resolves the same way; the name in another file is
+			// the one function of that name, which the card means.
 			if keys, _ := resolvedKeys(frag, Target{Function: "LZ4_decompress_safe", File: "lib/lz4.c", Role: RoleTrigger}, nil); len(keys) != 1 {
 				t.Errorf("trigger resolved %v", keys)
 			}
-			if keys, _ := resolvedKeys(frag, Target{Function: "LZ4_decompress_generic", File: "lib/lz4hc.c", Role: RoleRootCause}, nil); len(keys) != 0 {
-				t.Errorf("a target in another file resolved %v", keys)
+			if keys, lenient := resolvedKeys(frag, Target{Function: "LZ4_decompress_generic", File: "lib/lz4hc.c", Role: RoleRootCause}, nil); len(keys) != 1 || lenient {
+				t.Errorf("a target in another file resolved %v (lenient %v), want the one definition", keys, lenient)
 			}
 		})
 	}
@@ -146,17 +146,18 @@ func TestResolveNativeStaticOnlyThroughItsFile(t *testing.T) {
 }
 
 // An exact path map decides the files it maps: a graph built from lib/ has
-// lz4.c, which the suffix rule would match to any upstream */lz4.c.
+// lz4.c, which the suffix rule would match to any upstream */lz4.c. A map that
+// puts the file elsewhere still finds the copy's one definition of the name.
 func TestResolveNativeWithPathMap(t *testing.T) {
 	root := t.TempDir()
 	writeGoTree(t, root, lz4Lib)
 	frag := buildNativeFragment(t, "c", filepath.Join(root, "lib"), "lz4", nil)
 	sink := Target{Function: "LZ4_decompress_generic", File: "lib/lz4.c", Role: RoleRootCause}
-	if keys, _ := resolvedKeys(frag, sink, map[string]string{"lz4.c": "lib/lz4.c"}); len(keys) != 1 {
-		t.Errorf("mapped to lib/lz4.c: resolved %v", keys)
+	if keys, lenient := resolvedKeys(frag, sink, map[string]string{"lz4.c": "lib/lz4.c"}); len(keys) != 1 || lenient {
+		t.Errorf("mapped to lib/lz4.c: resolved %v (lenient %v)", keys, lenient)
 	}
-	if keys, _ := resolvedKeys(frag, sink, map[string]string{"lz4.c": "programs/lz4.c"}); len(keys) != 0 {
-		t.Errorf("mapped to programs/lz4.c: resolved %v", keys)
+	if keys, lenient := resolvedKeys(frag, sink, map[string]string{"lz4.c": "programs/lz4.c"}); len(keys) != 1 || lenient {
+		t.Errorf("mapped to programs/lz4.c: resolved %v (lenient %v), want the one definition", keys, lenient)
 	}
 }
 
@@ -188,7 +189,7 @@ func TestResolveNativeCPP(t *testing.T) {
 		{"(zz::Decoder).decode#3", 0, false},
 		{"(zz).free_decode", 1, false},
 		{"zz::free_decode", 1, false},
-		{"free_decode", 0, false},
+		{"free_decode", 1, true}, // the card omits the namespace
 	} {
 		keys, lenient := resolvedKeys(frag, Target{Function: tc.function, File: "src/codec.cpp", Role: RoleRootCause}, nil)
 		if len(keys) != tc.want || lenient != tc.wantLenient {
@@ -265,7 +266,68 @@ func TestAnalyzeNativeTargetsWithUpstreamPaths(t *testing.T) {
 	if v := analyze(map[string]string{"lz4.c": "lib/lz4.c"}); v.Verdict != Reachable {
 		t.Errorf("mapped to lib/lz4.c: verdict = %+v", v)
 	}
-	if v := analyze(map[string]string{"lz4.c": "programs/lz4.c"}); v.Verdict != Unknown || v.Reason != ReasonUnresolvedTargets {
+	// Mapped elsewhere, the file is still the one place those names are
+	// defined: the targets resolve.
+	if v := analyze(map[string]string{"lz4.c": "programs/lz4.c"}); v.Verdict != Reachable {
 		t.Errorf("mapped elsewhere: verdict = %+v", v)
+	}
+}
+
+// A card's file is a hint. The function a card names may sit in another file
+// of the copy: sqlite vendored as the sqlite3.c amalgamation, where the card
+// says src/main.c, or a function libpcap moved between releases. When no
+// function of that name is in the target's file, the one function of that
+// name in the copy resolves; a name defined in two files (a static of each)
+// stays unresolved, as nothing says which one is meant.
+func TestResolveNativeFileIsAHint(t *testing.T) {
+	frag := buildNativeFragment(t, "c", t.TempDir(), "sqlite", map[string]string{"sqlite3.c": `static int lookupName(const char* z) { return z[0]; }
+int sqlite3_exec(const char* sql) { return lookupName(sql); }
+`})
+	for _, tc := range []struct{ function, file string }{
+		{"sqlite3_exec", "src/main.c"},
+		{"lookupName", "src/resolve.c"},
+	} {
+		keys, lenient := resolvedKeys(frag, Target{Function: tc.function, File: tc.file, Role: RoleRootCause}, nil)
+		if len(keys) != 1 || lenient {
+			t.Errorf("%s in %s: resolved %v (lenient %v), want the one definition; functions: %v", tc.function, tc.file, keys, lenient, functionKeys(frag))
+		}
+	}
+	lz4 := buildNativeFragment(t, "c", t.TempDir(), "lz4", lz4Lib)
+	if keys, _ := resolvedKeys(lz4, Target{Function: "read_byte", File: "lib/lz4frame.c", Role: RoleRootCause}, nil); len(keys) != 0 {
+		t.Errorf("read_byte, a static of two files, resolved %v", keys)
+	}
+}
+
+// A C++ name a card qualifies differently from the graph resolves, leniently,
+// to the one function whose qualifiers contain the card's, or are contained
+// in them: the card omits a namespace (httplib::stream_line_reader for
+// httplib::detail::stream_line_reader), or the graph lost one (an out-of-class
+// inline definition keyed by its class alone).
+func TestResolveNativeCPPQualifiers(t *testing.T) {
+	frag := buildNativeFragment(t, "cpp", t.TempDir(), "hl", map[string]string{"hl.h": `namespace hl {
+namespace detail {
+class stream_line_reader { public: bool getline() { return true; } };
+}
+class Server { public: bool listen(int port); };
+inline bool Server::listen(int port) { return port > 0; }
+}
+class Server2 { public: bool getline() { return false; } };
+`})
+	for _, tc := range []struct {
+		function    string
+		want        int
+		wantLenient bool
+	}{
+		{"(hl::stream_line_reader).getline", 1, true},
+		{"(detail).stream_line_reader::getline", 1, true},
+		{"Server::listen", 1, true},
+		{"hl::Server::listen", 1, false},
+		{"other::stream_line_reader::getline", 0, false},
+		{"getline", 0, false}, // two classes define one
+	} {
+		keys, lenient := resolvedKeys(frag, Target{Function: tc.function, File: "hl.h", Role: RoleRootCause}, nil)
+		if len(keys) != tc.want || lenient != tc.wantLenient {
+			t.Errorf("%s: resolved %v (lenient %v), want %d lenient; functions: %v", tc.function, keys, lenient, tc.want, functionKeys(frag))
+		}
 	}
 }
