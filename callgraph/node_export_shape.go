@@ -164,6 +164,9 @@ type nodeShapeModule struct {
 	// invokedGetters.
 	invokedGetterValues map[string]*sitter.Node
 	defined             map[string]map[string]*sitter.Node
+	// dirGetter is built on first use; see directoryGetter
+	// (node_directory_getters.go).
+	dirGetter *nodeDirectoryGetter
 	// rebound is built on first use; see reassigned (node_value_shapes.go).
 	rebound map[nodeScopedName][]*sitter.Node
 	// elements is built on first use; see elementWrites
@@ -724,6 +727,9 @@ func (s *NodeShapes) exportValueUncached(m *nodeShapeModule, name string, depth 
 	}
 	if value := m.getters()[name]; value != nil {
 		return s.getterValue(m, value, depth)
+	}
+	if target := s.directoryExport(m, name); target != nil {
+		return s.exportValue(target, nodeDefaultExport, depth+1)
 	}
 	for _, stmt := range statements {
 		if stmt.Type() != nodeExportKind || name == nodeDefaultExport {
