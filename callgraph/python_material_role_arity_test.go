@@ -43,11 +43,20 @@ func TestPythonMaterialRoles_ReachRealCallArity(t *testing.T) {
 		{"cryptography.hazmat.primitives.ciphers.modes.GCM", 2, 0, "", "initialization-vector"},
 		{"cryptography.hazmat.primitives.ciphers.modes.GCM", 3, 0, "", "initialization-vector"},
 	}
-	for _, c := range cases {
-		if c.callIdx >= len(fn.Calls) {
-			t.Fatalf("call %d not parsed; got %d calls", c.callIdx, len(fn.Calls))
+	// The parser also records attribute reads (AES.MODE_CBC) as pending
+	// property reads; the builder drops those that resolve to no project
+	// getter. Only real calls carry an arity.
+	var calls []FunctionCall
+	for _, call := range fn.Calls {
+		if !call.pythonPropertyRead {
+			calls = append(calls, call)
 		}
-		arity := len(fn.Calls[c.callIdx].Arguments)
+	}
+	for _, c := range cases {
+		if c.callIdx >= len(calls) {
+			t.Fatalf("call %d not parsed; got %d calls", c.callIdx, len(calls))
+		}
+		arity := len(calls[c.callIdx].Arguments)
 		ctrs := kb.ContractsFor(c.method, arity)
 		if len(ctrs) != 1 {
 			t.Errorf("%s#%d (call %d): %d contracts, want 1", c.method, arity, c.callIdx, len(ctrs))
