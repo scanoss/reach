@@ -1773,7 +1773,11 @@ func (p *PythonParser) extractDeclarations(root *sitter.Node, src []byte, filePa
 	})
 
 	if moduleDecl := p.buildModuleInitDecl(root, src, filePath, modulePath, analysis, fw); moduleDecl != nil {
+		mainDecl := splitPythonMainGuard(root, src, moduleDecl)
 		analysis.Functions = append(analysis.Functions, *moduleDecl)
+		if mainDecl != nil {
+			analysis.Functions = append(analysis.Functions, *mainDecl)
+		}
 	}
 	recordPythonSupertypes(analysis, modulePath, fw.classes)
 	addPythonCallbackReferences(analysis, p.flowReturns)

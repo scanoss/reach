@@ -34,6 +34,7 @@ func addPythonImportTimeCalls(root *sitter.Node, src []byte, filePath, modulePat
 		return
 	}
 	guarded := pythonTypeCheckingBlocks(root, src)
+	mainGuards := pythonMainGuardSpans(root, src)
 	moduleIndex := -1
 	for i := range analysis.Functions {
 		if analysis.Functions[i].ID.Name == moduleInitMethodName && analysis.Functions[i].ID.Type == "" {
@@ -51,8 +52,13 @@ func addPythonImportTimeCalls(root *sitter.Node, src []byte, filePath, modulePat
 			continue
 		}
 		decl := -1
-		if imp.Local {
+		switch {
+		case imp.Local:
 			decl = innermostPythonDecl(analysis.Functions, imp.Line)
+		case pythonLineIn(mainGuards, imp.Line):
+			// An import in the __main__ guard runs with the script, not on
+			// import of the module.
+			decl = pythonMainDecl(mainGuards, filePath, modulePath, analysis)
 		}
 		for _, target := range pythonImportRuns(imp) {
 			if target != modulePath && !pythonStdlibModule(target) {
@@ -105,6 +111,24 @@ func addPythonImportTimeCalls(root *sitter.Node, src []byte, filePath, modulePat
 		id, _ := ParseFunctionID(c.target)
 		add(c.decl, id, c.line)
 	}
+}
+
+// pythonMainDecl is the index of the module's <main>, created, as the main
+// entry point, when the guard held no call.
+func pythonMainDecl(spans [][2]int, filePath, modulePath string, analysis *FileAnalysis) int {
+	id := FunctionID{Package: modulePath, Name: pythonMainName}
+	for i := range analysis.Functions {
+		if analysis.Functions[i].ID == id {
+			return i
+		}
+	}
+	decl := FunctionDecl{
+		ID: id, FilePath: filePath, StartLine: spans[0][0], EndLine: spans[len(spans)-1][1],
+		OwnerType: pythonOwnerTypeModule, OwnerName: modulePath, FunctionType: functionTypeModuleInit,
+	}
+	markEntry(&decl, EntryMark{Kind: RootKindMain})
+	analysis.Functions = append(analysis.Functions, decl)
+	return len(analysis.Functions) - 1
 }
 
 // pythonImportRuns lists the modules an import binding runs: every

@@ -74,7 +74,7 @@ func applyPythonEntryRules(root *sitter.Node, src []byte, filePath, packagePath 
 			continue
 		}
 		switch {
-		case decl.ID.Name == moduleInitMethodName && runsAsMain:
+		case (decl.ID.Name == moduleInitMethodName || decl.ID.Name == pythonMainName) && runsAsMain:
 			markEntry(decl, EntryMark{Kind: RootKindMain})
 		case marks[decl.StartLine].Kind != "":
 			markEntry(decl, marks[decl.StartLine])
@@ -379,8 +379,22 @@ func (s *pythonEntryScope) baseType(base string) (module, typeName string) {
 	return module, base[dot+1:]
 }
 
+// pythonMainName is the synthetic function holding the body of a module's
+// `if __name__ == "__main__":` guards: the code that runs only when the file
+// is the script being run. Its name starts with "<", so it is an implicit
+// root like <module>.
+const pythonMainName = "<main>"
+
 // pythonHasMainGuard reports an `if __name__ == "__main__":` at module level.
 func pythonHasMainGuard(root *sitter.Node, src []byte) bool {
+	return len(pythonMainGuardSpans(root, src)) > 0
+}
+
+// pythonMainGuardSpans returns the line spans (1-based, inclusive) of the
+// module-level `if __name__ == "__main__":` statements, condition included.
+// An else branch is left out: it runs on import.
+func pythonMainGuardSpans(root *sitter.Node, src []byte) [][2]int {
+	var out [][2]int
 	for i := 0; i < int(root.NamedChildCount()); i++ {
 		stmt := root.NamedChild(i)
 		if stmt.Type() != nodeIfStatement {
@@ -392,11 +406,48 @@ func pythonHasMainGuard(root *sitter.Node, src []byte) bool {
 		}
 		text := strings.ReplaceAll(strings.Join(strings.Fields(condition.Content(src)), ""), "'", `"`)
 		text = strings.Trim(text, "()")
-		if text == `__name__=="__main__"` || text == `"__main__"==__name__` {
-			return true
+		if text != `__name__=="__main__"` && text != `"__main__"==__name__` {
+			continue
+		}
+		end := int(stmt.EndPoint().Row) + 1
+		if body := stmt.ChildByFieldName("consequence"); body != nil {
+			end = int(body.EndPoint().Row) + 1
+		}
+		out = append(out, [2]int{int(stmt.StartPoint().Row) + 1, end})
+	}
+	return out
+}
+
+// splitPythonMainGuard moves the calls of module's <module> that sit in a
+// `__main__` guard to a <main> of their own, and returns it (nil when the
+// module has no guarded call). Importing a module runs <module> only: a
+// chain through the guard would say an import runs the script.
+func splitPythonMainGuard(root *sitter.Node, src []byte, module *FunctionDecl) *FunctionDecl {
+	spans := pythonMainGuardSpans(root, src)
+	if len(spans) == 0 {
+		return nil
+	}
+	var kept, guarded []FunctionCall
+	for _, call := range module.Calls {
+		if pythonLineIn(spans, call.Line) {
+			guarded = append(guarded, call)
+		} else {
+			kept = append(kept, call)
 		}
 	}
-	return false
+	main := &FunctionDecl{
+		ID:            FunctionID{Package: module.ID.Package, Name: pythonMainName},
+		FilePath:      module.FilePath,
+		StartLine:     spans[0][0],
+		EndLine:       spans[len(spans)-1][1],
+		OwnerType:     module.OwnerType,
+		OwnerName:     module.OwnerName,
+		FunctionType:  module.FunctionType,
+		Calls:         guarded,
+		LocalBindings: module.LocalBindings,
+	}
+	module.Calls = kept
+	return main
 }
 
 // pythonHandlerKeywords are the keyword arguments through which a
