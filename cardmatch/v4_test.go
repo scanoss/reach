@@ -529,3 +529,52 @@ func TestReadsFlowTrees(t *testing.T) {
 		})
 	}
 }
+
+// A v4 hand card whose patterns hold a key or value this reader does not know
+// fails at load, so SkipBadCards leaves it out and the other cards still match.
+func TestLoadV4SkipsUnknownHandPatterns(t *testing.T) {
+	card := func(old, repl string) string {
+		return strings.Replace(strings.Replace(v4PySources, "scanoss-cards/3", "scanoss-cards/4", 1), old, repl, 1)
+	}
+	blob := "  match: {call: acme.Blob.make}\n"
+	for name, c := range map[string]struct{ file, want string }{
+		"match key":       {card(blob, "  match: {call: acme.Blob.make, teleport: true}\n"), "unknown call pattern keys ['teleport']"},
+		"argument key":    {card(blob, "  match: {call: acme.Blob.make, args: {0: {glob: x}}}\n"), "unknown call pattern keys ['glob']"},
+		"first_of key":    {card(blob, "  match: {call: acme.Blob.make}\n  first_of:\n  - args: {0: {glob: x}}\n  - {}\n"), "unknown call pattern keys ['glob']"},
+		"with key":        {card(blob, blob+"  with: [{call: acme.Blob.open, teleport: true}]\n"), "unknown call pattern keys ['teleport']"},
+		"match value":     {card(blob, "  match: {call: acme.Blob.make, args: {0: {string: [true, 1]}}}\n"), "acme.make.blob"},
+		"call value type": {card(blob, "  match: {call: {name: acme.Blob.make}}\n"), "acme.make.blob"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cards := filepath.Join(writeCards(t, map[string]string{"cards/python/a/x.cards": c.file}), "cards")
+			if _, err := Load("", cards, "", Options{MetadataKey: v4Opts}); err == nil {
+				t.Fatal("the strict load accepted the card")
+			}
+			a, err := Load("", cards, "", Options{MetadataKey: v4Opts, SkipBadCards: true})
+			if err != nil {
+				t.Fatalf("load: %v", err)
+			}
+			skippedSummary(t, a.Skipped(), [][3]string{{"python/a/x.cards", "acme.make.blob", c.want}})
+			var rules []string
+			for _, k := range a.cards.Cards {
+				rules = append(rules, k.Rule)
+			}
+			if strings.Join(rules, ",") != "acme.make.text,acme.make.text" {
+				t.Errorf("hand cards = %v, want the two acme.make.text cards", rules)
+			}
+		})
+	}
+}
+
+// v3 files load hand patterns as before: an unknown pattern key is found by Match.
+func TestLoadV3KeepsHandPatternsToMatch(t *testing.T) {
+	file := strings.Replace(v4PySources, "  match: {call: acme.Blob.make}\n", "  match: {call: acme.Blob.make, teleport: true}\n", 1)
+	cards := filepath.Join(writeCards(t, map[string]string{"cards/python/a/x.cards": file}), "cards")
+	a, err := Load("", cards, "", Options{MetadataKey: v4Opts})
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if len(a.Skipped()) != 0 || len(a.cards.Cards) != 3 {
+		t.Errorf("skipped %+v and %d hand cards, want none skipped and 3 cards", a.Skipped(), len(a.cards.Cards))
+	}
+}

@@ -626,3 +626,25 @@ func noReceiverValue(v any) {
 	}
 	noReceiverCall(m.GetOr("from"))
 }
+
+// handPatternError names a key or value no call pattern has in hand card c's
+// patterns. v4 files check it at load, so SkipBadCards can leave the card out
+// instead of Match failing the language; unknown flows_to keys are left to add.
+func handPatternError(c *OMap) string {
+	if len(flowsToUnknown(c.GetOr("match"))) > 0 {
+		return ""
+	}
+	unk := unknownPatternKeys(c.GetOr("match"), true)
+	for _, k := range []string{"with", "without", "optional", "not_in"} {
+		for _, p := range listOf(c.GetOr(k)) {
+			unk = append(unk, unknownPatternKeys(p, true)...)
+		}
+	}
+	if len(unk) > 0 {
+		return fmt.Sprintf("unknown call pattern keys %v", unk)
+	}
+	if m, isMap := c.GetOr("match").(*OMap); isMap {
+		return badCallValue(m)
+	}
+	return ""
+}

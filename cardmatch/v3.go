@@ -137,6 +137,9 @@ func (s *settings) loadV3(files []cardFile) (*Index, *CardSet, error) { //nolint
 		rule := asOr[string](c.GetOr("rule"))
 		site, isSite := c.Get("site")
 		if !isSite {
+			if bad := handPatternError(c); f.v4 && bad != "" {
+				return fmt.Errorf("%s: bad card %s: %s", f.path, rule, bad)
+			}
 			return set.add(c, f.path, s.languageOf(f.path), f.rel, table)
 		}
 		info, known := table[rule]
