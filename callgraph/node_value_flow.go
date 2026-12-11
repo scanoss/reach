@@ -992,7 +992,7 @@ func (f *nodeValueFlow) handMembers(m *nodeShapeModule, expr *sitter.Node, fn st
 	for body != nil && !nodeIsFunction(body) && body.Type() != nodeMethodDefinition && body.Type() != nodeProgram {
 		body = body.Parent()
 	}
-	if body == nil {
+	if body == nil || f.namespaceFunction(m, expr) {
 		return
 	}
 	key := nodeBodyKey{m: m, at: body.StartByte()}
@@ -1026,6 +1026,33 @@ func (f *nodeValueFlow) handMembers(m *nodeShapeModule, expr *sitter.Node, fn st
 			f.reach(m, nodeLocalValues(q.values(m, right, 0)), right, fn)
 		}
 	}
+}
+
+// namespaceFunction reports an expression whose every value is a plain
+// function of the program (not a class, not an instance): an object whose
+// written members are its static members, a namespace. lodash's
+// runInContext writes `lodash.trim = trim` for each function and passes
+// `lodash` to its own mixin; the call that receives a namespace reads its
+// members, it does not call them, and a caller that does call one reaches it
+// through the member read (`_.merge(..)`).
+func (f *nodeValueFlow) namespaceFunction(m *nodeShapeModule, expr *sitter.Node) bool {
+	q := f.shapes.query()
+	q.budget = nodeValueBudget / 8
+	values := q.values(m, expr, 0)
+	if len(values) == 0 {
+		return false
+	}
+	for _, v := range values {
+		if v.external != nil || v.instance || v.module || v.n == nil || v.class() {
+			return false
+		}
+		switch v.n.Type() {
+		case nodeFunctionDeclaration, nodeGeneratorDeclaration, nodeFunctionExpression, nodeFunctionNode, nodeGeneratorFunction, nodeArrowFunction:
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // nodeRuntimeFunction reports an access that names a function of the
