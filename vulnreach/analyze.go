@@ -30,10 +30,12 @@ const (
 	Reachable Verdict = "reachable"
 	// Conditional: a chain reaches a target but a condition could not be
 	// decided, for example an argument that is not a constant.
+	// A chain whose conditions are decided not met is Conditional too
+	// (ReasonConditionsNotMet): a condition the analysis reads wrong, or one
+	// the card states too narrowly, must never clear an advisory.
 	Conditional Verdict = "conditional"
 	// Unreachable: no chain reaches any target, every target is in the graph
-	// as the card names it, and nothing was suppressed or ambiguous. A chain
-	// whose conditions are decided not met ends here too (ReasonConditionsNotMet).
+	// as the card names it, and nothing was suppressed or ambiguous.
 	Unreachable Verdict = "unreachable"
 	// Unknown: the analysis could not decide.
 	Unknown Verdict = "unknown"
@@ -502,12 +504,10 @@ func decide(a *analysis, closure *appreach.Closure, out *appreach.Outcome, facts
 			v.Verdict = Reachable
 		case o == Undetermined:
 			v.Verdict = Conditional
+		case caveat != "":
+			v.Verdict, v.Reason = Conditional, ReasonConditionsNotMetPartial
 		default:
-			if caveat != "" {
-				v.Verdict, v.Reason = Conditional, ReasonConditionsNotMetPartial
-			} else {
-				v.Verdict, v.Reason = Unreachable, ReasonConditionsNotMet
-			}
+			v.Verdict, v.Reason = Conditional, ReasonConditionsNotMet
 		}
 	case appreach.VerdictUnknown:
 		v.Verdict, v.Reason = Unknown, reason

@@ -91,6 +91,14 @@ pull requests.
   `CallFrame.EntryLine`, the line of the call into a frame also when its edge kept no
   arguments.
 
+### Changed
+
+- vulnreach: a chain that reaches a target whose card conditions are decided not met is
+  `conditional` (reason `conditions_not_met`), no longer `unreachable`. `unreachable` now
+  means no target is reached (or the dependency is never entered). A condition the analysis
+  reads wrong, or one a card states too narrowly, can no longer clear an advisory. Verdicts
+  are computed at analysis time only, so graphs need no re-mine.
+
 ### Fixed
 
 - callgraph: a Node package whose "exports" sends `require` to a bundle in dist/ and `default`
