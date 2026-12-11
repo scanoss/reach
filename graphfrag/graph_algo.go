@@ -798,7 +798,17 @@ const goGraphAlgoPrefix = "graph-algo-go-"
 // a function, and the C library's objects (NULL, errno, stdout), are no
 // function and stay out. A stored graph-algo-c-4 graph lacks those edges
 // and must be mined again.
-const GraphAlgoVersionC = cGraphAlgoPrefix + "5"
+//
+// graph-algo-c-6: a function that reads a file-scope table also references
+// every function the table's initializer names, and those of each table it
+// names in turn: libpcap's pcap_fopen_offline_with_tstamp_precision runs
+// `(*check_headers[i])(...)` over `static pcap_t *(*check_headers[])(...) = {
+// pcap_check_header, pcap_ng_check_header }`. The <varinit:file> root covered
+// that in an application, but a component's <varinit:file> is no root, so a
+// library function a dependency reaches only through its own table read
+// unreachable. A stored graph-algo-c-5 graph lacks those edges and must be
+// mined again.
+const GraphAlgoVersionC = cGraphAlgoPrefix + "6"
 
 // cGraphAlgoPrefix starts every C graph algorithm id: a fragment stamped
 // with one is a C graph.

@@ -52,17 +52,21 @@ int main(int argc, char **argv)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]gf.ExternalCall{
-		"myapp.LZ4_decompress_safe": {Caller: "myapp/main.c.<varinit:main>", Raw: "LZ4_decompress_safe", CallSite: 4, StartCol: 31, EndCol: 50, Kind: callgraph.AddressTakenKind, Resolution: gf.ResolutionExact},
-		"myapp.LZ4_compressBound":   {Caller: "myapp.main", Raw: "LZ4_compressBound", CallSite: 9, Resolution: gf.ResolutionExact},
+	// main reads the table, so it references the function the table holds
+	// too (graph-algo-c-6), at the place it reads the table.
+	want := map[[2]string]gf.ExternalCall{
+		{"myapp.LZ4_decompress_safe", "myapp/main.c.<varinit:main>"}: {Caller: "myapp/main.c.<varinit:main>", Raw: "LZ4_decompress_safe", CallSite: 4, StartCol: 31, EndCol: 50, Kind: callgraph.AddressTakenKind, Resolution: gf.ResolutionExact},
+		{"myapp.LZ4_decompress_safe", "myapp.main"}:                  {Caller: "myapp.main", Raw: "LZ4_decompress_safe", CallSite: 10, StartCol: 12, EndCol: 17, Kind: callgraph.AddressTakenKind, Resolution: gf.ResolutionExact},
+		{"myapp.LZ4_compressBound", "myapp.main"}:                    {Caller: "myapp.main", Raw: "LZ4_compressBound", CallSite: 9, Resolution: gf.ResolutionExact},
 	}
-	seen := map[string]bool{}
+	seen := map[[2]string]bool{}
 	for _, call := range frag.ExternalCalls {
-		w, ok := want[call.TargetSignature]
+		key := [2]string{call.TargetSignature, call.Caller}
+		w, ok := want[key]
 		if !ok {
 			continue
 		}
-		seen[call.TargetSignature] = true
+		seen[key] = true
 		if call.Caller != w.Caller || call.Raw != w.Raw || call.CallSite != w.CallSite || call.Kind != w.Kind || call.Resolution != w.Resolution {
 			t.Errorf("external call to %s = caller %q raw %q line %d kind %q resolution %q, want caller %q raw %q line %d kind %q resolution %q",
 				call.TargetSignature, call.Caller, call.Raw, call.CallSite, call.Kind, call.Resolution, w.Caller, w.Raw, w.CallSite, w.Kind, w.Resolution)
@@ -73,7 +77,7 @@ int main(int argc, char **argv)
 	}
 	for target := range want {
 		if !seen[target] {
-			t.Errorf("no external call to %s; external calls %+v", target, frag.ExternalCalls)
+			t.Errorf("no external call to %s from %s; external calls %+v", target[0], target[1], frag.ExternalCalls)
 		}
 	}
 	live, ok := gf.LiveFunctions(&frag)

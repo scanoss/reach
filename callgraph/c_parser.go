@@ -30,6 +30,9 @@ type CParser struct {
 	anchors      callAnchors
 	defines      *cDefines
 	headers      cHeaderCache
+	// tables holds, while a file is parsed, the function names each of
+	// its file-scope variables is initialized with (cFileTables).
+	tables cTables
 }
 
 // NewCParser creates a C source parser backed by tree-sitter.
@@ -107,6 +110,8 @@ func (p *CParser) parseFile(filePath, packagePath string) (*FileAnalysis, error)
 	defer func() { p.defines = nil }()
 	staticFunctions := make(map[string]bool)
 	collectCStaticFunctions(root, src, staticFunctions)
+	p.tables = cFileTables(root, src)
+	defer func() { p.tables = nil }()
 	p.walkFile(root, src, filePath, packagePath, staticFunctions, true, analysis)
 	if altRoot, altSrc, altTree := cFunctionTree(p.parser, root, src); altTree != nil {
 		defer altTree.Close()
@@ -193,7 +198,7 @@ func (p *CParser) parseMacroFunction(head, body *sitter.Node, src []byte, filePa
 	handles := make(map[string]bool)
 	collectCHandleVars(body, src, handles)
 	p.walkCalls(body, src, filePath, packagePath, staticFunctions, handles, &decl.Calls)
-	decl.ImplicitCalls = cValueReferences(nil, body, src, filePath, packagePath, staticFunctions)
+	decl.ImplicitCalls = cValueReferences(nil, body, src, filePath, packagePath, staticFunctions, p.tables)
 	decl.ReturnSources = p.extractReturnSources(body, src, filePath, packagePath, staticFunctions)
 	decl.Declarations = cDeclarations(body, src)
 	decl.AttributeStores = cFieldStores(body, src)
@@ -264,7 +269,7 @@ func (p *CParser) parseFunction(node *sitter.Node, src []byte, filePath, package
 	handles := make(map[string]bool)
 	collectCHandleVars(node, src, handles)
 	p.walkCalls(body, src, filePath, packagePath, staticFunctions, handles, &decl.Calls)
-	decl.ImplicitCalls = cValueReferences(node, body, src, filePath, packagePath, staticFunctions)
+	decl.ImplicitCalls = cValueReferences(node, body, src, filePath, packagePath, staticFunctions, p.tables)
 	decl.ReturnSources = p.extractReturnSources(body, src, filePath, packagePath, staticFunctions)
 	decl.Declarations = cDeclarations(body, src)
 	decl.AttributeStores = cFieldStores(body, src)
