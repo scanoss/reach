@@ -15,7 +15,7 @@ import (
 // records no edge for and the call's text as written.
 func FragmentCarriesCalls(ctx *Context) bool {
 	return ctx != nil && (ctx.Ecosystem == EcosystemJava || ctx.Ecosystem == EcosystemPython || ctx.Ecosystem == EcosystemGo || ctx.Ecosystem == EcosystemNode || ctx.Ecosystem == EcosystemC ||
-		ctx.Ecosystem == EcosystemCPP || ctx.Ecosystem == EcosystemRust || ctx.Ecosystem == ecosystemRuby || ctx.Ecosystem == EcosystemCSharp)
+		ctx.Ecosystem == EcosystemCPP || ctx.Ecosystem == EcosystemRust || ctx.Ecosystem == EcosystemRuby || ctx.Ecosystem == EcosystemCSharp)
 }
 
 // fragmentRawSources projects provenance as the parser traced it, with file

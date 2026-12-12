@@ -10,6 +10,6 @@ const (
 	EcosystemRust   = "rust"
 	EcosystemPython = "python"
 	EcosystemNode   = "node"
-	ecosystemRuby   = "ruby"
+	EcosystemRuby   = "ruby"
 	EcosystemCSharp = "csharp"
 )

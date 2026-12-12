@@ -35,12 +35,19 @@ type Input struct {
 	UserPackages map[string]bool
 	// KB holds the ecosystem's contracts; nil for none.
 	KB *contracts.KnowledgeBase
+	// ToolName and ToolVersion optionally stamp scan_metadata.tool_name and
+	// scan_metadata.tool_version on the exported fragment.
+	ToolName    string
+	ToolVersion string
 }
 
 // Build returns the graph fragment of in.Graph: functions, edges, call sites
 // and the facts the cards matcher reads.
 func Build(in Input) graphfrag.GraphFragmentExport {
-	out := graphfrag.GraphFragmentExport{SchemaVersion: graphfrag.SchemaVersion, ScanMetadata: NewScanMetadata(in.Ecosystem, in.RootModule, in.Graph != nil)}
+	meta := NewScanMetadata(in.Ecosystem, in.RootModule, in.Graph != nil)
+	meta.ToolName = in.ToolName
+	meta.ToolVersion = in.ToolVersion
+	out := graphfrag.GraphFragmentExport{SchemaVersion: graphfrag.SchemaVersion, ScanMetadata: meta}
 	if in.Graph == nil {
 		return out
 	}
