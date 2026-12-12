@@ -450,7 +450,7 @@ func decide(a *analysis, closure *appreach.Closure, out *appreach.Outcome, facts
 		if !ok {
 			verdict = appreach.Verdict{Reachability: appreach.VerdictUnreachable}
 		}
-		if verdict.Reachability == appreach.VerdictUnreachable && closure.ViaMissingOnly[a.key] {
+		if verdict.Reachability == appreach.VerdictUnreachable && closure.ViaMissing[a.key] {
 			verdict = appreach.Verdict{Reachability: appreach.VerdictUnknown, Reason: appreach.ReasonDependencyWithoutGraph}
 		}
 		if s.Reachability == "" || rank(verdict.Reachability) > rank(s.Reachability) {

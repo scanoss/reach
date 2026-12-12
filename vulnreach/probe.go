@@ -216,7 +216,7 @@ func (f *StitchFacts) reach(p *probe) (Outcome, string) {
 		return Met, ""
 	case ok && v.Reachability == appreach.VerdictUnknown:
 		return Undetermined, v.Reason
-	case f.closure.ViaMissingOnly[p.component]:
+	case f.closure.ViaMissing[p.component]:
 		return Undetermined, appreach.ReasonDependencyWithoutGraph
 	case f.partial[p.served]:
 		return Undetermined, appreach.ReasonSearchCapped

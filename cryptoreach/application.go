@@ -222,7 +222,7 @@ func (p *Plan) Run(ctx context.Context, loaded map[ComponentKey]Component, edges
 	if err != nil {
 		return Response{}, stats, &RunError{Stage: "render", Err: err}
 	}
-	resp, added := applicationResponse(p.Pins, p.Keys, loaded, block, fragments, out.Verdicts, closure.ViaMissingOnly, expansions)
+	resp, added := applicationResponse(p.Pins, p.Keys, loaded, block, fragments, out.Verdicts, closure.ViaMissing, expansions)
 	stats.ConditionedAdded = added
 	stats.Render = time.Since(stitched)
 	return resp, stats, nil
@@ -253,7 +253,7 @@ func renderApplication(fragments map[ComponentKey]Fragment, deps DependencyGraph
 // findings are its stored findings report, served as findings-only /component
 // serves it, with the stitch's verdict attached to each asset; a dependency
 // whose report is unusable keeps the findings rendered from its annotation.
-func applicationResponse(pins Pins, keys []ComponentKey, loaded map[ComponentKey]Component, block *ComponentDataDTO, fragments map[ComponentKey]Fragment, verdicts map[string]core.Verdict, viaMissingOnly map[ComponentKey]bool, expansions conditionedExpansions) (Response, int) { //nolint:funlen,gocognit,gocyclo // complexity predates the lint gate; splitting it is a separate behavior-sensitive change
+func applicationResponse(pins Pins, keys []ComponentKey, loaded map[ComponentKey]Component, block *ComponentDataDTO, fragments map[ComponentKey]Fragment, verdicts map[string]core.Verdict, viaMissing map[ComponentKey]bool, expansions conditionedExpansions) (Response, int) { //nolint:funlen,gocognit,gocyclo // complexity predates the lint gate; splitting it is a separate behavior-sensitive change
 	owners := core.FindingOwners(Root, fragments)
 	byKey := make(map[ComponentKey][]*FindingDTO)
 	rendered := make(map[string]*CryptographicAssetDTO)
@@ -312,7 +312,7 @@ func applicationResponse(pins Pins, keys []ComponentKey, loaded map[ComponentKey
 				case !ok:
 					v = core.Verdict{Reachability: VerdictUnreachable}
 				}
-				if v.Reachability == VerdictUnreachable && viaMissingOnly[key] {
+				if v.Reachability == VerdictUnreachable && viaMissing[key] {
 					v = core.Verdict{Reachability: VerdictUnknown, Reason: ReasonDependencyWithoutGraph}
 				}
 				asset.Reachability, asset.ReachabilityReason = v.Reachability, v.Reason
@@ -331,7 +331,7 @@ func applicationResponse(pins Pins, keys []ComponentKey, loaded map[ComponentKey
 		}
 		if fromReport {
 			for _, asset := range addConditionedAssets(&frag, l.Stored.Findings, findings, expansions[key]) {
-				if asset.Reachability == VerdictUnreachable && viaMissingOnly[key] {
+				if asset.Reachability == VerdictUnreachable && viaMissing[key] {
 					asset.Reachability, asset.ReachabilityReason = VerdictUnknown, ReasonDependencyWithoutGraph
 				}
 				dto.Summary.add(asset.Reachability)
