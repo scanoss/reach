@@ -49,7 +49,7 @@ type ConditionPlan struct {
 	Calls []SelectorCall
 
 	calls map[string][]*probe
-	args  map[string]*argProbe
+	args  map[argKey]*argProbe
 }
 
 // PlanConditions annotates, on a copy of fragments, the functions the
@@ -57,7 +57,7 @@ type ConditionPlan struct {
 // are the closure's dependency fragments; conds may repeat a condition, which
 // is probed once.
 func PlanConditions(fragments map[ComponentKey]Fragment, conds []*Condition) (*ConditionPlan, map[ComponentKey]Fragment) {
-	plan := &ConditionPlan{calls: map[string][]*probe{}, args: map[string]*argProbe{}}
+	plan := &ConditionPlan{calls: map[string][]*probe{}, args: map[argKey]*argProbe{}}
 	out := make(map[ComponentKey]Fragment, len(fragments))
 	for k, f := range fragments {
 		out[k] = f
@@ -151,12 +151,18 @@ func (c *Condition) leaves() (calls []string, args []*ArgValue) {
 	return calls, args
 }
 
-func (a *ArgValue) key() string {
+type argKey struct {
+	target            string
+	index             int
+	keyword, property string
+}
+
+func (a *ArgValue) key() argKey {
 	idx := -2
 	if a.Index != nil {
 		idx = *a.Index
 	}
-	return a.Target + "|" + itoa(idx) + "|" + a.Keyword
+	return argKey{a.Target, idx, a.Keyword, a.Property}
 }
 
 // selectorCall asks the stitch for the values callers pass the argument of
@@ -165,6 +171,9 @@ func (a *ArgValue) key() string {
 // known by name only is a keyword-only parameter (position -1), which no
 // positional argument fills.
 func (a *ArgValue) selectorCall(p *probe) SelectorCall {
+	if a.Property != "" {
+		return SelectorCall{Component: p.component, Function: p.function, CollectSites: true}
+	}
 	index := -1
 	if a.Index != nil {
 		index = *a.Index
@@ -187,13 +196,13 @@ type StitchFacts struct {
 
 	chains  map[string][]gf.FindingChain // by annotation id
 	partial map[string]bool              // by served id: the chain search was capped
-	sites   map[string][]ConditionSite   // by ArgValue.key: the calls ArgValue read
+	sites   map[argKey][]ConditionSite   // by ArgValue.key: the calls ArgValue read
 }
 
 // Facts binds the plan to a run of closure with Calls as its selector calls.
 func (p *ConditionPlan) Facts(closure *appreach.Closure, out *appreach.Outcome) *StitchFacts {
 	f := &StitchFacts{plan: p, closure: closure, outcome: out, chains: map[string][]gf.FindingChain{}, partial: map[string]bool{},
-		sites: map[string][]ConditionSite{}}
+		sites: map[argKey][]ConditionSite{}}
 	for _, c := range out.Result.Chains {
 		f.chains[c.FindingID] = append(f.chains[c.FindingID], c)
 	}

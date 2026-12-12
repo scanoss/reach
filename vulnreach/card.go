@@ -211,6 +211,14 @@ func parseCard(rec cardmatch.RuleRecord) (*Card, error) {
 		if err != nil {
 			return nil, err
 		}
+		if ecosystemOf(c.PURL) != affected.NPM {
+			_, args := cond.leaves()
+			for _, a := range args {
+				if a.Property != "" {
+					return nil, errAt("conditions", "arg_value.property requires npm")
+				}
+			}
+		}
 		c.Conditions = &cond
 	}
 	return c, nil

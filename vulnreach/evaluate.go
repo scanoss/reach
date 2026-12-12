@@ -99,5 +99,8 @@ func (a *ArgValue) subject() string {
 	if a.Index != nil {
 		s += " index " + itoa(*a.Index)
 	}
+	if a.Property != "" {
+		s += " property " + a.Property
+	}
 	return s
 }

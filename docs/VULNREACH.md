@@ -293,13 +293,31 @@ else undetermined.
 |---|---|
 | `target` | Function key of the called function (resolved like a target). |
 | `index`, `keyword` | The argument: its 0-based position and/or the name it is passed under. At least one. Give both when the parameter can be passed either way: with the keyword alone a positional call cannot be matched and reads as absent. |
+| `property` | npm only: a single boolean option in a direct object literal. Requires `index` and forbids `keyword`. |
 | `in` | Values that make the condition met; any other value the analysis can tell apart from them is not met (see below). |
 | `not_in` | Values that make it not met; with no `in`, any other value is met. |
 | `if_absent` | `met`, `not_met` or `undetermined` (default) when a reachable call does not pass the argument. |
 | `nonconstant` | The same, for a reachable call whose value is not a constant the analysis can read (default `undetermined`). |
 
-Values are compared as the call graph wrote them: quotes are ignored, and a
-qualified name matches its last segment (`yaml.FullLoader` matches
+For example, `arg_value: {target: acme/index.draw, index: 1, property: strict, in: [true]}`
+checks the second argument of each direct call to that exact npm function.
+`draw(data, {strict: true})` is met; `draw(data, {"strict": false})` is not met
+if the search is complete and no other call could match. One certain match
+suffices even if other calls are ambiguous or the search is incomplete.
+Only `true` and `false` are valid comparison values and a value cannot
+appear in both `in` and `not_in`. `if_absent` and
+`nonconstant` must be omitted or `undetermined`. A `keyword` alone never
+selects a property.
+
+The reader accepts flat object literals up to 4096 bytes with simple ASCII
+identifier keys (optionally quoted) and literal booleans. Other fields may
+also contain null, unsigned decimal integers or simple unescaped strings.
+Missing keys, spreads, duplicates, computed keys, variables and unsupported
+syntax are undetermined. Condition evidence reports only the boolean, not
+the object. No defaults or caller-propagated values are inferred.
+
+For ordinary arguments, values are compared as the call graph wrote them:
+quotes are ignored, and a qualified name matches its last segment (`yaml.FullLoader` matches
 `FullLoader`). A Python argument that names an imported class passes its
 qualified name, whatever alias the file used (`FullLoader` after `from yaml
 import FullLoader`, `y.UnsafeLoader` after `import yaml as y`). A class that

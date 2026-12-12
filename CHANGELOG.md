@@ -45,6 +45,10 @@ pull requests.
 
 ### Added
 
+- vulnreach: npm cards can use `arg_value.property` with a positional `index`
+  to check explicit boolean options on direct literal calls. Missing or
+  ambiguous options remain undetermined. Existing keywords are unchanged.
+
 - graphfrag: set `SelectorCall.CollectSites` to inspect direct calls into a function
   separately, including repeated calls on one line. `SelectorValues.Sites` keeps up to
   256 reachable or ambiguous calls and `SitesTruncated` flags any overflow. Existing

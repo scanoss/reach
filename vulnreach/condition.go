@@ -48,6 +48,8 @@ type ArgValue struct {
 	// under. A card that gives both matches a call that passes the argument
 	// either way; with the keyword alone a positional call cannot be matched.
 	Keyword string
+	// Property selects a boolean key in a direct npm options object at Index.
+	Property string
 	// In lists the values that make the condition met; NotIn lists values
 	// that make it not met. A value in neither list decides the other way
 	// round when only one list is given: with In alone, any other value is
@@ -162,7 +164,7 @@ func parseCondition(path string, v any) (Condition, error) {
 	return Condition{}, errAt(path, "empty condition")
 }
 
-var argValueKeys = map[string]bool{"target": true, "index": true, "keyword": true, "in": true, "not_in": true, "if_absent": true, "nonconstant": true}
+var argValueKeys = map[string]bool{"target": true, "index": true, "keyword": true, "property": true, "in": true, "not_in": true, "if_absent": true, "nonconstant": true}
 
 func parseArgValue(path string, v any) (*ArgValue, error) {
 	m, ok := v.(map[string]any)
@@ -187,7 +189,7 @@ func parseArgValue(path string, v any) (*ArgValue, error) {
 	}
 	if hasIndex {
 		n, ok := idx.(int64)
-		if !ok || n < 0 {
+		if !ok || n < 0 || int64(int(n)) != n {
 			return nil, errAt(path+".index", "want a non-negative integer, got %s", describe(idx))
 		}
 		i := int(n)
@@ -215,6 +217,27 @@ func parseArgValue(path string, v any) (*ArgValue, error) {
 	}
 	if a.Nonconstant, err = parseOutcome(path+".nonconstant", m["nonconstant"]); err != nil {
 		return nil, err
+	}
+	if raw, ok := m["property"]; ok {
+		a.Property, _ = raw.(string)
+		if a.Index == nil || hasKeyword || !simpleProperty(a.Property) {
+			return nil, errAt(path+".property", "want a simple property name with index and no keyword")
+		}
+		for _, values := range [][]string{a.In, a.NotIn} {
+			for _, value := range values {
+				if value != "true" && value != "false" {
+					return nil, errAt(path, "property comparisons require boolean values")
+				}
+			}
+		}
+		for _, value := range a.In {
+			if matchesAny(value, a.NotIn) {
+				return nil, errAt(path, "property value %s appears in both in and not_in", value)
+			}
+		}
+		if a.IfAbsent != Undetermined || a.Nonconstant != Undetermined {
+			return nil, errAt(path, "property requires undetermined if_absent and nonconstant")
+		}
 	}
 	return a, nil
 }
