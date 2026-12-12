@@ -26,6 +26,9 @@ func (f *StitchFacts) ArgValue(a *ArgValue) (Outcome, string) {
 	if ap == nil || len(ap.probes) == 0 {
 		return Undetermined, "no function of the closure is named " + a.Target
 	}
+	if a.Property != "" {
+		return f.propertyValue(a, ap)
+	}
 	var outcomes []Outcome
 	var notes []string
 	var sites []ConditionSite
