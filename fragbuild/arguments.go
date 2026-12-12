@@ -29,7 +29,7 @@ func PassedVariable(arg, ecosystem string) (keyword, name string) {
 // keyword argument into its keyword and value. Other ecosystems and positional
 // arguments return an empty keyword and the argument unchanged.
 func SplitKeywordArgument(arg, ecosystem string) (keyword, value string) {
-	if ecosystem == ecosystemRuby {
+	if ecosystem == EcosystemRuby {
 		return splitRubyKeywordArgument(arg)
 	}
 	if ecosystem != EcosystemPython {
