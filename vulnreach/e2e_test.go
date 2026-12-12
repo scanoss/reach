@@ -214,6 +214,38 @@ func TestEndToEndJavaTransitive(t *testing.T) {
 	}
 }
 
+// Both web and other depend on codec. Only web.handle calls codec.decode.
+func TestEndToEndMissingGraphDiamond(t *testing.T) {
+	web := ComponentKey{Purl: webKeyPurl, Version: "1.5.0"}
+	other := ComponentKey{Purl: "pkg:maven/org.example/other", Version: "1"}
+	for _, tc := range []struct {
+		name, call    string
+		missing       ComponentKey
+		otherRequires []string
+		want          Verdict
+		reason        string
+	}{
+		{"complete positive", javaHandle, ComponentKey{}, []string{codecKeyPurl}, Reachable, ""},
+		{"complete negative", javaStatus, ComponentKey{}, []string{codecKeyPurl}, Unreachable, ""},
+		{"missing caller", javaHandle, web, []string{codecKeyPurl}, Unknown, ReasonDependencyWithoutGraph},
+		{"preserve positive", javaHandle, other, []string{codecKeyPurl}, Reachable, ""},
+		{"unrelated missing", javaStatus, other, nil, Unreachable, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in, _ := javaInput(t, "2.3.1", tc.call)
+			in.Dependencies = append(in.Dependencies, appreach.Dependency{
+				Purl: other.Purl, Version: other.Version, Direct: true, Requires: tc.otherRequires,
+			})
+			in.Fragments[other] = Fragment{Component: other}
+			delete(in.Fragments, tc.missing)
+			v := only(t, mustAnalyze(t, in))
+			if v.Verdict != tc.want || v.Reason != tc.reason {
+				t.Errorf("codec: got %s:%s, want %s:%s", v.Verdict, v.Reason, tc.want, tc.reason)
+			}
+		})
+	}
+}
+
 // The codec has no graph: whatever the application calls, the verdict cannot
 // be unreachable.
 func TestEndToEndJavaDependencyWithoutGraph(t *testing.T) {

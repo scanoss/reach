@@ -408,7 +408,7 @@ exhaustive. Without a chain, each of these makes the verdict `unknown` instead:
 | A target resolved only leniently (name-level) | `lenient_target_resolution` |
 | The affected range could not be decided (GIT range, unparseable version) | `affected_range_unknown` |
 | The dependency has no graph | `dependency_without_graph` |
-| The application reaches a target only through a dependency without a graph | `dependency_without_graph` |
+| No call proved, and at least one path to the target dependency crosses a missing graph (even if another path is complete) | `dependency_without_graph` |
 | Only through an interface call with several implementations | `ambiguous_dispatch` |
 | Only through a C or C++ call whose symbol several components define | `ambiguous_symbol` |
 | Only through a call linked by name | `unresolved_dispatch` |

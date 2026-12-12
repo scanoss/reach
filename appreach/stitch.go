@@ -39,9 +39,7 @@ const (
 	// the dependency's own entry-point index says reaches the finding, but
 	// the stitch holds no route of calls to it.
 	ReasonDependencyEntryPointOnly = "dependency_entry_point_only"
-	// ReasonDependencyWithoutGraph: every dependency path from the
-	// application to the finding's dependency crosses a dependency with no
-	// graph, whose calls are therefore not in the graph.
+	// ReasonDependencyWithoutGraph: a missing graph could hide calls to the finding.
 	ReasonDependencyWithoutGraph = "dependency_without_graph"
 )
 
@@ -113,6 +111,10 @@ type Closure struct {
 	// ViaMissingOnly holds the components with a graph that the application
 	// reaches only through components without one.
 	ViaMissingOnly map[ComponentKey]bool
+	// ViaMissing includes every present component downstream of a missing
+	// graph, even if another dependency path is intact. That path can prove
+	// a call, but cannot rule out calls on the incomplete path.
+	ViaMissing map[ComponentKey]bool
 	// Meta is the scan metadata of the export.
 	Meta ScanMeta
 }
@@ -137,7 +139,7 @@ func NewClosure(in Input) *Closure {
 		}
 		fragments[k] = frag
 	}
-	deps, viaMissingOnly := BuildDependencyGraph(root, in.Keys, in.Direct, in.Edges, fragments)
+	deps, viaMissingOnly, viaMissing := buildDependencyGraph(root, in.Keys, in.Direct, in.Edges, fragments)
 	fragments[root] = ApplicationFragment(root, in.CallSites)
 	ecosystem := ""
 	if len(in.Keys) > 0 {
@@ -148,6 +150,7 @@ func NewClosure(in Input) *Closure {
 		Fragments:      fragments,
 		Deps:           deps,
 		ViaMissingOnly: viaMissingOnly,
+		ViaMissing:     viaMissing,
 		Meta:           ScanMeta{SchemaVersion: gf.CallgraphSchemaVersion, RootModule: root.Purl, Ecosystem: ecosystem},
 	}
 }
@@ -266,6 +269,11 @@ func (c *Closure) Run(ctx context.Context, cfg RunConfig) (*Outcome, error) {
 // is on the classpath. The Go standard library is a dependency of every Go
 // module of the closure (goStdlibEdges).
 func BuildDependencyGraph(root ComponentKey, keys []ComponentKey, direct []string, edges map[ComponentKey][]ComponentKey, present map[ComponentKey]Fragment) (DependencyGraph, map[ComponentKey]bool) {
+	deps, only, _ := buildDependencyGraph(root, keys, direct, edges, present)
+	return deps, only
+}
+
+func buildDependencyGraph(root ComponentKey, keys []ComponentKey, direct []string, edges map[ComponentKey][]ComponentKey, present map[ComponentKey]Fragment) (DependencyGraph, map[ComponentKey]bool, map[ComponentKey]bool) {
 	full := make(map[ComponentKey][]ComponentKey, len(keys)+1)
 	versionOf := make(map[string]string, len(keys))
 	for _, k := range keys {
@@ -278,9 +286,11 @@ func BuildDependencyGraph(root ComponentKey, keys []ComponentKey, direct []strin
 		full[parent] = append(full[parent], children...)
 	}
 	goStdlibEdges(full, keys)
-	reach := func(skipMissing bool) map[ComponentKey]bool {
-		seen := map[ComponentKey]bool{root: true}
-		stack := []ComponentKey{root}
+	reach := func(skipMissing bool, stack ...ComponentKey) map[ComponentKey]bool {
+		seen := make(map[ComponentKey]bool)
+		for _, k := range stack {
+			seen[k] = true
+		}
 		for len(stack) > 0 {
 			n := stack[len(stack)-1]
 			stack = stack[:len(stack)-1]
@@ -296,16 +306,25 @@ func BuildDependencyGraph(root ComponentKey, keys []ComponentKey, direct []strin
 		}
 		return seen
 	}
-	connected := reach(false)
+	connected := reach(false, root)
+	var missing []ComponentKey
 	for _, k := range keys {
 		if !connected[k] {
 			full[root] = append(full[root], k)
 		}
+		if _, ok := present[k]; !ok {
+			missing = append(missing, k)
+		}
 	}
-	withMissing, withoutMissing := reach(false), reach(true)
+	// Every pin now has a route from root. Walk from all missing graphs
+	// before splicing them out, including the implicit Go stdlib edges.
+	viaMissing := reach(false, missing...)
+	withoutMissing := reach(true, root)
 	viaMissingOnly := make(map[ComponentKey]bool)
 	for _, k := range keys {
-		if _, ok := present[k]; ok && withMissing[k] && !withoutMissing[k] {
+		if _, ok := present[k]; !ok {
+			delete(viaMissing, k)
+		} else if !withoutMissing[k] {
 			viaMissingOnly[k] = true
 		}
 	}
@@ -332,7 +351,7 @@ func BuildDependencyGraph(root ComponentKey, keys []ComponentKey, direct []strin
 	for k := range present {
 		deps[k] = kids(k, map[ComponentKey]bool{k: true})
 	}
-	return deps, viaMissingOnly
+	return deps, viaMissingOnly, viaMissing
 }
 
 // ApplicationFragment is the root fragment the stitch walks from: the

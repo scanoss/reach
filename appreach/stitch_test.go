@@ -213,6 +213,18 @@ func TestFindingVerdicts(t *testing.T) {
 	}
 }
 
+func TestMissingGraphDiamondCoverage(t *testing.T) {
+	in := closureFixture()
+	// gamma is missing. Both beta and delta also have an intact path via alpha.
+	in.Edges[alpha] = []ComponentKey{delta}
+	in.Edges[delta] = []ComponentKey{beta}
+	in.Edges[beta] = []ComponentKey{delta}
+	c := NewClosure(in)
+	if len(c.ViaMissingOnly) != 0 || !reflect.DeepEqual(c.ViaMissing, map[ComponentKey]bool{delta: true, beta: true}) {
+		t.Errorf("missing-only %v, missing on any path %v", c.ViaMissingOnly, c.ViaMissing)
+	}
+}
+
 func TestBuildDependencyGraph(t *testing.T) {
 	t.Parallel()
 	key := func(name string) ComponentKey { return ComponentKey{Purl: "pkg:maven/g/" + name, Version: "1"} }

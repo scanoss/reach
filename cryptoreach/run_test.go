@@ -67,6 +67,74 @@ func TestRunCancelled(t *testing.T) {
 	}
 }
 
+// Both A and B require C, but only B.run calls C.seal.
+func TestPlanMissingGraphDiamond(t *testing.T) {
+	a := ComponentKey{Purl: "pkg:maven/g/a", Version: "1"}
+	b := ComponentKey{Purl: "pkg:maven/g/b", Version: "1"}
+	c := ComponentKey{Purl: "pkg:maven/g/c", Version: "1"}
+	const run, idle, seal = "g.b.(B).run#0", "g.b.(B).idle#0", "g.c.(C).seal#0"
+	for _, tc := range []struct {
+		name, call string
+		missing    ComponentKey
+		aRequires  []string
+		want       string
+	}{
+		{"complete positive", run, ComponentKey{}, []string{c.Purl}, "reachable:"},
+		{"complete negative", idle, ComponentKey{}, []string{c.Purl}, "unreachable:"},
+		{"missing caller", run, b, []string{c.Purl}, "unknown:" + ReasonDependencyWithoutGraph},
+		{"preserve positive", run, a, []string{c.Purl}, "reachable:"},
+		{"unrelated missing", idle, a, nil, "unreachable:"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			plan, rejected := NewPlan(Request{
+				SchemaVersion: RequestSchemaVersion,
+				Dependencies: []Dependency{
+					{Purl: a.Purl, Version: a.Version, Direct: true, Requires: tc.aRequires},
+					{Purl: b.Purl, Version: b.Version, Direct: true, Requires: []string{c.Purl}},
+					{Purl: c.Purl, Version: c.Version},
+				},
+				CallSites: &gf.GraphFragmentExport{
+					SchemaVersion: SchemaVersion,
+					Functions:     []gf.GraphFragmentFunction{{Key: "App.main", FunctionName: "App.main"}},
+					ExternalCalls: []gf.GraphFragmentExternal{{CallerKey: "App.main", TargetKey: tc.call, Resolution: string(gf.ResolutionExact), Line: 1}},
+				},
+			}, DefaultLimits)
+			if rejected != nil {
+				t.Fatal(rejected.InfoMessage)
+			}
+			loaded := map[ComponentKey]Component{
+				a: {Fragment: &Fragment{Component: a}},
+				b: {Fragment: &Fragment{
+					Component:     b,
+					Functions:     []gf.Function{{Signature: run, FunctionName: "g.b.B.run"}, {Signature: idle, FunctionName: "g.b.B.idle"}},
+					ExternalCalls: []gf.ExternalCall{{Caller: run, TargetSignature: seal, Resolution: gf.ResolutionExact, CallSite: 2}},
+				}},
+				c: {
+					Fragment: &Fragment{
+						Component:        c,
+						Functions:        []gf.Function{{Signature: seal, FunctionName: "g.c.C.seal"}},
+						CryptoOperations: []gf.CryptoOperation{{Function: seal, FindingID: "asset", RuleID: "r", FilePath: "C.java", StartLine: 3}},
+					},
+					Stored: &StoredFindings{Findings: []*FindingDTO{{
+						FilePath: "C.java", CryptographicAssets: []*CryptographicAssetDTO{{FindingID: "asset", StartLine: 3, Source: "direct"}},
+					}}},
+				},
+			}
+			if tc.missing != (ComponentKey{}) {
+				loaded[tc.missing] = Component{Code: InfoNoInfo}
+			}
+			edges, _ := plan.RequestEdges()
+			resp, _, err := plan.Run(t.Context(), loaded, edges, RunOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := verdictsByID(resp.Dependencies[2])["asset"]; got != tc.want {
+				t.Errorf("C.seal: got %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestNewPlanRejects(t *testing.T) {
 	sites := &gf.GraphFragmentExport{SchemaVersion: SchemaVersion}
 	dep := Dependency{Purl: "pkg:maven/g/a", Version: "1", Direct: true}

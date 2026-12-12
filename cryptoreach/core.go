@@ -59,9 +59,7 @@ const (
 	// dependency's mine-time entry-point index says reaches the finding, but
 	// the stitch holds no route of calls to it.
 	ReasonDependencyEntryPointOnly = core.ReasonDependencyEntryPointOnly
-	// ReasonDependencyWithoutGraph: every dependency path from the project to
-	// the finding's dependency crosses a dependency with no graph, whose
-	// calls are therefore not in the graph.
+	// ReasonDependencyWithoutGraph: a missing graph could hide calls to the finding.
 	ReasonDependencyWithoutGraph = core.ReasonDependencyWithoutGraph
 	// ReasonNotAnnotated: the dependency's stored findings report holds the
 	// finding but its crypto annotation does not, so the stitch never saw it.
