@@ -78,6 +78,86 @@ func selectorValuesOf(t *testing.T, deps DependencyGraph, fragments map[Componen
 	return values[0]
 }
 
+func selectorSitesOf(t *testing.T, deps DependencyGraph, fragments map[ComponentKey]Fragment, opts StitchOptions) SelectorValues {
+	t.Helper()
+	opts.SelectorCalls = []SelectorCall{{Component: componentC, Function: selectorAnchor, CollectSites: true}}
+	res, err := StitchWithOptions(componentA, deps, fragments, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.SelectorValues()[0]
+}
+
+func TestSelectorSites_RepeatedCallsOnOneLine(t *testing.T) {
+	t.Parallel()
+	for _, args := range [][]string{{"{flag: true}", "{flag: false}"}, {"{flag: false}", "{flag: true}"}} {
+		deps, fragments := selectorFixture([]ComponentKey{componentC})
+		user := fragments[componentB]
+		edge := user.ExternalCalls[0]
+		user.ExternalCalls = nil
+		for _, expr := range args {
+			edge.EntryCall = &CallSite{Line: edge.CallSite, Parameters: []Parameter{{ArgumentExpression: expr}}}
+			user.ExternalCalls = append(user.ExternalCalls, edge)
+		}
+		edge.EntryCall = nil
+		edge.CallSite++
+		user.ExternalCalls = append(user.ExternalCalls, edge)
+		fragments[componentB] = user
+
+		got := selectorSitesOf(t, deps, fragments, StitchOptions{EntryRootedOnly: true})
+		if got.SitesTruncated || len(got.Sites) != 3 {
+			t.Fatalf("want two calls and one edge without metadata, got %+v", got)
+		}
+		for i, expr := range args {
+			s := got.Sites[i]
+			if s.Component != componentB || s.Function != edge.Caller || s.Line != 5 || s.Fallback ||
+				s.Reachability != ReachabilityReachable || s.Call == nil || len(s.Call.Parameters) != 1 ||
+				s.Call.Parameters[0].ArgumentExpression != expr {
+				t.Errorf("site %d: %+v, want direct call with %q", i, s, expr)
+			}
+		}
+		if s := got.Sites[2]; s.Call != nil || s.Line != edge.CallSite || s.Reachability != ReachabilityReachable {
+			t.Errorf("missing metadata: %+v", s)
+		}
+	}
+}
+
+func TestSelectorSites_SeparateBound(t *testing.T) {
+	t.Parallel()
+	for _, count := range []int{selectorMaxSites, selectorMaxSites + 1} {
+		deps, fragments := selectorFixture([]ComponentKey{componentC})
+		user := fragments[componentB]
+		live, dead := user.ExternalCalls[0], user.ExternalCalls[1]
+		// The unreachable caller sorts first. It must not consume the cap.
+		user.ExternalCalls = []ExternalCall{dead}
+		for i := range count {
+			live.CallSite = i + 1
+			user.ExternalCalls = append(user.ExternalCalls, live)
+		}
+		fragments[componentB] = user
+		call := selectorCall()
+		opts := StitchOptions{SelectorCalls: []SelectorCall{call, call}}
+		opts.SelectorCalls[1].CollectSites = true
+		res, err := StitchWithOptions(componentA, deps, fragments, opts)
+		if err != nil {
+			t.Fatal(err)
+		}
+		values := res.SelectorValues()
+		legacy, got := values[0], values[1]
+		if legacy.Sites != nil || legacy.SitesTruncated || got.Truncated || !slices.Equal(variantSummary(legacy), variantSummary(got)) {
+			t.Fatal("collecting sites should not affect legacy selectors or the distinct-value bound")
+		}
+		if len(got.Sites) != selectorMaxSites || got.SitesTruncated != (count > selectorMaxSites) {
+			t.Fatalf("%d calls: got %d sites, truncated = %v", count, len(got.Sites), got.SitesTruncated)
+		}
+		for i, site := range got.Sites {
+			if site.Function != live.Caller || site.Line != i+1 {
+				t.Fatalf("site %d: %+v", i, site)
+			}
+		}
+	}
+}
+
 func variantSummary(values SelectorValues) []string {
 	out := make([]string, 0, len(values.Variants))
 	for _, v := range values.Variants {
@@ -98,6 +178,10 @@ func TestSelectorValues_CrossComponentValuesOverTheClasspath(t *testing.T) {
 	want := []string{`0:"X":reachable:`, `0:"Y":unreachable:`}
 	if !slices.Equal(got, want) {
 		t.Fatalf("variants = %v, want %v", got, want)
+	}
+	sites := selectorSitesOf(t, deps, fragments, StitchOptions{EntryRootedOnly: true, ClasspathTargets: true}).Sites
+	if len(sites) != 1 || !sites[0].Fallback || sites[0].Reachability != ReachabilityReachable {
+		t.Fatalf("want only the reachable caller's classpath fallback, got %+v", sites)
 	}
 }
 
@@ -149,6 +233,15 @@ func TestSelectorValues_AmbiguousDispatchIsUnknown(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("variants = %v, want %v", got, want)
 	}
+	sites := selectorSitesOf(t, deps, fragments, StitchOptions{EntryRootedOnly: true, AmbiguousDispatchUnknown: true}).Sites
+	if len(sites) != 2 || sites[0].Function != "pix.(User).pass#1" || sites[1].Function != "pix.(User).use#0" {
+		t.Fatalf("ambiguous sites not in caller order: %+v", sites)
+	}
+	for _, site := range sites {
+		if site.Reachability != ReachabilityUnknown || site.UnresolvedReason != UnresolvedReasonAmbiguousDispatch {
+			t.Errorf("want ambiguous site, got %+v", site)
+		}
+	}
 }
 
 // A call site the project reaches only across an ambiguous interface call
@@ -178,6 +271,10 @@ func TestSelectorValues_CallerReachedOnlyAcrossAmbiguousDispatch(t *testing.T) {
 	want := []string{`0:"X":unknown:ambiguous_dispatch`}
 	if !slices.Equal(got, want) {
 		t.Fatalf("variants = %v, want %v", got, want)
+	}
+	sites := selectorSitesOf(t, deps, fragments, StitchOptions{EntryRootedOnly: true, AmbiguousDispatchUnknown: true}).Sites
+	if len(sites) != 1 || sites[0].Reachability != ReachabilityUnknown || sites[0].UnresolvedReason != UnresolvedReasonAmbiguousDispatch {
+		t.Fatalf("want ambiguous caller, got %+v", sites)
 	}
 }
 

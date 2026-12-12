@@ -45,6 +45,11 @@ pull requests.
 
 ### Added
 
+- graphfrag: set `SelectorCall.CollectSites` to inspect direct calls into a function
+  separately, including repeated calls on one line. `SelectorValues.Sites` keeps up to
+  256 reachable or ambiguous calls and `SitesTruncated` flags any overflow. Existing
+  selectors and stored fragments are unchanged.
+
 - vulnreach: dependency code a framework calls itself (the embedded server Spring Boot
   starts, actuator's metrics filter, the handler of an aiohttp static route) is an entry
   point once the application starts the framework. The entry-point catalog lists it in a

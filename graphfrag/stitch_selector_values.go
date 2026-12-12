@@ -29,6 +29,7 @@ import (
 const (
 	selectorMaxDepth  = 32
 	selectorMaxValues = 256
+	selectorMaxSites  = 256
 )
 
 // Source node types the walk reads.
@@ -46,6 +47,26 @@ type SelectorCall struct {
 	Component  ComponentKey
 	Function   string
 	Parameters []Parameter
+	// CollectSites requests the direct calls into Function, even when
+	// Parameters is empty. Unlike variants, sites are not grouped by value.
+	CollectSites bool `json:"-"`
+}
+
+// SelectorSite is one incoming edge in the selector walk. Component and
+// Function identify the caller. Call borrows the fragment's read-only data;
+// nil means the edge lacks call detail, not that it passed no arguments.
+type SelectorSite struct {
+	Component ComponentKey
+	Function  string
+	Line      int
+	Call      *CallSite
+	// Fallback marks an edge resolved only against the whole classpath,
+	// not by the dependency graph used for the stitch's routes.
+	Fallback bool
+	// Reachability is reachable or, for ambiguous dispatch on this edge
+	// or on the path to the caller, unknown.
+	Reachability     string
+	UnresolvedReason string
 }
 
 // SelectorVariant is one argument list a SelectorCall receives: its
@@ -67,6 +88,11 @@ type SelectorValues struct {
 	// Truncated says the depth cap or the value bound cut the walk, so a value
 	// may be missing.
 	Truncated bool
+	// Sites holds at most 256 direct calls in caller order when CollectSites
+	// is set. SitesTruncated means further calls could affect the result,
+	// independently of the bound on value variants.
+	Sites          []SelectorSite `json:"-"`
+	SitesTruncated bool           `json:"-"`
 }
 
 // SelectorValues returns, index-aligned with StitchOptions.SelectorCalls,
@@ -85,7 +111,9 @@ const (
 type selectorInbound struct {
 	caller    graphNode
 	entryCall *CallSite
+	line      int
 	ambiguous bool
+	fallback  bool
 }
 
 // selectorKey is a parameter of a function: its position, and its name when
@@ -192,10 +220,15 @@ func traceSelectorValues(calls []SelectorCall, typed, ambiguous []map[graphNode]
 		onStack: make(map[selectorKey]bool),
 	}
 	for i, edgeMaps := range [][]map[graphNode][]adjacencyEdge{typed, ambiguous} {
-		for _, edges := range edgeMaps {
+		// In both lists the first map is the stitch's own adjacency; any
+		// subsequent maps come from classpath fallback.
+		for j, edges := range edgeMaps {
 			for caller, out := range edges {
 				for _, edge := range out {
-					t.callers[edge.target] = append(t.callers[edge.target], selectorInbound{caller: caller, entryCall: edge.entryCall, ambiguous: i == 1})
+					t.callers[edge.target] = append(t.callers[edge.target], selectorInbound{
+						caller: caller, entryCall: edge.entryCall, line: edge.line,
+						ambiguous: i == 1, fallback: j > 0,
+					})
 				}
 			}
 		}
@@ -213,6 +246,9 @@ func (t *selectorTracer) trace(call *SelectorCall) SelectorValues {
 	t.truncated = false
 	var out SelectorValues
 	owner := graphNode{Component: call.Component, Function: call.Function}
+	if call.CollectSites {
+		out.Sites, out.SitesTruncated = t.directSites(owner)
+	}
 	for index := range call.Parameters {
 		param := &call.Parameters[index]
 		if strings.TrimSpace(param.ResolvedValue) != "" {
@@ -245,6 +281,34 @@ func (t *selectorTracer) trace(call *SelectorCall) SelectorValues {
 	}
 	out.Truncated = t.truncated
 	return out
+}
+
+// directSites reads the inbounds before chain condensation can collapse
+// repeated calls from the same function, even on the same line.
+func (t *selectorTracer) directSites(owner graphNode) ([]SelectorSite, bool) {
+	var sites []SelectorSite
+	for _, in := range t.inbound(owner) {
+		rank := t.reach[in.caller]
+		if rank == reachNone {
+			continue
+		}
+		if len(sites) == selectorMaxSites {
+			return sites, true
+		}
+		site := SelectorSite{
+			Component: in.caller.Component, Function: in.caller.Function,
+			Line: in.line, Call: in.entryCall, Fallback: in.fallback, Reachability: ReachabilityReachable,
+		}
+		if site.Line == 0 && site.Call != nil {
+			site.Line = site.Call.Line
+		}
+		if in.ambiguous || rank == reachAmbiguous {
+			site.Reachability = ReachabilityUnknown
+			site.UnresolvedReason = UnresolvedReasonAmbiguousDispatch
+		}
+		sites = append(sites, site)
+	}
+	return sites, false
 }
 
 // resolveFromCallers resolves an argument whose provenance names parameters
