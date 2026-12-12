@@ -973,6 +973,11 @@ func (f *nodeValueFlow) addRequiredModules() {
 			if rel, err := filepath.Rel(filepath.Dir(filepath.Clean(m.path)), filepath.Dir(path)); err == nil {
 				dir = pathpkg.Join(dir, filepath.ToSlash(rel))
 			}
+			// A root without an import prefix uses "space", not "./space".
+			// Otherwise space.tools is mistaken for another package.
+			if dir == "." {
+				dir = ""
+			}
 			f.modules[path] = nodeModulePath(dir, path)
 			queue = append(queue, path)
 		})

@@ -9,6 +9,11 @@ pull requests.
 
 ### Fixed
 
+- callgraph (Node): find methods on instances constructed through a shared
+  namespace in a root scan, and on instances stored in a field of a local
+  factory result. `graph-algo-node-23`; re-mine stored Node graphs for these
+  edges.
+
 - callgraph (C++): a file whose preprocessor conditional splits a statement (cpp-httplib's
   `#ifdef … } else { … #else } else { … #endif`) is read from its reparse with the conditionals
   blanked, as C files are; functions only in the blanked `#else` branches are kept from the file's

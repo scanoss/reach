@@ -201,8 +201,14 @@ func (q *nodeValueQuery) values(m *nodeShapeModule, n *sitter.Node, depth int) [
 			return q.moduleValues(m, depth+1)
 		}
 		var out []nodeShapeValue
-		for _, o := range q.values(m, object, depth+1) {
+		owners := q.values(m, object, depth+1)
+		for _, o := range owners {
 			out = appendNodeValues(out, q.member(o, strings.TrimPrefix(name, "#"), depth+1)...)
+		}
+		if len(out) == 0 && len(owners) == 1 && owners[0].object() {
+			if value := m.factoryField(object, name); value != nil {
+				return q.values(m, value, depth+1)
+			}
 		}
 		return out
 	case nodeThisNode:
@@ -332,6 +338,69 @@ func (m *nodeShapeModule) reassigned(scope *sitter.Node, name string) bool {
 	return ok
 }
 
+// factoryResult identifies the declaration of a local s = make(). Resolve
+// the name at the read and the write: a shadowed s never shares fields.
+func (m *nodeShapeModule) factoryResult(object *sitter.Node) (nodeNameBinding, bool) {
+	if object == nil || object.Type() != goNodeIdentifier {
+		return nodeNameBinding{}, false
+	}
+	b, ok := m.nameBinding(object)
+	return b, ok && b.scope != nil && b.decl.member == "" && b.decl.value != nil &&
+		b.decl.value.Type() == nodeCallExpression
+}
+
+// factoryField follows a construction assigned to a local factory result:
+// const s = make(); s.brush = new Brush(); s.brush.paint(). Never attach
+// the write to the literal returned by make: different calls share its
+// syntax, not the object. Only direct writes to the binding are tracked;
+// aliases and side effects of other calls are outside this model.
+func (m *nodeShapeModule) factoryField(object *sitter.Node, field string) *sitter.Node {
+	b, ok := m.factoryResult(object)
+	if !ok || m.reassigned(b.scope, b.decl.name) {
+		return nil
+	}
+	// The reassignment index also records field writes in source order.
+	writes := m.factoryWrites[b.decl.value.StartByte()]
+	if len(writes) > nodeElementWriteCap {
+		return nil
+	}
+	var last *sitter.Node
+	for _, target := range writes {
+		if nodeAssignedLater(target, object) {
+			continue
+		}
+		_, name, named := nodeReadMember(target, m.src)
+		if named && name != field {
+			continue
+		}
+		// A computed key, delete or compound update may replace the field.
+		last = nil
+		if assign := target.Parent(); named && assign != nil && assign.Type() == nodeAssignmentExpression {
+			last = assign.ChildByFieldName("right")
+		}
+	}
+	// Don't infer a receiver from a later conditional write or an expression.
+	if last == nil || last.Type() != nodeNewExpression || last.StartByte() <= b.decl.value.EndByte() {
+		return nil
+	}
+	return nodeLastDominatingAssignment([]*sitter.Node{last}, object)
+}
+
+// recordFactoryWrite indexes writes by the initializer of the variable
+// holding the object, not just its name or the factory declaration.
+func (m *nodeShapeModule) recordFactoryWrite(target *sitter.Node) {
+	if target.Type() != nodeMemberExpression && target.Type() != nodeSubscriptExpression {
+		return
+	}
+	if b, ok := m.factoryResult(target.ChildByFieldName("object")); ok {
+		at := b.decl.value.StartByte()
+		// One extra entry marks an overflow; don't store the remaining writes.
+		if len(m.factoryWrites[at]) <= nodeElementWriteCap {
+			m.factoryWrites[at] = append(m.factoryWrites[at], target)
+		}
+	}
+}
+
 // assignedValues lists the values the module assigns to the name the scope
 // declares, outside its declaration; ok is false for a name never assigned
 // again. A nil entry is an assignment whose value is not an expression to
@@ -339,16 +408,15 @@ func (m *nodeShapeModule) reassigned(scope *sitter.Node, name string) bool {
 func (m *nodeShapeModule) assignedValues(scope *sitter.Node, name string) ([]*sitter.Node, bool) {
 	if m.rebound == nil {
 		m.rebound = make(map[nodeScopedName][]*sitter.Node)
+		m.factoryWrites = make(map[uint32][]*sitter.Node)
 		m.walk(func(n *sitter.Node) {
-			var target *sitter.Node
-			switch n.Type() {
-			case nodeAssignmentExpression, "augmented_assignment_expression":
-				target = n.ChildByFieldName("left")
-			case "update_expression":
-				target = n.ChildByFieldName("argument")
-			}
+			target := nodeWriteTarget(n, m.src)
 			if target == nil {
 				return
+			}
+			eachNodeWriteLeaf(target, m.recordFactoryWrite)
+			if n.Type() == nodeUnaryExpression || n.Type() == nodeForInStatement {
+				return // no assignment expression for a plain name here
 			}
 			names := make(map[string]bool)
 			var value *sitter.Node

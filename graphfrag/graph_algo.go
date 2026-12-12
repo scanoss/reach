@@ -669,7 +669,11 @@ const rustGraphAlgoPrefix = "graph-algo-rs-"
 //     conditional at the assignment `lodash.template = template`). A plain
 //     object handed over keeps its written members
 //     (`opts.createConnection = tlsConnect; http.request(opts)`).
-const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "22"
+//
+// graph-algo-node-23: required modules without declarations use the same
+// root-relative identity as the parser. Follow a constructed receiver
+// assigned to a field of a local factory result before a method call.
+const GraphAlgoVersionNode = nodeGraphAlgoPrefix + "23"
 
 // nodeGraphAlgoPrefix starts every Node graph algorithm id: a fragment
 // stamped with one is a Node graph.
