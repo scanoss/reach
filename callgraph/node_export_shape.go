@@ -167,8 +167,10 @@ type nodeShapeModule struct {
 	// dirGetter is built on first use; see directoryGetter
 	// (node_directory_getters.go).
 	dirGetter *nodeDirectoryGetter
-	// rebound is built on first use; see reassigned (node_value_shapes.go).
-	rebound map[nodeScopedName][]*sitter.Node
+	// Rebindings and field writes are indexed together on first use;
+	// see assignedValues and factoryField (node_value_shapes.go).
+	rebound       map[nodeScopedName][]*sitter.Node
+	factoryWrites map[uint32][]*sitter.Node
 	// elements is built on first use; see elementWrites
 	// (node_value_params.go).
 	elements map[string][]nodeElementWrite
