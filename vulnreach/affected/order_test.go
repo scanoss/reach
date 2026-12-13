@@ -18,6 +18,10 @@ func TestCompareExported(t *testing.T) {
 		{Go, "v1.2.3", "1.2.3", 0},
 		{Maven, "2.10.0", "2.9.9", 1},
 		{Maven, "1.0-SNAPSHOT", "1.0", -1},
+		{RubyGems, "7.1.3.2", "7.1.3.1", 1},
+		{RubyGems, "7.2.0.beta1", "7.2.0", -1},
+		{NuGet, "13.0.3", "13.0.1", 1},
+		{NuGet, "8.0.0-preview.7", "8.0.0", -1},
 	} {
 		got, err := Compare(tc.eco, tc.a, tc.b)
 		if err != nil || got != tc.want {
@@ -59,6 +63,12 @@ func TestPrerelease(t *testing.T) {
 		{Maven, "1.0-rc-1", true},
 		{Maven, "5.0.0.Beta2", true},
 		{Maven, "1.0a1", true},
+		{RubyGems, "3.1.20", false},
+		{RubyGems, "7.2.0.rc1", true},
+		{RubyGems, "1.0.0-alpha.1", true},
+		{NuGet, "13.0.3", false},
+		{NuGet, "1.0.0.0+meta", false},
+		{NuGet, "8.0.0-preview.7", true},
 	} {
 		got, err := Prerelease(tc.eco, tc.version)
 		if err != nil || got != tc.want {
