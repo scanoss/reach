@@ -41,6 +41,18 @@ func Prerelease(eco Ecosystem, version string) (bool, error) {
 			return false, err
 		}
 		return l.prerelease(), nil
+	case RubyGems:
+		v, err := parseRubyGems(version)
+		if err != nil {
+			return false, err
+		}
+		return v.prerelease, nil
+	case NuGet:
+		v, err := parseNuGet(version)
+		if err != nil {
+			return false, err
+		}
+		return len(v.pre) > 0, nil
 	}
 	return false, fmt.Errorf("ecosystem %q has no version ordering", eco)
 }

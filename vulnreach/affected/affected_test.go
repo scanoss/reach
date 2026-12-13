@@ -28,6 +28,9 @@ func TestCompare(t *testing.T) {
 		{Maven, []string{"2.9.9", "2.10.0"}},
 		{Maven, []string{"1.0-1", "1.1"}},
 		{Maven, []string{"1.0a1", "1.0b1", "1.0"}},
+		{RubyGems, []string{"1.0.0.a", "1.0.0.alpha.1", "1.0.0.b", "1.0.0-alpha.1", "1.0.0.rc1", "1.0.0.rc2", "1.0.0", "1.0.1", "1.10.0", "2.0.0"}},
+		{RubyGems, []string{"1.0.a.0.b", "1.0.a", "1.0.0.a.1", "1.0"}},
+		{NuGet, []string{"1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-beta.2", "1.0.0-beta.11", "1.0.0-rc.1", "1.0.0", "1.0.0.1", "1.0.1", "1.10.0", "2.0.0"}},
 	}
 	for _, tc := range cases {
 		cmp, _ := comparatorFor(tc.eco)
@@ -57,6 +60,13 @@ func TestCompareEqual(t *testing.T) {
 		{Maven, "1.0", "1.0-ga"},
 		{Maven, "1.0-final", "1"},
 		{Maven, "1.0-cr1", "1.0-rc1"},
+		{RubyGems, "1.0", "1.0.0"},
+		{RubyGems, "1.0.0.a", "1.a"},
+		{RubyGems, "1.0.0-alpha.1", "1.0.0.pre.alpha.1"},
+		{NuGet, "1.0", "1.0.0"},
+		{NuGet, "1.0.0", "1.0.0.0"},
+		{NuGet, "1.0.0-Beta.1", "1.0.0-beta.1"},
+		{NuGet, "1.0.0+build.1", "1.0.0+build.2"},
 	} {
 		cmp, _ := comparatorFor(tc.eco)
 		if c, err := cmp(tc.a, tc.b); err != nil || c != 0 {
@@ -69,7 +79,7 @@ func TestCompareRejectsMalformed(t *testing.T) {
 	for _, tc := range []struct {
 		eco Ecosystem
 		v   string
-	}{{NPM, "not.a.version"}, {Go, ""}, {PyPI, "1.0-foo"}, {PyPI, "abc"}, {Maven, ""}} {
+	}{{NPM, "not.a.version"}, {Go, ""}, {PyPI, "1.0-foo"}, {PyPI, "abc"}, {Maven, ""}, {RubyGems, ""}, {RubyGems, "v1.0.0"}, {RubyGems, "1.0..0"}, {NuGet, ""}, {NuGet, "1.2.3.4.5"}, {NuGet, "1.0.0-"}, {NuGet, "1.0.0+"}} {
 		cmp, _ := comparatorFor(tc.eco)
 		if _, err := cmp(tc.v, "1.0.0"); err == nil {
 			t.Errorf("%s: %q parsed", tc.eco, tc.v)
@@ -122,6 +132,12 @@ func TestContains(t *testing.T) {
 		{"maven range", Maven, Affected{Ranges: []Range{rng(TypeEcosystem, "introduced", "2.0", "fixed", "2.15.0")}}, "2.14.1", InRange},
 		{"maven fixed", Maven, Affected{Ranges: []Range{rng(TypeEcosystem, "introduced", "2.0", "fixed", "2.15.0")}}, "2.15.0", NotAffected},
 		{"maven rc of fix is below", Maven, Affected{Ranges: []Range{rng(TypeEcosystem, "introduced", "0", "fixed", "2.15.0")}}, "2.15.0-rc1", InRange},
+		{"rubygems range below fix", RubyGems, Affected{Ranges: []Range{rng(TypeEcosystem, "introduced", "7.0.0", "fixed", "7.1.3.2")}}, "7.1.3.1", InRange},
+		{"rubygems at fix", RubyGems, Affected{Ranges: []Range{rng(TypeEcosystem, "introduced", "7.0.0", "fixed", "7.1.3.2")}}, "7.1.3.2", NotAffected},
+		{"rubygems pre of fix is below", RubyGems, Affected{Ranges: []Range{rng(TypeEcosystem, "introduced", "0", "fixed", "7.2.0")}}, "7.2.0.rc1", InRange},
+		{"nuget range below fix", NuGet, Affected{Ranges: []Range{rng(TypeEcosystem, "introduced", "0", "fixed", "13.0.1")}}, "13.0.0.1", InRange},
+		{"nuget at fix", NuGet, Affected{Ranges: []Range{rng(TypeEcosystem, "introduced", "0", "fixed", "13.0.1")}}, "13.0.1", NotAffected},
+		{"nuget preview of fix is below", NuGet, Affected{Ranges: []Range{rng(TypeEcosystem, "introduced", "0", "fixed", "8.0.0")}}, "8.0.0-preview.7", InRange},
 		{"git is unknown", Go, Affected{Ranges: []Range{rng(TypeGit, "introduced", "0", "fixed", "abc")}}, "v1.0.0", Unknown},
 		{"git plus listed version", Go, Affected{Ranges: []Range{rng(TypeGit, "introduced", "0")}, Versions: []string{"v1.0.0"}}, "v1.0.0", InRange},
 		{"git plus other version stays unknown", Go, Affected{Ranges: []Range{rng(TypeGit, "introduced", "0")}, Versions: []string{"v1.0.0"}}, "v1.0.1", Unknown},
@@ -178,13 +194,18 @@ func TestOSVJSON(t *testing.T) {
 }
 
 func TestParseEcosystem(t *testing.T) {
-	for in, want := range map[string]Ecosystem{"golang": Go, "Go": Go, "pypi": PyPI, "PyPI": PyPI, "cargo": Crates, "crates.io": Crates, "maven": Maven, "npm": NPM} {
+	for in, want := range map[string]Ecosystem{
+		"golang": Go, "Go": Go, "pypi": PyPI, "PyPI": PyPI,
+		"cargo": Crates, "crates.io": Crates, "maven": Maven, "npm": NPM,
+		"gem": RubyGems, "RubyGems": RubyGems, "ruby": RubyGems,
+		"nuget": NuGet, "NuGet": NuGet, "csharp": NuGet,
+	} {
 		if got, ok := ParseEcosystem(in); !ok || got != want {
 			t.Errorf("ParseEcosystem(%q) = %q, %v", in, got, ok)
 		}
 	}
-	if _, ok := ParseEcosystem("gem"); ok {
-		t.Error("gem parsed")
+	if _, ok := ParseEcosystem("hex"); ok {
+		t.Error("hex parsed")
 	}
 }
 

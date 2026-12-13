@@ -21,11 +21,13 @@ type Ecosystem string
 
 // Ecosystems with a version ordering.
 const (
-	Go     Ecosystem = "Go"
-	NPM    Ecosystem = "npm"
-	PyPI   Ecosystem = "PyPI"
-	Maven  Ecosystem = "Maven"
-	Crates Ecosystem = "crates.io"
+	Go       Ecosystem = "Go"
+	NPM      Ecosystem = "npm"
+	PyPI     Ecosystem = "PyPI"
+	Maven    Ecosystem = "Maven"
+	Crates   Ecosystem = "crates.io"
+	RubyGems Ecosystem = "RubyGems"
+	NuGet    Ecosystem = "NuGet"
 	// GitHub is a repository named by pkg:github/<owner>/<repo>, which C and
 	// C++ components are. Its versions (SCANOSS spellings of tags, short
 	// commit hashes) have no ordering: an advisory lists them one by one
@@ -46,6 +48,10 @@ func ParseEcosystem(name string) (Ecosystem, bool) {
 		return Maven, true
 	case "crates.io", "cargo":
 		return Crates, true
+	case "rubygems", "gem", "ruby":
+		return RubyGems, true
+	case "nuget", "csharp":
+		return NuGet, true
 	case "github":
 		return GitHub, true
 	}
@@ -348,6 +354,10 @@ func comparatorFor(eco Ecosystem) (comparator, bool) {
 		return comparePEP440, true
 	case Maven:
 		return compareMaven, true
+	case RubyGems:
+		return compareRubyGems, true
+	case NuGet:
+		return compareNuGet, true
 	}
 	return nil, false
 }
