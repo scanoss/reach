@@ -9,6 +9,11 @@ pull requests.
 
 ### Fixed
 
+- graphfrag (Ruby): stitch Ruby external calls from subdirectories (stripping the caller's
+  directory package before matching `RubyExports`), local-variable constructor receivers
+  (using `ResolvedReceiverType`), and cross-component `Class.new` calls falling back to
+  `Class#initialize`. Analysis only: stored `graph-algo-rb-10` graphs are unchanged.
+
 - callgraph (Node): find methods on instances constructed through a shared
   namespace in a root scan, and on instances stored in a field of a local
   factory result. `graph-algo-node-23`; re-mine stored Node graphs for these

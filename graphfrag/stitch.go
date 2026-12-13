@@ -813,12 +813,12 @@ func buildAdjacency(
 			targetSet = componentSet(dependencyClosure(key, deps))
 			delete(targetSet, key)
 		}
-		csharpFragment := fragmentEcosystem(fragment) == "csharp"
-		resolve := callEdgeResolver(key, csharpFragment, componentSigs, targetSet, functionsBySignature, functionsByCanonicalSignature, aliasByKey, byMethodArity, public, hierarchy)
+		eco := fragmentEcosystem(fragment)
+		resolve := callEdgeResolver(key, eco, componentSigs, targetSet, functionsBySignature, functionsByCanonicalSignature, aliasByKey, byMethodArity, public, hierarchy)
 		if closureTargets(key) {
 			others := componentSet(closure)
 			delete(others, key)
-			resolve = preferDeclared(resolve, callEdgeResolver(key, csharpFragment, componentSigs, others, functionsBySignature, functionsByCanonicalSignature, aliasByKey, byMethodArity, public, hierarchy))
+			resolve = preferDeclared(resolve, callEdgeResolver(key, eco, componentSigs, others, functionsBySignature, functionsByCanonicalSignature, aliasByKey, byMethodArity, public, hierarchy))
 		}
 		typeConstructedReceivers(edges, resolve, functionsByNode)
 		if fragmentEcosystem(fragment) == "python" {
@@ -850,7 +850,7 @@ func buildAdjacency(
 		dispatchGroups := applyImmediateEdgePolicy(key, edges, immediate, adjacency, suppressed, dispatchSurfaces, ownerTypes, fragments, functionsByNode, ambiguous, nameOnly)
 		applyDispatchGroups(key, dispatchGroups, resolve, ownerTypes, fragments, functionsByNode, adjacency, suppressed, ambiguous)
 		if fallback != nil && len(*unresolved) > 0 {
-			full := callEdgeResolver(key, csharpFragment, componentSigs, fallback.others(key), functionsBySignature, functionsByCanonicalSignature, aliasByKey, byMethodArity, public, hierarchy)
+			full := callEdgeResolver(key, eco, componentSigs, fallback.others(key), functionsBySignature, functionsByCanonicalSignature, aliasByKey, byMethodArity, public, hierarchy)
 			// The fallback's refusals are not the stitch's: nil records none.
 			groups := applyImmediateEdgePolicy(key, *unresolved, full, fallback.adjacency, nil, dispatchSurfaces, ownerTypes, fragments, functionsByNode, fallback.ambiguous, make(map[graphNode][]adjacencyEdge))
 			applyDispatchGroups(key, groups, full, ownerTypes, fragments, functionsByNode, fallback.adjacency, nil, fallback.ambiguous)
@@ -985,7 +985,7 @@ type edgeResolver func(callEdge) edgeTargets
 // components that are direct dependencies of the current component.
 func callEdgeResolver(
 	key ComponentKey,
-	csharpFragment bool,
+	eco string,
 	componentSigs map[string]bool,
 	directDeps map[ComponentKey]bool,
 	functionsBySignature map[string][]graphNode,
@@ -1026,7 +1026,10 @@ func callEdgeResolver(
 			// name_only call is never spelled so.
 			targets.nodes = public.targets(e.target, key, directDeps, functionsBySignature, hierarchy)
 		}
-		if len(targets.nodes) == 0 && csharpFragment {
+		if len(targets.nodes) == 0 && eco == "ruby" {
+			targets.nodes = rubyPublicTargets(e, key, directDeps, functionsBySignature, public, hierarchy)
+		}
+		if len(targets.nodes) == 0 && eco == "csharp" {
 			// A C# call keyed on the caller's own namespace, which the caller's
 			// graph does not declare: the owner is one of the file's usings.
 			targets = csharpOwnerTargets(e, directDeps, functionsBySignature, functionsByCanonicalSignature, aliasByKey)
