@@ -1405,6 +1405,12 @@ func (b *Builder) mergeAnalysisFunctions(graph *CallGraph, analysis *FileAnalysi
 		b.artifacts.record(fn, b.currentArtifact)
 		key := fn.ID.String()
 		if existing, ok := graph.Functions[key]; ok {
+			if b.ecosystem == ecosystemRuby {
+				if graph.rubyRedefined == nil {
+					graph.rubyRedefined = make(map[string]bool)
+				}
+				graph.rubyRedefined[key] = true
+			}
 			if keepExistingDecl(existing, fn) {
 				continue
 			}

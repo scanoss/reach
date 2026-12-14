@@ -148,7 +148,7 @@ func (p *RubyParser) walk(node *sitter.Node, src []byte, filePath, packagePath, 
 						&decl.Calls)
 				}
 				decl.Calls = append(decl.Calls,
-					rubyBareSelfCalls(body, src, filePath, packagePath, decl.Parameters)...)
+					rubyBareSelfCalls(body, src, filePath, packagePath, node.ChildByFieldName("parameters"))...)
 				decl.AttributeStores = rubyAttributeStores(body, src)
 			}
 			analysis.Functions = append(analysis.Functions, *decl)
