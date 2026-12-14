@@ -460,6 +460,9 @@ type FunctionCall struct {
 	// rubyBareReceiver distinguishes the implicit call in `item.to_s` from
 	// the standalone word `item`. Only a matching local declaration proves it.
 	rubyBareReceiver bool
+	// rubyRelativeCtor marks a relative constructor and its immediate
+	// instance calls, before constant lookup discards lexical nesting.
+	rubyRelativeCtor bool
 	// Callee is the resolved target function
 	Callee FunctionID
 	// FieldReceiver is set for a Go call through a struct field of a typed
@@ -700,6 +703,7 @@ type SourceLocation struct {
 
 // FileAnalysis contains all extracted information from a single source file.
 type FileAnalysis struct {
+	rubyBindings  rubyBindings
 	FilePath      string
 	PackageName   string
 	PackagePath   string
@@ -927,6 +931,7 @@ type CallGraph struct {
 	// Ruby declarations with identical graph keys overwrite one another.
 	// Such a key cannot prove which definition an implicit receiver runs.
 	rubyRedefined map[string]bool
+	rubyBindings  rubyBindings
 	// PublicTypePaths maps a type's declaring path to the public paths a
 	// `pub use` re-exports it under ("rsa::pkcs1v15::signing_key::SigningKey"
 	// -> ["rsa::pkcs1v15::SigningKey"]). Contracts name the public path, the

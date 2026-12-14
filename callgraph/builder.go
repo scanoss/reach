@@ -1016,6 +1016,14 @@ func (b *Builder) addAnalyses(graph *CallGraph, analyses []*FileAnalysis, projec
 		if b.skipSourceFile(analysis) {
 			continue
 		}
+		if analysis.rubyBindings != nil {
+			if graph.rubyBindings == nil {
+				graph.rubyBindings = make(rubyBindings)
+			}
+			for name, kind := range analysis.rubyBindings {
+				graph.rubyBindings.record(name, kind)
+			}
+		}
 		b.applyEcosystemAnalysisHooks(graph, analysis, projectLocal)
 		mergeSourceSupertypes(graph, analysis.Supertypes)
 		if analysis.pythonFields != nil {

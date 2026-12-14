@@ -57,6 +57,16 @@ func resolveRubyLocalCalls(graph *CallGraph) {
 				}
 				continue
 			}
+			if call.rubyRelativeCtor {
+				if decl := rubyLexicalMethod(graph, index, fn, call); decl != nil {
+					if BaseFunctionName(call.Callee.Name) == rubyConstructorName {
+						kept = append(kept, call) // retain the original constructor site
+					}
+					call.Callee = decl.ID
+					kept = append(kept, call)
+					continue
+				}
+			}
 			if initializer := rubyInitializerFor(index, fn, &call); initializer != nil {
 				// An instantiation is two things at once. It runs the
 				// class's `initialize`, which is the edge, and it is a site

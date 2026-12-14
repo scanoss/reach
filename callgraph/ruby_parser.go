@@ -112,6 +112,7 @@ func (p *RubyParser) parseFile(filePath, packagePath string) (*FileAnalysis, err
 		PackagePath: packagePath,
 		Imports:     make(map[string]string),
 	}
+	analysis.rubyBindings = make(rubyBindings)
 	root := tree.RootNode()
 	// A local bound once to a constant stands for it at every call on that
 	// local: `m = Digest::MD5; m.hexdigest(x)` is a Digest::MD5 call.
@@ -131,11 +132,14 @@ func (p *RubyParser) walk(node *sitter.Node, src []byte, filePath, packagePath, 
 	switch node.Type() {
 	case rubyNodeClass, rubyNodeModule:
 		child := rubyNamespaceOf(node, src, namespace)
+		analysis.rubyBindings.record(rubyConstantName(child), node.Type())
 		rubySupertypes(node, src, child, analysis)
 		for i := 0; i < int(node.ChildCount()); i++ {
 			p.walk(node.Child(i), src, filePath, packagePath, child, analysis)
 		}
 		return
+	case rubyNodeAssignment, rubyNodeOperatorAssignment:
+		analysis.rubyBindings.assignment(node, src, namespace)
 	case rubyNodeMethod, rubyNodeSingletonMethod:
 		if decl := rubyMethodDecl(node, src, filePath, packagePath, namespace); decl != nil {
 			if body := node.ChildByFieldName("body"); body != nil {
@@ -173,6 +177,9 @@ func (p *RubyParser) walkNested(node *sitter.Node, src []byte, filePath, package
 	for i := 0; i < int(node.ChildCount()); i++ {
 		child := node.Child(i)
 		switch child.Type() {
+		case rubyNodeAssignment, rubyNodeOperatorAssignment:
+			analysis.rubyBindings.assignment(child, src, namespace)
+			p.walkNested(child, src, filePath, packagePath, namespace, analysis)
 		case rubyNodeMethod, rubyNodeSingletonMethod, rubyNodeClass, rubyNodeModule:
 			p.walk(child, src, filePath, packagePath, namespace, analysis)
 		default:
@@ -217,6 +224,7 @@ func (p *RubyParser) parseCall(node *sitter.Node, src []byte, filePath, packageP
 	switch receiver.Type() {
 	case rubyNodeScopeResolution, rubyNodeConstant:
 		call.Callee.Type = rubyConstantName(receiver.Content(src))
+		call.rubyRelativeCtor = method.Content(src) == rubyConstructorName && rubyRelativeConstructor(receiver, src)
 		call.StaticReceiver = true
 	case rubyNodeIdentifier:
 		name := receiver.Content(src)
@@ -238,6 +246,7 @@ func (p *RubyParser) parseCall(node *sitter.Node, src []byte, filePath, packageP
 		// an instantiation can return.
 		if constant := rubyInstantiatedConstant(receiver, src); constant != "" {
 			call.Callee.Type = constant
+			call.rubyRelativeCtor = rubyRelativeConstructor(receiver.ChildByFieldName("receiver"), src)
 		} else if rubyIsSelfClass(receiver, src) {
 			// `self.class.default_cert_store`: the receiver is the caller's
 			// own class, which only the whole declaration knows.

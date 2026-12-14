@@ -11,7 +11,9 @@ pull requests.
 
 - callgraph (Ruby): recognize a zero-argument method used as a receiver
   (`item.to_s`) when the same class declares it and no local shadows it.
-  Rescue and pattern bindings no longer look like calls. `graph-algo-rb-11`;
+  Rescue and pattern bindings no longer look like calls. Resolve relative
+  constructors like `Codecs::Reader.new(data).parse` inside enclosing modules,
+  including a receiver stored in an instance variable. `graph-algo-rb-11`;
   re-mine stored Ruby graphs for these edges.
 
 - graphfrag (Ruby): stitch Ruby external calls from subdirectories (stripping the caller's

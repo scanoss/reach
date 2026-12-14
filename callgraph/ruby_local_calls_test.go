@@ -427,3 +427,72 @@ func TestRubyBareReceiverWithoutIndex(t *testing.T) {
 		t.Errorf("undeclared receiver leaked out of the component: %q", got)
 	}
 }
+
+func TestRubyLexicalConstructor(t *testing.T) {
+	graph := buildRubyGraph(t, map[string]string{
+		"client.rb": `
+module App
+  class Client
+    def read(data)
+      Codecs::Reader.new(data).parse
+    end
+  end
+end`,
+		"codecs/reader.rb": `
+module App
+  module Codecs
+    class Reader
+      def initialize(data)
+        @input = Codecs::Source.new(data)
+      end
+      def parse
+        @input.take
+      end
+    end
+    class Source
+      def initialize(data); end
+      def take; end
+    end
+  end
+end`,
+	})
+	const client = "lib.(App::Client).read#1"
+	const reader = "lib::codecs.(App::Codecs::Reader)."
+	const source = "lib::codecs.(App::Codecs::Source)."
+	for _, edge := range [][2]string{
+		{client, "lib.(Codecs::Reader).new#1"},
+		{client, reader + "initialize#1"},
+		{client, reader + "parse#0"},
+		{reader + "initialize#1", source + "initialize#1"},
+		{reader + "parse#0", source + "take#0"},
+	} {
+		if !hasCall(t, graph, edge[0], edge[1]) {
+			t.Errorf("%s missing %s, got %q", edge[0], edge[1], callsOf(t, graph, edge[0]))
+		}
+	}
+}
+
+func TestRubyLexicalConstructorRequiresProof(t *testing.T) {
+	for name, extra := range map[string]string{
+		"wrong arity":   "module App; class Client; def read; Codecs::Reader.new.parse(1); end; end; end",
+		"wrong side":    "module App; class Client; def self.configure; @r = Codecs::Reader.new; end; def read; @r.parse; end; end; end",
+		"absolute":      "module App; class Client; def read; ::Codecs::Reader.new.parse; end; end; end",
+		"compact":       "class App::Client; def read; Codecs::Reader.new.parse; end; end",
+		"shadow":        "module App; class Client; module Codecs; end; def read; Codecs::Reader.new.parse; end; end; end",
+		"assignment":    "module App; class Client; Codecs = Other; def read; Codecs::Reader.new.parse; end; end; end",
+		"root conflict": "module Codecs; end; module App; class Client; def read; Codecs::Reader.new.parse; end; end; end",
+		"unrelated":     "module Other; class Client; def read; Codecs::Reader.new.parse; end; end; end",
+		"custom new":    "module App; module Codecs; class Reader; def self.new; other; end; end; end; class Client; def read; Codecs::Reader.new.parse; end; end; end",
+		"reassigned":    "module App; class Client; def read; @r = Codecs::Reader.new; @r = other; @r.parse; end; end; end",
+	} {
+		t.Run(name, func(t *testing.T) {
+			graph := buildRubyGraph(t, map[string]string{
+				"client.rb": extra,
+				"reader.rb": "module App; module Codecs; class Reader; def parse; end; end; end; end",
+			})
+			if got := graph.Callers["lib.(App::Codecs::Reader).parse#0"]; len(got) > 0 {
+				t.Errorf("unproven lexical call from %v", got)
+			}
+		})
+	}
+}
