@@ -349,6 +349,7 @@ func (b *Builder) BuildFromDirectories(packages, typeOnlyPackages []PackageDir) 
 	}
 	if b.ecosystem == ecosystemCSharp {
 		reanchorGuessedCSharpOwners(graph)
+		keepDeclaredCSharpBaseCalls(graph)
 	}
 	if b.ecosystem == ecosystemJava {
 		reanchorGuessedJavaOwners(graph)

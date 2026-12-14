@@ -369,9 +369,9 @@ func csharpRecordBases(node *sitter.Node, src []byte, namespace, typePath string
 	analysis.Supertypes[csharpJoin(namespace, typePath)] = csharpQualifiedBases(bases, namespace, analysis)
 }
 
-// csharpQualifiedBases qualifies each base a type names: with the namespace
-// it is written in, and with each namespace a using brings in. A base already
-// written qualified is kept as it is.
+// csharpQualifiedBases qualifies each base a type names with every namespace
+// that can declare it (csharpCandidateTypes). A base already written
+// qualified is kept as it is.
 func csharpQualifiedBases(bases []string, namespace string, analysis *FileAnalysis) []string {
 	out := make([]string, 0, len(bases))
 	for _, base := range bases {
@@ -379,10 +379,7 @@ func csharpQualifiedBases(bases []string, namespace string, analysis *FileAnalys
 			out = append(out, csharpExpandBaseAlias(base, analysis))
 			continue
 		}
-		out = append(out, csharpJoin(namespace, base))
-		for _, wildcard := range analysis.WildcardImports {
-			out = append(out, wildcard+csharpSeparator+base)
-		}
+		out = append(out, csharpCandidateTypes(base, namespace, analysis)...)
 	}
 	return out
 }
@@ -451,7 +448,7 @@ func (p *CSharpParser) parseFunction(node *sitter.Node, src []byte, filePath, na
 	if name == "" {
 		return nil
 	}
-	parameters := csharpParameters(node.ChildByFieldName("parameters"), src)
+	parameters, variableTypes := csharpParameters(node.ChildByFieldName("parameters"), src)
 	attributes := csharpWrittenAttributes(node, src)
 	decl := &FunctionDecl{
 		ID:           FunctionID{Package: namespace, Type: typePath, Name: csharpMethodWithArity(name, len(parameters))},
@@ -482,11 +479,8 @@ func (p *CSharpParser) parseFunction(node *sitter.Node, src []byte, filePath, na
 		if fields != nil {
 			decl.Calls = append(decl.Calls, fields.instanceCalls...)
 		}
-	}
-	variableTypes := make(map[string]string, len(parameters))
-	for _, parameter := range parameters {
-		if parameter.Name != "" && parameter.Type != "" {
-			variableTypes[parameter.Name] = parameter.Type
+		if call := csharpImplicitBaseCall(node, src, filePath, namespace, analysis); call != nil {
+			decl.Calls = append(decl.Calls, *call)
 		}
 	}
 	// A member's calls are in its block; an expression-bodied one has an
@@ -808,9 +802,12 @@ func csharpHasModifier(node *sitter.Node, src []byte, modifier string) bool {
 	return false
 }
 
-func csharpParameters(list *sitter.Node, src []byte) []FunctionParameter {
+// Retain the written type for argument evidence, but key generic receivers
+// by the same owner as typed locals, regardless of type arguments.
+func csharpParameters(list *sitter.Node, src []byte) ([]FunctionParameter, map[string]string) {
+	owners := make(map[string]string)
 	if list == nil {
-		return nil
+		return nil, owners
 	}
 	var parameters []FunctionParameter
 	for i := 0; i < int(list.NamedChildCount()); i++ {
@@ -826,9 +823,17 @@ func csharpParameters(list *sitter.Node, src []byte) []FunctionParameter {
 		if typeName != nil {
 			entry.Type = strings.TrimSpace(typeName.Content(src))
 		}
+		if entry.Name != "" && entry.Type != "" {
+			owners[entry.Name] = entry.Type
+			if typeName.Type() == csharpNodeGenericName || (typeName.Type() == csharpNodeQualifiedName && strings.Contains(entry.Type, "<")) {
+				if owner := csharpTypeName(typeName, src); owner != "" {
+					owners[entry.Name] = owner
+				}
+			}
+		}
 		parameters = append(parameters, entry)
 	}
-	return parameters
+	return parameters, owners
 }
 
 // csharpDeclarations lists a body's local declarations with their span, the
@@ -982,16 +987,40 @@ func csharpTypeName(node *sitter.Node, src []byte) string {
 	}
 	switch node.Type() {
 	case csharpNodeGenericName:
-		if name := node.ChildByFieldName("name"); name != nil {
-			return name.Content(src)
+		// The grammar gives generic_name an identifier and a type_argument_list,
+		// neither with a field name. Never use an identifier inside the list
+		// as the method or accept a recovered or unbound call like Read<>().
+		if node.HasError() || node.NamedChildCount() < 2 {
+			return ""
+		}
+		name := csharpChildByType(node, csharpNodeIdentifier)
+		args := csharpChildByType(node, "type_argument_list")
+		if name == nil || name.IsMissing() || args == nil {
+			return ""
+		}
+		for i := 0; i < int(args.NamedChildCount()); i++ {
+			if args.NamedChild(i).Type() != "comment" {
+				return name.Content(src)
+			}
 		}
 		return ""
-	case csharpNodeQualifiedName:
-		qualifier, name := node.ChildByFieldName("qualifier"), node.ChildByFieldName("name")
-		if qualifier == nil || name == nil {
-			return strings.TrimSpace(node.Content(src))
+	case csharpNodeQualifiedName, csharpNodeMemberAccess:
+		field := "qualifier"
+		if node.Type() == csharpNodeMemberAccess {
+			if written := node.Content(src); !strings.Contains(written, "<") {
+				return strings.TrimSpace(written)
+			}
+			field = "expression"
 		}
-		return csharpJoin(csharpTypeName(qualifier, src), csharpTypeName(name, src))
+		qualifier, name := node.ChildByFieldName(field), node.ChildByFieldName("name")
+		if qualifier == nil || name == nil {
+			return ""
+		}
+		prefix, segment := csharpTypeName(qualifier, src), csharpTypeName(name, src)
+		if prefix == "" || segment == "" {
+			return ""
+		}
+		return csharpJoin(prefix, segment)
 	case "nullable_type", "array_type":
 		return csharpTypeName(node.ChildByFieldName("type"), src)
 	}
@@ -1031,10 +1060,14 @@ func (p *CSharpParser) parseInvocation(node *sitter.Node, src []byte, filePath, 
 	default:
 		return nil
 	}
-	if call.Callee.Name == "" {
+	if call.Callee.Name == "" || (call.StaticReceiver && call.Callee.Type == "") {
 		return nil
 	}
-	call.Callee.Name = csharpMethodWithArity(call.Callee.Name, len(call.Arguments))
+	arity := len(call.Arguments)
+	if csharpForwardsParams(node, function, src, call) {
+		arity--
+	}
+	call.Callee.Name = csharpMethodWithArity(call.Callee.Name, arity)
 	call.ArgumentSources = csharpArgumentSources(call.Arguments, values, filePath, call.Line)
 	return call
 }
@@ -1063,7 +1096,7 @@ func (p *CSharpParser) resolveReceiver(call *FunctionCall, receiver *sitter.Node
 	case "this_expression":
 		call.Callee.Type = typePath
 		call.Callee.Package = namespace
-	case csharpNodeMemberAccess, csharpNodeQualifiedName:
+	case csharpNodeMemberAccess, csharpNodeQualifiedName, csharpNodeGenericName:
 		if declared, ok := members[csharpThisMember(receiver, src)]; ok {
 			call.Callee.Package, call.Callee.Type = csharpOwner(declared, namespace, analysis)
 			return
@@ -1220,13 +1253,10 @@ func csharpChainID(node *sitter.Node) string {
 }
 
 // recordCSharpOwnerAlternatives marks each call whose owner namespace the
-// parser guessed. C# writes every type through an on-demand using, so an
-// unqualified owner is keyed on the file's own namespace and the graph
-// settles it against the usings.
+// parser guessed. C# writes every type through an on-demand using or an
+// enclosing namespace, so an unqualified owner is keyed on the file's own
+// namespace and the graph settles it against the others.
 func recordCSharpOwnerAlternatives(analysis *FileAnalysis) {
-	if len(analysis.WildcardImports) == 0 {
-		return
-	}
 	for i := range analysis.Functions {
 		calls := analysis.Functions[i].Calls
 		for j := range calls {
@@ -1294,9 +1324,23 @@ func csharpOwnerAlternatives(call *FunctionCall, analysis *FileAnalysis) []strin
 	if callee.Package != analysis.PackagePath {
 		return nil
 	}
-	alternatives := []string{csharpJoin(analysis.PackagePath, typ)}
-	for _, wildcard := range analysis.WildcardImports {
-		alternatives = append(alternatives, wildcard+csharpSeparator+typ)
+	alternatives := csharpCandidateTypes(typ, analysis.PackagePath, analysis)
+	if len(alternatives) == 1 {
+		return nil
 	}
 	return alternatives
+}
+
+// csharpCandidateTypes qualifies a type written unqualified with every
+// namespace that can declare it: the one it is written in, each namespace
+// enclosing that one, then each namespace a using brings in.
+func csharpCandidateTypes(typ, namespace string, analysis *FileAnalysis) []string {
+	candidates := []string{csharpJoin(namespace, typ)}
+	for i := strings.LastIndex(namespace, csharpSeparator); i > 0; i = strings.LastIndex(namespace[:i], csharpSeparator) {
+		candidates = append(candidates, namespace[:i]+csharpSeparator+typ)
+	}
+	for _, wildcard := range analysis.WildcardImports {
+		candidates = append(candidates, wildcard+csharpSeparator+typ)
+	}
+	return candidates
 }

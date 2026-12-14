@@ -982,7 +982,15 @@ const rubyGraphAlgoPrefix = "graph-algo-rb-"
 // type a using could name, so it carries no owner alternatives and the graph
 // no longer re-anchors the call onto a using's namespace. A stored
 // graph-algo-cs-2 graph was built before that and must be mined again.
-const GraphAlgoVersionCSharp = csharpGraphAlgoPrefix + "3"
+//
+// graph-algo-cs-4: calls with explicit type arguments retain their method
+// and owner names. A static wrapper forwarding its params array can
+// link to a unique same-class overload at its fixed arity. A type written
+// unqualified also settles on a namespace enclosing the caller's when that
+// is the only candidate declaring it. A constructor written without an
+// initializer calls its base class's declared parameterless constructor. A
+// stored cs-3 graph can lack these edges and must be mined again.
+const GraphAlgoVersionCSharp = csharpGraphAlgoPrefix + "4"
 
 // csharpGraphAlgoPrefix starts every C# graph algorithm id: a fragment stamped
 // with one is a C# graph.

@@ -467,6 +467,10 @@ type FunctionCall struct {
 	rubyRelativeCtor bool
 	// rubyRelativeStatic marks a direct call on a relative qualified constant.
 	rubyRelativeStatic bool
+	// csharpImplicitBase marks the base constructor call C# makes for a
+	// constructor written without an initializer. It stays an edge only where
+	// it reaches a constructor the graph declares (keepDeclaredCSharpBaseCalls).
+	csharpImplicitBase bool
 	// Callee is the resolved target function
 	Callee FunctionID
 	// FieldReceiver is set for a Go call through a struct field of a typed
