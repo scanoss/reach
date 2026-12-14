@@ -369,9 +369,9 @@ func csharpRecordBases(node *sitter.Node, src []byte, namespace, typePath string
 	analysis.Supertypes[csharpJoin(namespace, typePath)] = csharpQualifiedBases(bases, namespace, analysis)
 }
 
-// csharpQualifiedBases qualifies each base a type names: with the namespace
-// it is written in, and with each namespace a using brings in. A base already
-// written qualified is kept as it is.
+// csharpQualifiedBases qualifies each base a type names with every namespace
+// that can declare it (csharpCandidateTypes). A base already written
+// qualified is kept as it is.
 func csharpQualifiedBases(bases []string, namespace string, analysis *FileAnalysis) []string {
 	out := make([]string, 0, len(bases))
 	for _, base := range bases {
@@ -379,10 +379,7 @@ func csharpQualifiedBases(bases []string, namespace string, analysis *FileAnalys
 			out = append(out, csharpExpandBaseAlias(base, analysis))
 			continue
 		}
-		out = append(out, csharpJoin(namespace, base))
-		for _, wildcard := range analysis.WildcardImports {
-			out = append(out, wildcard+csharpSeparator+base)
-		}
+		out = append(out, csharpCandidateTypes(base, namespace, analysis)...)
 	}
 	return out
 }
@@ -1253,13 +1250,10 @@ func csharpChainID(node *sitter.Node) string {
 }
 
 // recordCSharpOwnerAlternatives marks each call whose owner namespace the
-// parser guessed. C# writes every type through an on-demand using, so an
-// unqualified owner is keyed on the file's own namespace and the graph
-// settles it against the usings.
+// parser guessed. C# writes every type through an on-demand using or an
+// enclosing namespace, so an unqualified owner is keyed on the file's own
+// namespace and the graph settles it against the others.
 func recordCSharpOwnerAlternatives(analysis *FileAnalysis) {
-	if len(analysis.WildcardImports) == 0 {
-		return
-	}
 	for i := range analysis.Functions {
 		calls := analysis.Functions[i].Calls
 		for j := range calls {
@@ -1327,9 +1321,23 @@ func csharpOwnerAlternatives(call *FunctionCall, analysis *FileAnalysis) []strin
 	if callee.Package != analysis.PackagePath {
 		return nil
 	}
-	alternatives := []string{csharpJoin(analysis.PackagePath, typ)}
-	for _, wildcard := range analysis.WildcardImports {
-		alternatives = append(alternatives, wildcard+csharpSeparator+typ)
+	alternatives := csharpCandidateTypes(typ, analysis.PackagePath, analysis)
+	if len(alternatives) == 1 {
+		return nil
 	}
 	return alternatives
+}
+
+// csharpCandidateTypes qualifies a type written unqualified with every
+// namespace that can declare it: the one it is written in, each namespace
+// enclosing that one, then each namespace a using brings in.
+func csharpCandidateTypes(typ, namespace string, analysis *FileAnalysis) []string {
+	candidates := []string{csharpJoin(namespace, typ)}
+	for i := strings.LastIndex(namespace, csharpSeparator); i > 0; i = strings.LastIndex(namespace[:i], csharpSeparator) {
+		candidates = append(candidates, namespace[:i]+csharpSeparator+typ)
+	}
+	for _, wildcard := range analysis.WildcardImports {
+		candidates = append(candidates, wildcard+csharpSeparator+typ)
+	}
+	return candidates
 }

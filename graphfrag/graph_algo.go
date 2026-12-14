@@ -985,8 +985,10 @@ const rubyGraphAlgoPrefix = "graph-algo-rb-"
 //
 // graph-algo-cs-4: calls with explicit type arguments retain their method
 // and owner names. A static wrapper forwarding its params array can
-// link to a unique same-class overload at its fixed arity. A stored
-// cs-3 graph can lack these edges and must be mined again.
+// link to a unique same-class overload at its fixed arity. A type written
+// unqualified also settles on a namespace enclosing the caller's when that
+// is the only candidate declaring it. A stored cs-3 graph can lack these
+// edges and must be mined again.
 const GraphAlgoVersionCSharp = csharpGraphAlgoPrefix + "4"
 
 // csharpGraphAlgoPrefix starts every C# graph algorithm id: a fragment stamped

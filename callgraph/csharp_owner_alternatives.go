@@ -7,10 +7,11 @@ import "strings"
 
 // reanchorGuessedCSharpOwners moves each call whose owner namespace the parser
 // guessed onto the alternative the graph declares. C# writes every type
-// through an on-demand `using`, so an unqualified owner is keyed on the
-// caller's own namespace until the whole graph says which using declares it.
-// The caller's own namespace wins when it declares the type; otherwise exactly
-// one using must, or the guess stands.
+// through an on-demand `using` or an enclosing namespace, so an unqualified
+// owner is keyed on the caller's own namespace until the whole graph says
+// which candidate declares it. The caller's own namespace wins when it
+// declares the type; otherwise exactly one enclosing namespace or using must,
+// or the guess stands.
 func reanchorGuessedCSharpOwners(graph *CallGraph) {
 	for _, fn := range graph.Functions {
 		for i := range fn.Calls {

@@ -164,13 +164,14 @@ class H { void Run(KeyParameter k) { `+declaration+` e.Init(true, k); } }`), "Ru
 }
 
 // An unqualified owner is keyed on the file's own namespace and carries every
-// namespace an on-demand using could declare it in, so the graph can settle it.
+// enclosing namespace and every namespace an on-demand using could declare it
+// in, so the graph can settle it.
 func TestCSharpParserOwnerAlternatives(t *testing.T) {
 	calls := csharpCallsOf(t, parseOneCSharp(t, `
 using System.Security.Cryptography;
 namespace Acme.App;
 class H { void Run() { SHA256.Create(); } }`), "Run")
-	want := []string{"Acme.App.SHA256", "System.Security.Cryptography.SHA256"}
+	want := []string{"Acme.App.SHA256", "Acme.SHA256", "System.Security.Cryptography.SHA256"}
 	got := calls[0].OwnerAlternatives
 	if strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("alternatives = %q, want %q", got, want)
