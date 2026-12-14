@@ -131,6 +131,9 @@ func (p *RubyParser) walk(node *sitter.Node, src []byte, filePath, packagePath, 
 	analysis *FileAnalysis) {
 	switch node.Type() {
 	case rubyNodeClass, rubyNodeModule:
+		if !node.IsNamed() {
+			return // The class keyword in "class << self" declares no constant.
+		}
 		child := rubyNamespaceOf(node, src, namespace)
 		analysis.rubyBindings.record(rubyConstantName(child), node.Type())
 		rubySupertypes(node, src, child, analysis)
@@ -224,7 +227,10 @@ func (p *RubyParser) parseCall(node *sitter.Node, src []byte, filePath, packageP
 	switch receiver.Type() {
 	case rubyNodeScopeResolution, rubyNodeConstant:
 		call.Callee.Type = rubyConstantName(receiver.Content(src))
-		call.rubyRelativeCtor = method.Content(src) == rubyConstructorName && rubyRelativeConstructor(receiver, src)
+		if rubyRelativeConstant(receiver, src) {
+			call.rubyRelativeCtor = method.Content(src) == rubyConstructorName
+			call.rubyRelativeStatic = !call.rubyRelativeCtor
+		}
 		call.StaticReceiver = true
 	case rubyNodeIdentifier:
 		name := receiver.Content(src)
@@ -246,7 +252,7 @@ func (p *RubyParser) parseCall(node *sitter.Node, src []byte, filePath, packageP
 		// an instantiation can return.
 		if constant := rubyInstantiatedConstant(receiver, src); constant != "" {
 			call.Callee.Type = constant
-			call.rubyRelativeCtor = rubyRelativeConstructor(receiver.ChildByFieldName("receiver"), src)
+			call.rubyRelativeCtor = rubyRelativeConstant(receiver.ChildByFieldName("receiver"), src)
 		} else if rubyIsSelfClass(receiver, src) {
 			// `self.class.default_cert_store`: the receiver is the caller's
 			// own class, which only the whole declaration knows.
@@ -315,12 +321,14 @@ func rubyMethodDecl(node *sitter.Node, src []byte, filePath, packagePath, namesp
 		return nil
 	}
 	params := rubyMethodParameters(node, src)
+	ownStatic := rubyOwnStatic(node)
 	return &FunctionDecl{
 		// A `def self.x` is reached through the class, never through an
 		// instance; Ruby lets a class declare both sides under one name
 		// (`Request.execute` and `Request.new.execute`), so the side is what
 		// tells the two declarations apart.
-		Static: node.Type() == rubyNodeSingletonMethod,
+		Static:        node.Type() == rubyNodeSingletonMethod || ownStatic,
+		rubyOwnStatic: ownStatic,
 		// The name carries the method's arity, as a call's callee does: the
 		// builder matches a call to a declaration by comparing the two, so a
 		// declaration written without it is reachable from nothing.

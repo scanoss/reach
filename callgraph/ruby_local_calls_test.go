@@ -496,3 +496,50 @@ func TestRubyLexicalConstructorRequiresProof(t *testing.T) {
 		})
 	}
 }
+
+func TestRubyLexicalStatic(t *testing.T) {
+	graph := buildRubyGraph(t, map[string]string{
+		"client.rb":        "module App; class Client; def read(data); Codecs::Reader.parse data; Codecs::Writer.emit(data); end; end; end",
+		"codecs/reader.rb": "module App; module Codecs; module Reader; class << self; def parse(x); end; end; end; end; end",
+		"codecs/writer.rb": "module App; module Codecs; class Writer; def self.emit(x); end; end; end; end",
+	})
+	const caller = "lib.(App::Client).read#1"
+	for _, want := range []string{"lib::codecs.(App::Codecs::Reader).parse#1", "lib::codecs.(App::Codecs::Writer).emit#1"} {
+		if !hasCall(t, graph, caller, want) {
+			t.Errorf("want %s, got %v", want, callsOf(t, graph, caller))
+		}
+	}
+}
+
+func TestRubyLexicalStaticRequiresProof(t *testing.T) {
+	const (
+		call = "Codecs::Reader.parse(data)"
+		decl = "def self.parse(x); end"
+	)
+	for _, tc := range []struct{ name, extra, body, method string }{
+		{"wrong arity", "", "Codecs::Reader.parse()", decl},
+		{"instance method", "", call, "def parse(x); end"},
+		{"other singleton", "", call, "def obj.parse(x); end"},
+		{"other singleton class", "", call, "class << obj; def parse(x); end; end"},
+		{"nested singleton", "", call, "class << self; def self.parse(x); end; end"},
+		{"redefined", "", call, decl + "; " + decl},
+		{"ambiguous arity", "", call, decl + "; def self.parse; end"},
+		{"absolute", "", "::Codecs::Reader.parse(data)", decl},
+		{"dynamic", "", "provider()::Reader.parse(data)", decl},
+		{"constant alias", "", "obj = Codecs::Reader; obj.parse(data)", decl},
+		{"shadow", "module App; class Client; module Codecs; end; end; end", call, decl},
+		{"assignment", "module App; class Client; Codecs = Other; end; end", call, decl},
+		{"owner reassigned", "module App; module Codecs; Reader = Other; end; end", call, decl},
+		{"root conflict", "module Codecs; end", call, decl},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			graph := buildRubyGraph(t, map[string]string{
+				"client.rb":        tc.extra + "\nmodule App; class Client; def read(data); " + tc.body + "; end; end; end",
+				"codecs/reader.rb": "module App; module Codecs; module Reader; " + tc.method + "; end; end; end",
+			})
+			if got := graph.Callers["lib::codecs.(App::Codecs::Reader).parse#1"]; len(got) > 0 {
+				t.Errorf("unproven lexical static call from %v", got)
+			}
+		})
+	}
+}

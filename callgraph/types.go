@@ -231,6 +231,8 @@ type FunctionDecl struct {
 	// Static reports a method declared static, which never dispatches
 	// virtually (Java only).
 	Static bool
+	// rubyOwnStatic proves a declaration on the enclosing constant itself.
+	rubyOwnStatic bool
 	// Abstract reports a method declared without a body: an interface
 	// method that is not default or static, or an abstract method (Java
 	// only; a native method has a body, outside the source). Every call
@@ -463,6 +465,8 @@ type FunctionCall struct {
 	// rubyRelativeCtor marks a relative constructor and its immediate
 	// instance calls, before constant lookup discards lexical nesting.
 	rubyRelativeCtor bool
+	// rubyRelativeStatic marks a direct call on a relative qualified constant.
+	rubyRelativeStatic bool
 	// Callee is the resolved target function
 	Callee FunctionID
 	// FieldReceiver is set for a Go call through a struct field of a typed
