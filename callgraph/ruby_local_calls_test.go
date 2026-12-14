@@ -333,3 +333,166 @@ func TestRubyArgumentSourceOfAReboundLocal(t *testing.T) {
 		}
 	}
 }
+
+func TestRubyBareReceiver(t *testing.T) {
+	graph := buildRubyGraph(t, map[string]string{
+		"reader.rb": `
+module Stream
+  class Reader
+    def read
+      next_item.tap { |item| emit(item) }
+    end
+    def self.read_all
+      items.each { |item| emit(item) }
+    end
+    def self.items; []; end
+    private
+    def next_item; 1; end
+  end
+end
+`,
+	})
+	for _, tc := range []struct{ caller, target string }{
+		{"read", "next_item"}, {"read_all", "items"},
+	} {
+		caller := "lib.(Stream::Reader)." + tc.caller + "#0"
+		target := "lib.(Stream::Reader)." + tc.target + "#0"
+		if !hasCall(t, graph, caller, target) || !hasCaller(graph, target, caller) {
+			t.Errorf("%s should reach %s, calls = %q", caller, target, callsOf(t, graph, caller))
+		}
+	}
+}
+
+func TestRubyBareReceiverNeedsDeclaration(t *testing.T) {
+	for name, methods := range map[string]string{
+		"wrong side":  "def self.item; 1; end",
+		"wrong arity": "def item(x); x; end",
+		"other owner": "class Other; def item; 1; end; end",
+		"redefined":   "def item; 1; end; def item; 2; end",
+		"overloaded":  "def item; 1; end; def item(x); x; end",
+		"absent":      "",
+	} {
+		t.Run(name, func(t *testing.T) {
+			graph := buildRubyGraph(t, map[string]string{
+				"reader.rb": "class Reader; " + methods + "; def read; item.to_s; end; end",
+			})
+			if got := callsOf(t, graph, "lib.(Reader).read#0"); !slices.Equal(got, []string{"lib.to_s#0"}) {
+				t.Errorf("unproven receiver produced a call: %q", got)
+			}
+		})
+	}
+}
+
+func TestRubyBareReceiverShadowed(t *testing.T) {
+	for _, tc := range []struct{ signature, body string }{
+		{"read(item)", "item.to_s"},
+		{"read(item = nil)", "item.to_s"},
+		{"read(item: nil)", "item.to_s"},
+		{"read(*item)", "item.to_s"},
+		{"read(**item)", "item.to_s"},
+		{"read(&item)", "item.to_s"},
+		{"read((item, other))", "item.to_s"},
+		{"read", "item = 1; item.to_s"},
+		{"read", "[1].each { |item| item.to_s }"},
+		{"read", "for item in [1]; item.to_s; end"},
+		{"read", "begin; x; rescue => item; item.to_s; end"},
+		{"read", "case x; in [item]; item.to_s; end"},
+		{"read", "case x; in {item:}; item.to_s; end"},
+		{"read", "x => [item]; item.to_s"},
+		{"read", "item.to_s if x in [item]"},
+	} {
+		t.Run(tc.signature+" "+tc.body, func(t *testing.T) {
+			graph := buildRubyGraph(t, map[string]string{
+				"reader.rb": "class Reader; def item; 1; end; def " + tc.signature + "; " + tc.body + "; end; end",
+			})
+			if callers := graph.Callers["lib.(Reader).item#0"]; len(callers) != 0 {
+				t.Errorf("local read resolved to method, callers = %q", callers)
+			}
+		})
+	}
+}
+
+func TestRubyBareReceiverNoConstructorFallback(t *testing.T) {
+	graph := buildRubyGraph(t, map[string]string{
+		"reader.rb": "class Reader; def initialize; end; def read; new.to_s; end; end",
+	})
+	if got := callsOf(t, graph, "lib.(Reader).read#0"); !slices.Equal(got, []string{"lib.to_s#0"}) {
+		t.Errorf("a receiver named new must not imply initialize: %q", got)
+	}
+}
+
+func TestRubyBareReceiverWithoutIndex(t *testing.T) {
+	graph := buildRubyGraph(t, map[string]string{"reader.rb": "def read; item.to_s; end"})
+	if got := callsOf(t, graph, "lib.read#0"); !slices.Equal(got, []string{"lib.to_s#0"}) {
+		t.Errorf("undeclared receiver leaked out of the component: %q", got)
+	}
+}
+
+func TestRubyLexicalConstructor(t *testing.T) {
+	graph := buildRubyGraph(t, map[string]string{
+		"client.rb": `
+module App
+  class Client
+    def read(data)
+      Codecs::Reader.new(data).parse
+    end
+  end
+end`,
+		"codecs/reader.rb": `
+module App
+  module Codecs
+    class Reader
+      def initialize(data)
+        @input = Codecs::Source.new(data)
+      end
+      def parse
+        @input.take
+      end
+    end
+    class Source
+      def initialize(data); end
+      def take; end
+    end
+  end
+end`,
+	})
+	const client = "lib.(App::Client).read#1"
+	const reader = "lib::codecs.(App::Codecs::Reader)."
+	const source = "lib::codecs.(App::Codecs::Source)."
+	for _, edge := range [][2]string{
+		{client, "lib.(Codecs::Reader).new#1"},
+		{client, reader + "initialize#1"},
+		{client, reader + "parse#0"},
+		{reader + "initialize#1", source + "initialize#1"},
+		{reader + "parse#0", source + "take#0"},
+	} {
+		if !hasCall(t, graph, edge[0], edge[1]) {
+			t.Errorf("%s missing %s, got %q", edge[0], edge[1], callsOf(t, graph, edge[0]))
+		}
+	}
+}
+
+func TestRubyLexicalConstructorRequiresProof(t *testing.T) {
+	for name, extra := range map[string]string{
+		"wrong arity":   "module App; class Client; def read; Codecs::Reader.new.parse(1); end; end; end",
+		"wrong side":    "module App; class Client; def self.configure; @r = Codecs::Reader.new; end; def read; @r.parse; end; end; end",
+		"absolute":      "module App; class Client; def read; ::Codecs::Reader.new.parse; end; end; end",
+		"compact":       "class App::Client; def read; Codecs::Reader.new.parse; end; end",
+		"shadow":        "module App; class Client; module Codecs; end; def read; Codecs::Reader.new.parse; end; end; end",
+		"assignment":    "module App; class Client; Codecs = Other; def read; Codecs::Reader.new.parse; end; end; end",
+		"root conflict": "module Codecs; end; module App; class Client; def read; Codecs::Reader.new.parse; end; end; end",
+		"unrelated":     "module Other; class Client; def read; Codecs::Reader.new.parse; end; end; end",
+		"custom new":    "module App; module Codecs; class Reader; def self.new; other; end; end; end; class Client; def read; Codecs::Reader.new.parse; end; end; end",
+		"reassigned":    "module App; class Client; def read; @r = Codecs::Reader.new; @r = other; @r.parse; end; end; end",
+	} {
+		t.Run(name, func(t *testing.T) {
+			graph := buildRubyGraph(t, map[string]string{
+				"client.rb": extra,
+				"reader.rb": "module App; module Codecs; class Reader; def parse; end; end; end; end",
+			})
+			if got := graph.Callers["lib.(App::Codecs::Reader).parse#0"]; len(got) > 0 {
+				t.Errorf("unproven lexical call from %v", got)
+			}
+		})
+	}
+}

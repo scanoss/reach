@@ -21,10 +21,18 @@ import (
 // rubyBareSelfCalls is every identifier in body that names no local the
 // body binds, as a candidate call on self.
 func rubyBareSelfCalls(body *sitter.Node, src []byte, filePath, packagePath string,
-	params []FunctionParameter) []FunctionCall {
+	params *sitter.Node) []FunctionCall {
 	bound := rubyBoundLocals(body, src)
-	for _, p := range params {
-		bound[p.Name] = true
+	// Parameter text includes punctuation and defaults (`*items`, `item=nil`).
+	// Collect the binding itself, not the identifiers in its default value.
+	if params != nil {
+		for i := 0; i < int(params.NamedChildCount()); i++ {
+			p := params.NamedChild(i)
+			if name := p.ChildByFieldName("name"); name != nil {
+				p = name
+			}
+			rubyBindNames(p, src, bound)
+		}
 	}
 	var calls []FunctionCall
 	var walk func(n *sitter.Node)
@@ -33,7 +41,9 @@ func rubyBareSelfCalls(body *sitter.Node, src []byte, filePath, packagePath stri
 		case rubyNodeMethod, rubyNodeSingletonMethod:
 			return // a nested def owns its own body
 		case rubyNodeIdentifier:
-			if rubyIsBareReference(n) && !bound[n.Content(src)] {
+			parent := n.Parent()
+			receiver := parent != nil && parent.Type() == rubyNodeCall && nodesEqual(parent.ChildByFieldName("receiver"), n)
+			if (receiver || rubyIsBareReference(n)) && !bound[n.Content(src)] {
 				calls = append(calls, FunctionCall{
 					Callee:            FunctionID{Package: packagePath, Name: n.Content(src) + "#0"},
 					Raw:               n.Content(src),
@@ -44,6 +54,7 @@ func rubyBareSelfCalls(body *sitter.Node, src []byte, filePath, packagePath stri
 					EndCol:            int(n.EndPoint().Column) + 1,
 					ASTKind:           n.Type(),
 					RubySelfCandidate: true,
+					rubyBareReceiver:  receiver,
 				})
 			}
 			return
@@ -65,7 +76,7 @@ func rubyIsBareReference(n *sitter.Node) bool {
 	}
 	switch parent.Type() {
 	case rubyNodeCall:
-		// The method name and the receiver are read as part of the call.
+		// The receiver is checked separately. Never reinterpret the method name.
 		return false
 	case rubyNodeAssignment, rubyNodeOperatorAssignment:
 		return !nodesEqual(parent.ChildByFieldName("left"), n)
@@ -99,9 +110,8 @@ func nodesEqual(a, b *sitter.Node) bool {
 	return a.StartByte() == b.StartByte() && a.EndByte() == b.EndByte()
 }
 
-// rubyBoundLocals is every name the body binds: an assignment target, a
-// block parameter, or a `for` variable. A name in this set is a local read,
-// never a call.
+// rubyBoundLocals conservatively tracks bindings across the whole body,
+// including block arguments, pattern matches and rescue variables.
 func rubyBoundLocals(body *sitter.Node, src []byte) map[string]bool {
 	bound := make(map[string]bool)
 	var walk func(n *sitter.Node)
@@ -111,7 +121,9 @@ func rubyBoundLocals(body *sitter.Node, src []byte) map[string]bool {
 			rubyBindNames(n.ChildByFieldName("left"), src, bound)
 		case "block_parameters", "method_parameters", "lambda_parameters":
 			rubyBindNames(n, src, bound)
-		case "for":
+		case "exception_variable":
+			rubyBindNames(n, src, bound)
+		case "for", "in_clause", "match_pattern", "test_pattern":
 			rubyBindNames(n.ChildByFieldName("pattern"), src, bound)
 		}
 		for i := 0; i < int(n.ChildCount()); i++ {
@@ -125,6 +137,12 @@ func rubyBoundLocals(body *sitter.Node, src []byte) map[string]bool {
 // rubyBindNames records every identifier under node as bound.
 func rubyBindNames(node *sitter.Node, src []byte, bound map[string]bool) {
 	if node == nil {
+		return
+	}
+	// A shorthand hash pattern (`in {item:}`) binds the key itself.
+	if node.Type() == "keyword_pattern" && node.NamedChildCount() == 1 {
+		key := node.NamedChild(0)
+		bound[key.Content(src)] = true
 		return
 	}
 	if node.Type() == rubyNodeIdentifier {

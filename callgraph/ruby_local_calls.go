@@ -33,9 +33,6 @@ type rubyLocalIndex map[string]*FunctionDecl
 // closure to resolve against a dependency.
 func resolveRubyLocalCalls(graph *CallGraph) {
 	index := indexRubyLocalDecls(graph)
-	if len(index) == 0 {
-		return
-	}
 	// Both indexes are built once. Reading the supertypes by scanning every
 	// declared type, as this did, costs nothing on a gem of twenty files and
 	// minutes on one of 1237: the scan ran per call, and a generated client
@@ -49,6 +46,27 @@ func resolveRubyLocalCalls(graph *CallGraph) {
 		kept := make([]FunctionCall, 0, len(fn.Calls))
 		for i := range fn.Calls {
 			call := fn.Calls[i]
+			if call.rubyBareReceiver {
+				// Do not look through ancestors, suffixes, the opposite side
+				// or a constructor fallback for a possible local-variable read.
+				decl := index[rubyLocalKey(fn.ID.Type, BaseFunctionName(call.Callee.Name), fn.Static)]
+				if decl != nil && decl != fn && decl.ID.Type == fn.ID.Type && decl.ID.Name == call.Callee.Name &&
+					!graph.rubyRedefined[decl.ID.String()] {
+					call.Callee = decl.ID
+					kept = append(kept, call)
+				}
+				continue
+			}
+			if call.rubyRelativeCtor {
+				if decl := rubyLexicalMethod(graph, index, fn, call); decl != nil {
+					if BaseFunctionName(call.Callee.Name) == rubyConstructorName {
+						kept = append(kept, call) // retain the original constructor site
+					}
+					call.Callee = decl.ID
+					kept = append(kept, call)
+					continue
+				}
+			}
 			if initializer := rubyInitializerFor(index, fn, &call); initializer != nil {
 				// An instantiation is two things at once. It runs the
 				// class's `initialize`, which is the edge, and it is a site

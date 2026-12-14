@@ -36,9 +36,13 @@ func resolveRubyReceiverTypes(graph *CallGraph) {
 				// Bound more than once, or not at all: two types are no type.
 				continue
 			}
-			if t := producers[key]; t == "" {
+			producer := producers[key]
+			if producer == nil {
 				continue
-			} else if strings.HasPrefix(call.ReceiverVar, "@") {
+			}
+			t := producer.Callee.Type
+			if strings.HasPrefix(call.ReceiverVar, "@") {
+				call.rubyRelativeCtor = !fn.Static && producer.rubyRelativeCtor && graph.rubyBindings[key] == ""
 				// Only an instance variable takes the class as its owner.
 				// A local the constructor beside it types is an instance,
 				// and naming its class there makes it answer a rule that
@@ -58,8 +62,8 @@ func resolveRubyReceiverTypes(graph *CallGraph) {
 
 // rubyConstructedReceivers is what each receiver name was constructed from,
 // and how many calls bind it.
-func rubyConstructedReceivers(graph *CallGraph) (map[string]string, map[string]int) {
-	producers, bound := map[string]string{}, map[string]int{}
+func rubyConstructedReceivers(graph *CallGraph) (map[string]*FunctionCall, map[string]int) {
+	producers, bound := map[string]*FunctionCall{}, map[string]int{}
 	for _, fn := range graph.Functions {
 		if fn == nil {
 			continue
@@ -72,7 +76,7 @@ func rubyConstructedReceivers(graph *CallGraph) (map[string]string, map[string]i
 			key := rubyReceiverKey(fn, call.AssignedVar)
 			bound[key]++
 			if BaseFunctionName(call.Callee.Name) == rubyConstructorName && call.Callee.Type != "" {
-				producers[key] = call.Callee.Type
+				producers[key] = call
 			}
 		}
 	}

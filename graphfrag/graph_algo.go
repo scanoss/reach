@@ -950,7 +950,12 @@ const cppGraphAlgoPrefix = "graph-algo-cpp-"
 
 // GraphAlgoVersionRuby is the Ruby call graph algorithm id. It moves when a
 // Ruby graph changes, and re-mines Ruby graphs alone.
-const GraphAlgoVersionRuby = rubyGraphAlgoPrefix + "10"
+//
+// graph-algo-rb-11: a bare receiver can be a zero-argument call on self
+// (`item.to_s`); local bindings, including rescue and pattern variables,
+// are not calls. Relative constructors can link direct and instance-field
+// calls through lexical module nesting. Re-mine rb-10 graphs for these edges.
+const GraphAlgoVersionRuby = rubyGraphAlgoPrefix + "11"
 
 // rubyGraphAlgoPrefix starts every Ruby graph algorithm id: a fragment stamped
 // with one is a Ruby graph.
