@@ -120,9 +120,9 @@ type StitchOptions struct {
 	ServiceProviderDispatch bool
 
 	// AmbiguousDispatchUnknown serves a finding the root reaches only through an
-	// interface call site with several implementations as unknown
-	// (unresolved_reason ambiguous_dispatch), never reachable: the receiver type
-	// is known, the implementation is not. Ignored with AmbiguousDispatchAsTyped.
+	// interface call with several implementations or a Ruby call expression
+	// with several internal targets as unknown (reason ambiguous_dispatch).
+	// Ignored with AmbiguousDispatchAsTyped.
 	AmbiguousDispatchUnknown bool
 
 	// SelectorCalls are calls whose unresolved arguments the stitch traces
@@ -287,7 +287,7 @@ func StitchWithOptions(root ComponentKey, deps DependencyGraph, fragments map[Co
 	closureTargets := func(key ComponentKey) bool {
 		return opts.ClosureTargets || slices.Contains(opts.EnvironmentTargets, fragmentEcosystem(fragments[key]))
 	}
-	adjacency, ambiguousCandidates, nameOnly := buildAdjacency(closure, deps, fragments, functionsBySignature, functionsByCanonicalSignature, functionsByNode, dispatchSurfaces, aliasByKey, hierarchy, opts.ClasspathTargets, closureTargets, classpath, suppressed)
+	adjacency, ambiguousCandidates, nameOnly := buildAdjacency(closure, deps, fragments, functionsBySignature, functionsByCanonicalSignature, functionsByNode, dispatchSurfaces, aliasByKey, hierarchy, opts, closureTargets, classpath, suppressed)
 	if slices.Contains(opts.EnvironmentTargets, "python") {
 		// The environment makes every installed method of a name a
 		// candidate; only those of classes the root can hold stay.
@@ -789,7 +789,7 @@ func buildAdjacency(
 	dispatchSurfaces map[graphNode][]graphNode,
 	aliasByKey map[string][]graphNode,
 	hierarchy *typeHierarchy,
-	classpath bool,
+	opts StitchOptions,
 	closureTargets func(ComponentKey) bool,
 	fallback *classpathEdges,
 	suppressed *suppressionLog,
@@ -809,7 +809,7 @@ func buildAdjacency(
 		componentSigs := indexComponentSignatures(key, fragment, adjacency)
 		edges := collectCallEdges(fragment)
 		targetSet := componentSet(deps[key])
-		if classpath {
+		if opts.ClasspathTargets {
 			targetSet = componentSet(dependencyClosure(key, deps))
 			delete(targetSet, key)
 		}
@@ -844,6 +844,19 @@ func buildAdjacency(
 				scope = nodeLinks.scope(key)
 			}
 			resolve = nodeNameOnlyCandidates(nodeUnresolvedAsNameOnly(nodeWrittenExtension(resolve), key, nodePkgs, byMethodArity, scope, deps), key, byMethodArity, scope)
+		}
+
+		if eco == "ruby" && opts.AmbiguousDispatchUnknown && !opts.AmbiguousDispatchAsTyped {
+			var groups [][]callEdge
+			edges, groups = splitRubyDispatch(edges, fragment.InternalEdges)
+			for _, group := range groups {
+				caller := graphNode{Component: key, Function: group[0].caller}
+				targets := distinctTargetEdges(group, resolve)
+				ambiguous[caller] = append(ambiguous[caller], targets...)
+				if suppressed.keep() {
+					suppressed.edges = append(suppressed.edges, ambiguousDispatchEdge(key, dispatchKey(key, group[0]), targets, fragments, functionsByNode))
+				}
+			}
 		}
 
 		immediate, unresolved := fallback.tracking(resolve)

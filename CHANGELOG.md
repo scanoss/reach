@@ -9,6 +9,11 @@ pull requests.
 
 ### Fixed
 
+- graphfrag (Ruby): with `AmbiguousDispatchUnknown`, a path that depends on
+  a single Ruby expression resolving to multiple internal methods now gives
+  `unknown` with `ambiguous_dispatch`. A separate definite path still gives
+  `reachable`. Stored fragments already carry the call positions.
+
 - callgraph (Ruby): recognize a zero-argument method used as a receiver
   (`item.to_s`) when the same class declares it and no local shadows it.
   Rescue and pattern bindings no longer look like calls. Resolve relative

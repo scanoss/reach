@@ -74,6 +74,7 @@ func EncodeFragment(frag Fragment) ([]byte, error) {
 			ChainID:      e.ChainID,
 			StartCol:     e.StartCol,
 			EndCol:       e.EndCol,
+			EndLine:      e.EndLine,
 			EntryCall:    fromCallSite(e.EntryCall),
 
 			ResolvedReceiverType: e.ResolvedReceiverType,
