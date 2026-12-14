@@ -836,3 +836,46 @@ public unsafe class Reader
 		t.Errorf("line = %d, want 9: a blanked dereference keeps every later line", calls[0].Line)
 	}
 }
+
+func TestCSharpParserExplicitTypeArguments(t *testing.T) {
+	for _, tc := range []struct {
+		written, owner string
+	}{
+		{"Reader.Parse", "Demo.(Reader)"},
+		{"Reader.Parse<object>", "Demo.(Reader)"},
+		{"Reader.Parse /* note */ <string, int>", "Demo.(Reader)"},
+		{"Parse<T>", "Demo.(Caller)"},
+		{"Tools.Reader.Parse<List<T>>", "Tools.(Reader)"},
+		{"Tools.Reader<T>.Parse<string>", "Tools.(Reader)"},
+		{"Reader<T>.Parse<string>", "Demo.(Reader)"},
+		{"reader.Parse<T>", "Tools.(Reader)"},
+	} {
+		t.Run(tc.written, func(t *testing.T) {
+			a := parseOneCSharp(t, "namespace Demo { class Caller { void Run<T>(Tools.Reader<T> reader, object data) { "+tc.written+"(data); } } }")
+			calls := csharpCallsOf(t, a, "Run")
+			if got := a.Functions[0].Parameters[0].Type; got != "Tools.Reader<T>" {
+				t.Errorf("parameter type = %q, want the written type", got)
+			}
+			if len(calls) != 1 {
+				t.Fatalf("calls = %v, want one", calls)
+			}
+			if got, want := calls[0].Callee.String(), tc.owner+".Parse#1"; got != want {
+				t.Errorf("callee = %s, want %s", got, want)
+			}
+			if calls[0].Raw != tc.written || len(calls[0].Arguments) != 1 || calls[0].Arguments[0] != "data" {
+				t.Errorf("lost call site: %q, args %q", calls[0].Raw, calls[0].Arguments)
+			}
+		})
+	}
+}
+
+func TestCSharpParserMalformedGenericCall(t *testing.T) {
+	for _, written := range []string{"Reader.<object>", "Reader.Parse<bad @>", "Reader.Parse<>", "Parse<,>", "Reader.Parse</* empty */>", "Reader<>.Parse<T>", "Tools.Reader<>.Parse<T>"} {
+		t.Run(written, func(t *testing.T) {
+			calls := csharpCallsOf(t, parseOneCSharp(t, "class Caller { void Run() { "+written+"(data); } }"), "Run")
+			if len(calls) != 0 {
+				t.Errorf("malformed call produced %v", calls)
+			}
+		})
+	}
+}

@@ -451,7 +451,7 @@ func (p *CSharpParser) parseFunction(node *sitter.Node, src []byte, filePath, na
 	if name == "" {
 		return nil
 	}
-	parameters := csharpParameters(node.ChildByFieldName("parameters"), src)
+	parameters, variableTypes := csharpParameters(node.ChildByFieldName("parameters"), src)
 	attributes := csharpWrittenAttributes(node, src)
 	decl := &FunctionDecl{
 		ID:           FunctionID{Package: namespace, Type: typePath, Name: csharpMethodWithArity(name, len(parameters))},
@@ -481,12 +481,6 @@ func (p *CSharpParser) parseFunction(node *sitter.Node, src []byte, filePath, na
 		decl.FunctionType = "constructor"
 		if fields != nil {
 			decl.Calls = append(decl.Calls, fields.instanceCalls...)
-		}
-	}
-	variableTypes := make(map[string]string, len(parameters))
-	for _, parameter := range parameters {
-		if parameter.Name != "" && parameter.Type != "" {
-			variableTypes[parameter.Name] = parameter.Type
 		}
 	}
 	// A member's calls are in its block; an expression-bodied one has an
@@ -808,9 +802,12 @@ func csharpHasModifier(node *sitter.Node, src []byte, modifier string) bool {
 	return false
 }
 
-func csharpParameters(list *sitter.Node, src []byte) []FunctionParameter {
+// Retain the written type for argument evidence, but key generic receivers
+// by the same owner as typed locals, regardless of type arguments.
+func csharpParameters(list *sitter.Node, src []byte) ([]FunctionParameter, map[string]string) {
+	owners := make(map[string]string)
 	if list == nil {
-		return nil
+		return nil, owners
 	}
 	var parameters []FunctionParameter
 	for i := 0; i < int(list.NamedChildCount()); i++ {
@@ -826,9 +823,17 @@ func csharpParameters(list *sitter.Node, src []byte) []FunctionParameter {
 		if typeName != nil {
 			entry.Type = strings.TrimSpace(typeName.Content(src))
 		}
+		if entry.Name != "" && entry.Type != "" {
+			owners[entry.Name] = entry.Type
+			if typeName.Type() == csharpNodeGenericName || (typeName.Type() == csharpNodeQualifiedName && strings.Contains(entry.Type, "<")) {
+				if owner := csharpTypeName(typeName, src); owner != "" {
+					owners[entry.Name] = owner
+				}
+			}
+		}
 		parameters = append(parameters, entry)
 	}
-	return parameters
+	return parameters, owners
 }
 
 // csharpDeclarations lists a body's local declarations with their span, the
@@ -982,16 +987,40 @@ func csharpTypeName(node *sitter.Node, src []byte) string {
 	}
 	switch node.Type() {
 	case csharpNodeGenericName:
-		if name := node.ChildByFieldName("name"); name != nil {
-			return name.Content(src)
+		// The grammar gives generic_name an identifier and a type_argument_list,
+		// neither with a field name. Never use an identifier inside the list
+		// as the method or accept a recovered or unbound call like Read<>().
+		if node.HasError() || node.NamedChildCount() < 2 {
+			return ""
+		}
+		name := csharpChildByType(node, csharpNodeIdentifier)
+		args := csharpChildByType(node, "type_argument_list")
+		if name == nil || name.IsMissing() || args == nil {
+			return ""
+		}
+		for i := 0; i < int(args.NamedChildCount()); i++ {
+			if args.NamedChild(i).Type() != "comment" {
+				return name.Content(src)
+			}
 		}
 		return ""
-	case csharpNodeQualifiedName:
-		qualifier, name := node.ChildByFieldName("qualifier"), node.ChildByFieldName("name")
-		if qualifier == nil || name == nil {
-			return strings.TrimSpace(node.Content(src))
+	case csharpNodeQualifiedName, csharpNodeMemberAccess:
+		field := "qualifier"
+		if node.Type() == csharpNodeMemberAccess {
+			if written := node.Content(src); !strings.Contains(written, "<") {
+				return strings.TrimSpace(written)
+			}
+			field = "expression"
 		}
-		return csharpJoin(csharpTypeName(qualifier, src), csharpTypeName(name, src))
+		qualifier, name := node.ChildByFieldName(field), node.ChildByFieldName("name")
+		if qualifier == nil || name == nil {
+			return ""
+		}
+		prefix, segment := csharpTypeName(qualifier, src), csharpTypeName(name, src)
+		if prefix == "" || segment == "" {
+			return ""
+		}
+		return csharpJoin(prefix, segment)
 	case "nullable_type", "array_type":
 		return csharpTypeName(node.ChildByFieldName("type"), src)
 	}
@@ -1031,7 +1060,7 @@ func (p *CSharpParser) parseInvocation(node *sitter.Node, src []byte, filePath, 
 	default:
 		return nil
 	}
-	if call.Callee.Name == "" {
+	if call.Callee.Name == "" || (call.StaticReceiver && call.Callee.Type == "") {
 		return nil
 	}
 	call.Callee.Name = csharpMethodWithArity(call.Callee.Name, len(call.Arguments))
@@ -1063,7 +1092,7 @@ func (p *CSharpParser) resolveReceiver(call *FunctionCall, receiver *sitter.Node
 	case "this_expression":
 		call.Callee.Type = typePath
 		call.Callee.Package = namespace
-	case csharpNodeMemberAccess, csharpNodeQualifiedName:
+	case csharpNodeMemberAccess, csharpNodeQualifiedName, csharpNodeGenericName:
 		if declared, ok := members[csharpThisMember(receiver, src)]; ok {
 			call.Callee.Package, call.Callee.Type = csharpOwner(declared, namespace, analysis)
 			return
