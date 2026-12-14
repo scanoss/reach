@@ -15,7 +15,9 @@ pull requests.
   unambiguous overload in the same class. Resolve an unqualified type
   declared in a namespace enclosing the caller's, such as `JsonTextReader`
   written in `Newtonsoft.Json.Linq`, when no other candidate declares it,
-  and list those namespaces among a base type's candidates.
+  and list those namespaces among a base type's candidates. Link a
+  constructor written without `: base(..)` or `: this(..)` to the
+  parameterless constructor its base class declares in the graph.
   `graph-algo-cs-4` requires re-mining stored C# graphs.
 
 - graphfrag (Ruby): with `AmbiguousDispatchUnknown`, a path that depends on

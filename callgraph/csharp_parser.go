@@ -479,6 +479,9 @@ func (p *CSharpParser) parseFunction(node *sitter.Node, src []byte, filePath, na
 		if fields != nil {
 			decl.Calls = append(decl.Calls, fields.instanceCalls...)
 		}
+		if call := csharpImplicitBaseCall(node, src, filePath, namespace, analysis); call != nil {
+			decl.Calls = append(decl.Calls, *call)
+		}
 	}
 	// A member's calls are in its block; an expression-bodied one has an
 	// arrow clause instead, and a property has its accessors and, when it is
