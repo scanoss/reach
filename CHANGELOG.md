@@ -9,11 +9,18 @@ pull requests.
 
 ### Fixed
 
+- graphfrag (Ruby): with `AmbiguousDispatchUnknown`, a path that depends on
+  a single Ruby expression resolving to multiple internal methods now gives
+  `unknown` with `ambiguous_dispatch`. A separate definite path still gives
+  `reachable`. Stored fragments already carry the call positions.
+
 - callgraph (Ruby): recognize a zero-argument method used as a receiver
   (`item.to_s`) when the same class declares it and no local shadows it.
   Rescue and pattern bindings no longer look like calls. Resolve relative
   constructors like `Codecs::Reader.new(data).parse` inside enclosing modules,
-  including a receiver stored in an instance variable. `graph-algo-rb-11`;
+  including a receiver stored in an instance variable. Resolve relative
+  calls like `Codecs::Reader.parse(data)` to a class method declared on a
+  uniquely identified local class or module. `graph-algo-rb-11`;
   re-mine stored Ruby graphs for these edges.
 
 - graphfrag (Ruby): stitch Ruby external calls from subdirectories (stripping the caller's

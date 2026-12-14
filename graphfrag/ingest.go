@@ -132,6 +132,7 @@ func appendCompactInternalEdges(
 			ChainID:              stringAt(strings, ie.ChainID),
 			StartCol:             ie.StartCol,
 			EndCol:               ie.EndCol,
+			EndLine:              ie.EndLine,
 			EntryCall:            toCallSite(ie.EntryCall, in),
 			ResolvedReceiverType: stringAt(strings, ie.ResolvedReceiverType),
 		})
@@ -155,6 +156,7 @@ func appendInternalEdges(frag *Fragment, edges []GraphFragmentEdge, in internTab
 			ChainID:              in.get(ie.ChainID),
 			StartCol:             ie.StartCol,
 			EndCol:               ie.EndCol,
+			EndLine:              ie.EndLine,
 			EntryCall:            toCallSite(ie.EntryCall, in),
 			ResolvedReceiverType: in.get(ie.ResolvedReceiverType),
 		})

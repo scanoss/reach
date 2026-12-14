@@ -954,7 +954,9 @@ const cppGraphAlgoPrefix = "graph-algo-cpp-"
 // graph-algo-rb-11: a bare receiver can be a zero-argument call on self
 // (`item.to_s`); local bindings, including rescue and pattern variables,
 // are not calls. Relative constructors can link direct and instance-field
-// calls through lexical module nesting. Re-mine rb-10 graphs for these edges.
+// calls through lexical module nesting. Qualified relative constants can
+// reach class methods declared with def self.x or class << self in a local
+// namespace. Re-mine rb-10 graphs for these edges.
 const GraphAlgoVersionRuby = rubyGraphAlgoPrefix + "11"
 
 // rubyGraphAlgoPrefix starts every Ruby graph algorithm id: a fragment stamped

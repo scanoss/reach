@@ -414,6 +414,10 @@ type InternalEdge struct {
 	StartCol int
 	EndCol   int
 
+	// EndLine distinguishes nested calls with matching columns that end
+	// on different lines. Zero denotes the same line as CallSite.
+	EndLine int
+
 	// EntryCall carries the call-site argument data-flow for this edge (1.2+).
 	// Nil on fragments exported with schema < 1.2.
 	EntryCall *CallSite

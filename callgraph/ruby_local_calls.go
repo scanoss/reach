@@ -57,7 +57,7 @@ func resolveRubyLocalCalls(graph *CallGraph) {
 				}
 				continue
 			}
-			if call.rubyRelativeCtor {
+			if call.rubyRelativeCtor || call.rubyRelativeStatic {
 				if decl := rubyLexicalMethod(graph, index, fn, call); decl != nil {
 					if BaseFunctionName(call.Callee.Name) == rubyConstructorName {
 						kept = append(kept, call) // retain the original constructor site
