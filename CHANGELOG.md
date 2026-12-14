@@ -11,7 +11,9 @@ pull requests.
 
 - callgraph (C#): retain calls with explicit type arguments, such as
   `Reader.Parse<T>(value)`, under the same method key as inferred calls.
-  `graph-algo-cs-4` requires re-mining stored C# graphs.
+  Link a static wrapper forwarding its `params` array directly to an
+  unambiguous overload in the same class. `graph-algo-cs-4` requires
+  re-mining stored C# graphs.
 
 - graphfrag (Ruby): with `AmbiguousDispatchUnknown`, a path that depends on
   a single Ruby expression resolving to multiple internal methods now gives

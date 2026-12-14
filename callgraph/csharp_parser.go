@@ -1063,7 +1063,11 @@ func (p *CSharpParser) parseInvocation(node *sitter.Node, src []byte, filePath, 
 	if call.Callee.Name == "" || (call.StaticReceiver && call.Callee.Type == "") {
 		return nil
 	}
-	call.Callee.Name = csharpMethodWithArity(call.Callee.Name, len(call.Arguments))
+	arity := len(call.Arguments)
+	if csharpForwardsParams(node, function, src, call) {
+		arity--
+	}
+	call.Callee.Name = csharpMethodWithArity(call.Callee.Name, arity)
 	call.ArgumentSources = csharpArgumentSources(call.Arguments, values, filePath, call.Line)
 	return call
 }
