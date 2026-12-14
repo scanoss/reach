@@ -46,6 +46,9 @@ type Options struct {
 	// Rule entries and the cards directory as a whole are still checked
 	// strictly.
 	SkipBadCards bool
+	// ParallelLoad permits concurrent YAML decoding of independent card files.
+	// A custom LanguageOf callback keeps loading serial.
+	ParallelLoad bool
 }
 
 // flowSpec is how one flow card's flows_to target follows its value.
@@ -69,22 +72,23 @@ func CardsDirLanguage(path string) string {
 
 // settings are Options resolved.
 type settings struct {
-	metaKey     string
-	ruleKeys    map[string]bool
-	extraKeys   map[string]bool // Options.ExtraRuleKeys
-	languageOf  func(string) string
-	comparisons ComparisonPolicy
-	membership  ComparisonPolicy
-	skipBad     bool
-	skipped     []SkippedCard // the cards Load left out or Match dropped (Assets.Skipped)
-	skipMu      sync.Mutex    // guards skipped while matching
+	metaKey      string
+	ruleKeys     map[string]bool
+	extraKeys    map[string]bool // Options.ExtraRuleKeys
+	languageOf   func(string) string
+	comparisons  ComparisonPolicy
+	membership   ComparisonPolicy
+	skipBad      bool
+	parallelLoad bool
+	skipped      []SkippedCard // the cards Load left out or Match dropped (Assets.Skipped)
+	skipMu       sync.Mutex    // guards skipped while matching
 }
 
 func (o Options) settings() *settings {
 	s := &settings{
 		metaKey: o.MetadataKey, languageOf: o.LanguageOf,
 		comparisons: o.ConstantComparisons, membership: o.PyMembership,
-		skipBad: o.SkipBadCards,
+		skipBad: o.SkipBadCards, parallelLoad: o.ParallelLoad && o.LanguageOf == nil,
 	}
 	if s.metaKey == "" {
 		s.metaKey = DefaultMetadataKey

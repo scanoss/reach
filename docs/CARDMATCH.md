@@ -206,6 +206,18 @@ the card:
 - a formula card the compiler cannot compile, with the compiler's reason;
 - a formula card with any other key (`with`, `not_in`, `lossy`, ...).
 
+## Parallel card loading
+
+`Options.ParallelLoad` lets one load decode independent YAML files in
+batches with up to four workers, bounded by `GOMAXPROCS`. Vulnerability
+cards opt in. Other loads default to serial decoding. A custom `LanguageOf`
+callback also keeps decoding serial. The loader validates files in path
+order, so the first error, skip records and rule order stay the same.
+
+Compare both modes with
+`go test ./cardmatch -run '^$' -bench '^BenchmarkLoadCardFiles$' -cpu=2 -count=5`.
+Each iteration loads 512 synthetic files and verifies the rule count.
+
 ## The parse memo
 
 `parsememo` keeps what a process parsed from a file, by content, for the
