@@ -25,7 +25,8 @@ application call sites ─────────┴──▶ appreach.Closure.
 
 A card file is a `scanoss-cards/3` file ([CARDMATCH.md](CARDMATCH.md)) loaded
 with `Options{MetadataKey: "vuln", ExtraRuleKeys: ["affected", "versions",
-"targets", "conditions"]}` (`vulnreach.CardmatchOptions`). One rule is one advisory of one
+"targets", "conditions"], ParallelLoad: true}` (`vulnreach.CardmatchOptions`).
+One rule is one advisory of one
 package. Files live at `cards/<language>/<ecosystem>/<package>/<ADVISORY>.cards`.
 
 ```yaml

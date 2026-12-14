@@ -54,6 +54,9 @@ func SaveMemo() error {
 
 // memoYAML is parseYAML through memo.
 func memoYAML(memo *parsememo.Memo, data []byte) (any, error) {
+	if !parsememo.Enabled() {
+		return parseYAML(data)
+	}
 	key := sha256.Sum256(data)
 	if stored, ok := memo.Get(key); ok {
 		r := parsememo.NewReader(stored)

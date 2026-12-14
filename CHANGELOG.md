@@ -7,6 +7,11 @@ pull requests.
 
 ## [Unreleased]
 
+### Changed
+
+- vulnreach decodes independent YAML card files in parallel while preserving
+  rule order and error reporting. The default cardmatch loader stays serial.
+
 ### Fixed
 
 - callgraph (C#): retain calls with explicit type arguments, such as

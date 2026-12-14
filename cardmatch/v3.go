@@ -45,11 +45,14 @@ func (s *settings) readCardFiles(cardsDir string) ([]cardFile, bool, error) {
 	}
 	var files []cardFile
 	v3, older := 0, 0
-	for _, path := range paths {
+	for path, parsed := range s.cardDocuments(paths) {
 		rel := lenient(filepath.Rel(cardsDir, path))
 		var m *OMap
 		err := s.tryCard(path, rel, "", func() error {
-			doc, err := s.loadYAML(path)
+			if parsed.panicValue != nil {
+				panic(parsed.panicValue)
+			}
+			doc, err := parsed.doc, parsed.err
 			if err != nil || !pyTruthy(doc) {
 				return err
 			}

@@ -41,7 +41,8 @@ var dir atomic.Pointer[string]
 // (which must exist). A memo reads the directory when it is first used.
 func Enable(directory string) { dir.Store(&directory) }
 
-func enabled() bool { return dir.Load() != nil }
+// Enabled reports whether callers should prepare keys and encode parsed values.
+func Enabled() bool { return dir.Load() != nil }
 
 // Key is the sha256 of a file's content.
 type Key = [sha256.Size]byte
@@ -83,7 +84,7 @@ func (m *Memo) load() {
 
 // Get returns what Put stored under key, in this process or an earlier one.
 func (m *Memo) Get(key Key) ([]byte, bool) {
-	if !enabled() {
+	if !Enabled() {
 		return nil, false
 	}
 	m.load()
@@ -98,7 +99,7 @@ func (m *Memo) Get(key Key) ([]byte, bool) {
 
 // Put stores value under key for the processes after this one.
 func (m *Memo) Put(key Key, value []byte) {
-	if !enabled() {
+	if !Enabled() {
 		return
 	}
 	m.load()
@@ -124,7 +125,7 @@ var maxBytes = 32 << 20
 // scans wrote (the cards of another language). It writes nothing when no
 // entry was stored, nor when this binary cannot be identified.
 func (m *Memo) Save() error {
-	if !enabled() {
+	if !Enabled() {
 		return nil
 	}
 	m.load()

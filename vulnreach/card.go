@@ -532,7 +532,11 @@ var targetKeys = map[string]bool{
 
 // CardmatchOptions are the cardmatch options vulnerability cards load with.
 func CardmatchOptions() cardmatch.Options {
-	return cardmatch.Options{MetadataKey: MetadataKey, ExtraRuleKeys: []string{"affected", "versions", "targets", "conditions"}}
+	return cardmatch.Options{
+		MetadataKey:   MetadataKey,
+		ExtraRuleKeys: []string{"affected", "versions", "targets", "conditions"},
+		ParallelLoad:  true,
+	}
 }
 
 // CardSet is the cards of a cards directory.
