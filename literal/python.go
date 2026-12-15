@@ -233,7 +233,7 @@ func pyEscape(b *strings.Builder, rest string) (int, bool) {
 		for n < 3 && n < len(rest) && rest[n] >= '0' && rest[n] <= '7' {
 			n++
 		}
-		v, _ := strconv.ParseUint(rest[:n], 8, 32)
+		v, _ := strconv.ParseUint(rest[:n], 8, 16) // three octal digits: at most 0o777
 		b.WriteRune(rune(v))
 		return n, true
 	case c == 'x':
