@@ -4,6 +4,8 @@
 package callgraph
 
 import (
+	"slices"
+
 	sitter "github.com/smacker/go-tree-sitter"
 )
 
@@ -21,6 +23,8 @@ var pythonBindingSyntax = &bindingSyntax{
 		"aliased_import":        (*writeCollector).declareLastName,
 		"import_statement":      bindPythonImportedModules,
 		"import_from_statement": bindPythonImportedModules,
+		"wildcard_import":       bindPythonStarImport,
+		"case_pattern":          bindPythonCasePattern,
 	},
 	patterns: map[string]string{
 		"identifier":        patternName,
@@ -31,6 +35,27 @@ var pythonBindingSyntax = &bindingSyntax{
 		"dictionary_splat_pattern": patternChildren, "as_pattern_target": patternChildren, "parenthesized_expression": patternChildren,
 	},
 	interpolations: map[string]bool{"interpolation": true},
+	uses: &useSyntax{
+		names:         map[string]bool{"identifier": true},
+		argumentLists: map[string]bool{"argument_list": true},
+		wrappers:      map[string]bool{"parenthesized_expression": true},
+		entries:       map[string]bool{"pair": true, "list_splat": true, "dictionary_splat": true, "keyword_argument": true},
+		bindings:      map[string][2]string{"assignment": {"left", "right"}},
+		outer:         map[string]bool{"global_statement": true, "nonlocal_statement": true},
+		unordered: map[string]bool{
+			"list_comprehension": true, "set_comprehension": true, "dictionary_comprehension": true, "generator_expression": true,
+		},
+		named: pythonNamesVariable,
+		reads: pythonReadsOnly,
+		flows: map[string][]string{
+			"assignment": {"right"}, "augmented_assignment": {"right"}, "attribute": {"object"}, "subscript": nil,
+			"call": {"function"}, "return_statement": nil, "yield": nil, "expression_statement": nil, "await": nil,
+			"boolean_operator": nil, "conditional_expression": nil, "expression_list": nil, "unary_operator": nil,
+			"default_parameter": {"value"}, "typed_default_parameter": {"value"}, "for_statement": {"right"},
+			"for_in_clause": {"right"}, "lambda": {"body"}, "with_item": {"value"}, "raise_statement": nil,
+		},
+		immutable: pythonImmutable,
+	},
 
 	scopes:          map[string]bool{"function_definition": true, "lambda": true, "class_definition": true},
 	closed:          map[string]bool{"class_definition": true},
@@ -72,4 +97,68 @@ func bindPythonImportedModules(c *writeCollector, n *sitter.Node) {
 			c.declare(child.NamedChild(0), c.scopeOf(n))
 		}
 	}
+}
+
+// bindPythonStarImport reads `from m import *`, which may rebind any name.
+func bindPythonStarImport(c *writeCollector, n *sitter.Node) {
+	c.rebinds = append(c.rebinds, n.StartByte())
+}
+
+// bindPythonCasePattern records the names a whole case pattern captures.
+func bindPythonCasePattern(c *writeCollector, n *sitter.Node) {
+	if parent := n.Parent(); parent == nil || parent.Type() != "case_clause" {
+		return // a pattern inside another one
+	}
+	var captured pythonLocalSources
+	captured.poisonCaptures(n, c.src)
+	names := make([]string, 0, len(captured.byName))
+	for name := range captured.byName {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		c.writes = append(c.writes, valueWrite{kind: writeDeclare, name: name, node: n, start: n.StartByte(), end: n.EndByte(), scope: c.scopeOf(n)})
+	}
+}
+
+// pythonNamesVariable reports whether identifier n names a variable: not an
+// attribute, a keyword or a part of a module path.
+func pythonNamesVariable(n, parent *sitter.Node) bool {
+	switch parent.Type() {
+	case "attribute":
+		return !sameOptionalNode(parent.ChildByFieldName("attribute"), n)
+	case "keyword_argument":
+		return !sameOptionalNode(parent.ChildByFieldName("name"), n)
+	case "dotted_name", "aliased_import", "import_from_statement":
+		return false
+	}
+	return true
+}
+
+// pythonReadsOnly lists where a name is read and its value left alone: an
+// annotation, a comparison, arithmetic, a condition, an f-string.
+func pythonReadsOnly(parent, child *sitter.Node, _ []byte) bool {
+	switch parent.Type() {
+	case "type", "comparison_operator", "not_operator", "binary_operator", "interpolation":
+		return true
+	case "if_statement", "elif_clause", "while_statement", "assert_statement":
+		return sameOptionalNode(parent.ChildByFieldName("condition"), child)
+	}
+	return false
+}
+
+// pythonImmutable reports a string, or a tuple of values no code can change.
+func pythonImmutable(value *sitter.Node) bool {
+	switch value.Type() {
+	case "string", "concatenated_string", "integer", "float", "true", "false", "none":
+		return true
+	case "tuple":
+		for i := 0; i < int(value.NamedChildCount()); i++ {
+			if !pythonImmutable(value.NamedChild(i)) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }

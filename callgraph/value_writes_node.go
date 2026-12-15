@@ -14,12 +14,13 @@ var nodeBindingSyntax = &bindingSyntax{
 	containers: map[string]bool{"array": true, "object": true},
 	unwrap:     unwrapNodeValue,
 	reads: map[string]func(*writeCollector, *sitter.Node){
-		"variable_declarator": bindNodeDeclarator,
-		"for_in_statement":    bindNodeLoopTarget,
-		"catch_clause":        bindNodeCatchParameter,
-		"import_specifier":    (*writeCollector).declareLastName,
-		"namespace_import":    (*writeCollector).declareLastName,
-		"import_clause":       (*writeCollector).declareLastName,
+		"variable_declarator":   bindNodeDeclarator,
+		"for_in_statement":      bindNodeLoopTarget,
+		"catch_clause":          bindNodeCatchParameter,
+		"import_specifier":      (*writeCollector).declareLastName,
+		"namespace_import":      (*writeCollector).declareLastName,
+		"import_clause":         (*writeCollector).declareLastName,
+		"assignment_expression": bindNodeWrite,
 	},
 	patterns: map[string]string{
 		"identifier": patternName, "shorthand_property_identifier_pattern": patternName,
@@ -30,6 +31,27 @@ var nodeBindingSyntax = &bindingSyntax{
 		"rest_pattern": patternChildren, "parenthesized_expression": patternChildren,
 	},
 	interpolations: map[string]bool{"template_substitution": true},
+	uses: &useSyntax{
+		names:         map[string]bool{"identifier": true, "shorthand_property_identifier": true},
+		argumentLists: map[string]bool{"arguments": true},
+		wrappers: map[string]bool{
+			"parenthesized_expression": true, "as_expression": true, "satisfies_expression": true, "non_null_expression": true,
+			"type_assertion": true,
+		},
+		entries:  map[string]bool{"pair": true, "spread_element": true},
+		bindings: map[string][2]string{"variable_declarator": {"name", "value"}, "assignment_expression": {"left", "right"}},
+		patterns: map[string]bool{"shorthand_property_identifier_pattern": true},
+		named:    nodeNamesVariable,
+		reads:    nodeReadsOnly,
+		flows: map[string][]string{
+			"variable_declarator": {"value"}, "assignment_expression": {"right"}, "augmented_assignment_expression": {"right"},
+			"member_expression": {"object"}, "subscript_expression": nil, "call_expression": {"function"},
+			"new_expression": {"constructor"}, "return_statement": nil, "expression_statement": nil, "await_expression": nil,
+			"yield_expression": nil, "ternary_expression": nil, "binary_expression": nil, "sequence_expression": nil,
+			"arrow_function": {"body"}, "for_in_statement": {"right"}, "assignment_pattern": {"right"}, "throw_statement": nil,
+		},
+		immutable: nodeImmutable,
+	},
 
 	scopes: map[string]bool{
 		"function_declaration": true, "function_expression": true, "function": true, "arrow_function": true, "method_definition": true,
@@ -64,4 +86,43 @@ func bindNodeLoopTarget(c *writeCollector, n *sitter.Node) {
 
 func bindNodeCatchParameter(c *writeCollector, n *sitter.Node) {
 	c.declare(n.ChildByFieldName("parameter"), n)
+}
+
+// bindNodeWrite reads `x = v` for a name declared elsewhere.
+func bindNodeWrite(c *writeCollector, n *sitter.Node) {
+	if target := nodeWriteTarget(n, c.src); c.isName(target) {
+		c.assignName(writeAssign, target, n.ChildByFieldName("right"), nil)
+	}
+}
+
+// nodeNamesVariable reports whether identifier n names a variable: not the
+// name a module exports or imports it under.
+func nodeNamesVariable(_, parent *sitter.Node) bool {
+	return parent.Type() != "import_specifier"
+}
+
+// nodeReadsOnly lists where a name is read and its value left alone: a
+// template, a comparison or arithmetic, a condition.
+func nodeReadsOnly(parent, child *sitter.Node, src []byte) bool {
+	switch parent.Type() {
+	case "template_substitution":
+		return true
+	case "binary_expression":
+		op := parent.ChildByFieldName("operator")
+		return op != nil && !nodeOperandOperators[op.Content(src)]
+	case nodeUnaryExpression:
+		op := parent.ChildByFieldName("operator")
+		return op != nil && op.Content(src) != "delete"
+	case "if_statement", "while_statement", "do_statement":
+		return sameOptionalNode(parent.ChildByFieldName("condition"), child)
+	}
+	return false
+}
+
+// nodeOperandOperators give one of their operands as their value.
+var nodeOperandOperators = map[string]bool{"||": true, "&&": true, "??": true}
+
+// nodeImmutable reports a string.
+func nodeImmutable(value *sitter.Node) bool {
+	return value.Type() == "string" || value.Type() == "template_string"
 }
