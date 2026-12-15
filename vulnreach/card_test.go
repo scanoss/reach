@@ -295,7 +295,7 @@ func TestLoadDirMixedLanguages(t *testing.T) {
 	dir := t.TempDir()
 	for _, f := range []struct{ from, to string }{
 		{"testdata/native-cards/c/github/lz4/lz4/CVE-2021-3520.cards", "cards/c/github/lz4/lz4/CVE-2021-3520.cards"},
-		{"testdata/cards/python/pyyaml/GHSA-8q59-q68h-6hv4.cards", "cards/python/pyyaml/GHSA-8q59-q68h-6hv4.cards"},
+		{"testdata/cards/python/pyyaml/GHSA-8q59-q68h-6hv4.cards", "cards/python/pypi/pyyaml/GHSA-8q59-q68h-6hv4.cards"},
 	} {
 		data, err := os.ReadFile(f.from)
 		if err != nil {
@@ -319,6 +319,26 @@ func TestLoadDirMixedLanguages(t *testing.T) {
 	if len(set.ForPurl("pkg:github/lz4/lz4")) != 1 || len(set.ForPurl("pkg:pypi/pyyaml")) != 1 {
 		t.Error("ForPurl")
 	}
+	// A third, unrelated language must not prevent both selected trees loading.
+	other := filepath.Join(dir, "cards", "java", "maven")
+	if err := os.MkdirAll(other, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(other, "broken.cards"), []byte("rules: ["), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mixed, err := LoadDirForLanguages(dir, []string{"c", "cpp", "python"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(set.Cards, mixed.Cards) || len(mixed.Invalid) != 0 {
+		t.Fatal("mixed selection changed card contents or order")
+	}
+	python, err := LoadDirForLanguages(dir, []string{"python"})
+	if err != nil || len(python.Cards) != 1 || python.Cards[0].PURL != "pkg:pypi/pyyaml" {
+		t.Fatalf("expected only the Python card, error %v", err)
+	}
+
 }
 
 func TestNativeTargetsOfOneNameInTwoFiles(t *testing.T) {
@@ -349,5 +369,67 @@ func TestCardGitRangesAsLists(t *testing.T) {
 	want := GitRange{Repo: "github.com/o/r", Introduced: []string{"0", "abc"}, Fixed: []string{"def"}}
 	if got := set.Cards[0].Provenance.GitRanges; len(got) != 1 || !reflect.DeepEqual(got[0], want) {
 		t.Errorf("git ranges = %+v", got)
+	}
+}
+
+func TestLanguageSelection(t *testing.T) {
+	data, err := os.ReadFile("testdata/cards/python/pyyaml/GHSA-8q59-q68h-6hv4.cards")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, prefix := range []string{"", "cards/"} {
+		dir := t.TempDir()
+		write := func(rel string, b []byte) {
+			t.Helper()
+			path := filepath.Join(dir, prefix+rel)
+			if err := os.MkdirAll(filepath.Dir(path), 0750); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, b, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write("python/pypi/pyyaml/rule.cards", data)
+		// Even when all language trees would be pruned, validate the full set.
+		set, err := LoadDirForLanguages(dir, []string{"go"})
+		if err != nil || len(set.Cards) != 1 {
+			t.Fatalf("empty selection: %v", err)
+		}
+		write("go/golang/example/broken.cards", []byte("rules: ["))
+		set, err = LoadDirForLanguages(dir, []string{"python"})
+		if err != nil || len(set.ForPurl("pkg:pypi/pyyaml")) != 1 {
+			t.Fatalf("python: %v", err)
+		}
+		if _, err = LoadDirForLanguages(dir, []string{"python", "go"}); err == nil {
+			t.Fatal("ignored malformed selected card")
+		}
+		if _, err = LoadDir(dir); err == nil {
+			t.Fatal("unfiltered loader skipped a card")
+		}
+	}
+}
+
+func TestLanguageSelectionKeepsUnknownLayouts(t *testing.T) {
+	for _, rel := range []string{"loose.cards", "future/new/rule.cards", "go/other/rule.cards", "nested/go/golang/rule.cards"} {
+		dir := t.TempDir()
+		for _, name := range []string{"python/pypi/valid.cards", rel} {
+			path := filepath.Join(dir, name)
+			if err := os.MkdirAll(filepath.Dir(path), 0750); err != nil {
+				t.Fatal(err)
+			}
+			data, err := os.ReadFile("testdata/cards/python/pyyaml/GHSA-8q59-q68h-6hv4.cards")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if name == rel {
+				data = []byte("rules: [")
+			}
+			if err := os.WriteFile(path, data, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := LoadDirForLanguages(dir, []string{"python"}); err == nil {
+			t.Errorf("ignored %s", rel)
+		}
 	}
 }

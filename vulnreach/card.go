@@ -557,7 +557,40 @@ type CardSet struct {
 // Invalid and the others still load. A second card with the advisory id of an
 // earlier one for the same package is a duplicate and invalid.
 func LoadDir(dir string) (*CardSet, error) {
-	assets, err := cardmatch.Load("", dir, "", CardmatchOptions())
+	return loadDir(dir, CardmatchOptions())
+}
+
+// LoadDirForLanguages skips unrelated language trees in the release layout.
+// Keep loose files and unrecognized layouts. With no languages, or if the
+// selection has no usable rules, retain LoadDir's full validation.
+func LoadDirForLanguages(dir string, languages []string) (*CardSet, error) {
+	if len(languages) == 0 {
+		return LoadDir(dir)
+	}
+	opts := CardmatchOptions()
+	skipped := false
+	opts.SkipCardDir = func(rel string) bool {
+		rel = strings.TrimPrefix(rel, "cards/")
+		switch rel {
+		case "go/golang", "java/maven", "javascript/npm", "python/pypi", "rust/cargo",
+			"ruby/gem", "csharp/nuget", "c/github", "cpp/github":
+			lang, _, _ := strings.Cut(rel, "/")
+			if !slices.Contains(languages, lang) {
+				skipped = true
+				return true
+			}
+		}
+		return false
+	}
+	set, err := loadDir(dir, opts)
+	if skipped && (err != nil || len(set.Cards) == 0) {
+		return LoadDir(dir)
+	}
+	return set, err
+}
+
+func loadDir(dir string, opts cardmatch.Options) (*CardSet, error) {
+	assets, err := cardmatch.Load("", dir, "", opts)
 	if err != nil {
 		return nil, err
 	}
