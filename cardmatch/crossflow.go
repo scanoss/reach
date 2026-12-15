@@ -4,7 +4,6 @@
 package cardmatch
 
 import (
-	"encoding/json"
 	"fmt"
 	"path"
 	"slices"
@@ -157,12 +156,7 @@ func newCrossFlowData(frag *FragmentJSON, incoming map[string][]*Site) *crossFlo
 // sources as the call's anchor records them (callgraph.WithFlowReturns),
 // and the first one at the call's RECEIVER.
 func linkFlowSources(frag *FragmentJSON, fr *Frag) {
-	anchors := frag.Anchors
-	if anchors == nil && len(frag.CallAnchors) > 0 {
-		if err := json.Unmarshal(frag.CallAnchors, &anchors); err != nil {
-			return
-		}
-	}
+	anchors := fr.callAnchors(frag)
 	exact := map[cAnchorAt]*graphfrag.GraphFragmentCallAnchor{}
 	start := map[cAnchorAt]*graphfrag.GraphFragmentCallAnchor{} // nil where two calls start
 	for i := range anchors {

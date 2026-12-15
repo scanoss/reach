@@ -18,7 +18,6 @@ package cardmatch
 //     and `(*p).m`, binding `p`.
 
 import (
-	"encoding/json"
 	"maps"
 	"slices"
 	"strings"
@@ -228,13 +227,8 @@ type cAnchorAt struct {
 
 // cppAnchorKinds reads the AST kind of each call anchor of a C++ fragment
 // (call_expression, new_expression, init_declarator, ...) by place.
-func cppAnchorKinds(frag *FragmentJSON) map[cAnchorAt]string {
-	anchors := frag.Anchors
-	if anchors == nil && len(frag.CallAnchors) > 0 {
-		if err := json.Unmarshal(frag.CallAnchors, &anchors); err != nil {
-			return nil
-		}
-	}
+func (fr *Frag) cppAnchorKinds(frag *FragmentJSON) map[cAnchorAt]string {
+	anchors := fr.callAnchors(frag)
 	out := make(map[cAnchorAt]string, len(anchors))
 	for _, a := range anchors {
 		if a.Function < 0 || a.Function >= len(frag.Functions) {
