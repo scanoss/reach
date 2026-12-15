@@ -105,6 +105,8 @@ type reader struct {
 	src  []byte
 	line int // the line the text starts on
 	col  int // the column it starts at, 0 when not known
+	// texts keeps the text of each map and name entry too (Entry.Text).
+	texts bool
 }
 
 func (r reader) text(n *sitter.Node) string { return n.Content(r.src) }
@@ -119,13 +121,25 @@ func (r reader) entry(n *sitter.Node, key string, v any) Entry {
 	case r.col > 0:
 		e.Col = r.col + int(at.Column) - 1 // the text is parsed behind one "("
 	}
-	if _, isList := v.(List); isList {
+	if r.written(v) {
 		if value := n.ChildByFieldName("value"); value != nil {
 			n = value
 		}
 		e.Text = r.text(n)
 	}
 	return e
+}
+
+// written reports whether an entry of value v keeps its text: a list, and
+// with texts a map and a name too.
+func (r reader) written(v any) bool {
+	switch v.(type) {
+	case List:
+		return true
+	case Map, Name:
+		return r.texts
+	}
+	return false
 }
 
 // spread is the entry of a container unpacked in place at node n.

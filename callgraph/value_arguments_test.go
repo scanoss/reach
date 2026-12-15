@@ -52,8 +52,8 @@ def run(flag):
 		`go@10 arg1 SEEN@10:21 {"expr":"SEEN"}`,
 		`go@8 arg0 PKG@8:12 "p"`,
 		`go@8 arg1 local@8:17 {"list":[{"v":"x","l":7,"c":14}]}`,
-		`go@8 arg2 [1, PKG]@8:24 {"list":[{"v":{"num":"1"},"l":8,"c":25},{"v":"p","l":8,"c":28}]}`,
-		`go@8 arg4 **OPTS@8:46 {"map":[{"k":"args","v":{"list":[{"v":"-y","l":3,"c":9},{"v":"p","l":3,"c":15}]},"l":4,"c":9}]}`,
+		`go@8 arg2 [1, PKG]@8:24 {"list":[{"v":{"num":"1"},"l":8,"c":25},{"v":"p","l":8,"c":28,"t":"PKG"}]}`,
+		`go@8 arg4 **OPTS@8:46 {"map":[{"k":"args","v":{"list":[{"v":"-y","l":3,"c":9},{"v":"p","l":3,"c":15,"t":"PKG"}]},"l":4,"c":9,"t":"ARGS"}]}`,
 	}
 	for _, on := range []bool{false, true} {
 		analysis, err := NewPythonParser(WithArgumentLiterals(on)).parseFile(path, "app")
@@ -82,8 +82,8 @@ export function run(url: string) {
 }
 `)
 	want := []string{
-		`<init>@7 arg0 { name: NAME } as const@7:19 {"map":[{"k":"name","v":"n","l":7,"c":21}]}`,
-		`go@6 arg0 { ...BASE, far: { url } }@6:6 {"map":[{"k":"math","v":{"map":[{"k":"command","v":"npx","l":3,"c":24},{"k":"args","v":{"list":[{"v":"-y","l":2,"c":15},{"v":"p","l":2,"c":21}]},"l":3,"c":40}]},"l":3,"c":16},{"k":"far","v":{"map":[{"k":"url","v":{"expr":"url"},"l":6,"c":24}]},"l":6,"c":17}]}`,
+		`<init>@7 arg0 { name: NAME } as const@7:19 {"map":[{"k":"name","v":"n","l":7,"c":21,"t":"NAME"}]}`,
+		`go@6 arg0 { ...BASE, far: { url } }@6:6 {"map":[{"k":"math","v":{"map":[{"k":"command","v":"npx","l":3,"c":24},{"k":"args","v":{"list":[{"v":"-y","l":2,"c":15},{"v":"p","l":2,"c":21}]},"l":3,"c":40,"t":"ARGS"}]},"l":3,"c":16,"t":"{ command: \"npx\", args: ARGS }"},{"k":"far","v":{"map":[{"k":"url","v":{"expr":"url"},"l":6,"c":24,"t":"url"}]},"l":6,"c":17,"t":"{ url }"}]}`,
 		`go@6 arg1 NAME!@6:33 "n"`,
 	}
 	for _, on := range []bool{false, true} {

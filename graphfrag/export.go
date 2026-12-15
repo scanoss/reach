@@ -324,7 +324,7 @@ import (
 // It is what a fragment that uses no optional feature is stamped with.
 const SchemaVersion = "graph-fragment-1.43"
 
-// NewestSchemaVersion is the newest schema a reader of this package accepts.
+// NewestSchemaVersion is the newest schema a fragment can be stamped with.
 // A fragment is stamped with the newest schema it uses a feature of
 // (StampedSchemaVersion), so a reader that does not know the feature rejects
 // it by version.

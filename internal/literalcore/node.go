@@ -10,14 +10,15 @@ import (
 )
 
 // ReadNode reads node n of a file's syntax tree, one expression of lang, as
-// a value, its entries placed by the line and column they have in the file.
+// a value, its entries placed by the line and column they have in the file
+// and each list, map and name entry keeping its text.
 // ok is false for a language without a reader.
 func ReadNode(lang string, n *sitter.Node, src []byte) (v any, ok bool) {
 	l := languages[lang]
 	if l == nil || n == nil {
 		return nil, false
 	}
-	return l.read(reader{src: src, line: 1, col: 2}, n), true
+	return l.read(reader{src: src, line: 1, col: 2, texts: true}, n), true
 }
 
 // Scalar reads text every language writes the same way: a quoted string

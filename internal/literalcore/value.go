@@ -18,7 +18,8 @@ type (
 		Value any
 		Line  int
 		Col   int
-		// Text is the value as written when it is a list.
+		// Text is the value as written when it is a list; read from a syntax
+		// tree (ReadNode), also when it is a map or a name.
 		Text string
 		// KeyExpr is a computed key as written; Key is then empty.
 		KeyExpr string

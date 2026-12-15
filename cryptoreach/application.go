@@ -112,7 +112,7 @@ func NewPlan(req Request, limits Limits) (*Plan, *Response) {
 	if req.CallSites == nil {
 		return reject(InfoInvalidRequest, "call_sites: required")
 	}
-	if err := ValidateSchemaVersion("graph fragment", req.CallSites.SchemaVersion, gf.NewestSchemaVersion); err != nil {
+	if err := ValidateSchemaVersion("graph fragment", req.CallSites.SchemaVersion, SchemaVersion); err != nil {
 		return reject(InfoUnsupportedSchema, "call_sites: "+err.Error())
 	}
 	if n := len(req.CallSites.ExternalCalls); n > limits.MaxCallSites {

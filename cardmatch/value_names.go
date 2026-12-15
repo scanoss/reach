@@ -17,7 +17,53 @@ import (
 type callLiterals struct {
 	col, endCol int
 	byText      map[string]json.RawMessage
+	// parts are the lists, maps, calls and names written inside the
+	// arguments, by their text; read from byText on first use.
+	parts map[string]any
 }
+
+// part is the value written as text inside an argument of the call.
+func (c *callLiterals) part(text string) (any, bool) {
+	if c.parts == nil {
+		c.parts = map[string]any{}
+		for _, raw := range c.byText {
+			if v, err := literalcore.Decode(raw); err == nil {
+				c.addParts(v, 0)
+			}
+		}
+	}
+	v, ok := c.parts[text]
+	return v, ok
+}
+
+func (c *callLiterals) addParts(v any, depth int) {
+	var entries []literalcore.Entry
+	switch x := v.(type) {
+	case literalcore.List:
+		entries = x
+	case literalcore.Map:
+		entries = x
+	case literalcore.Call:
+		entries = append(append(entries, x.Args...), x.Kwargs...)
+	}
+	if depth > maxPartDepth {
+		return
+	}
+	for i := range entries {
+		e := &entries[i]
+		text := e.Text
+		if call, isCall := e.Value.(literalcore.Call); isCall {
+			text = call.Text
+		}
+		if _, taken := c.parts[text]; text != "" && !taken && !e.Spread {
+			c.parts[text] = e.Value
+		}
+		c.addParts(e.Value, depth+1)
+	}
+}
+
+// maxPartDepth bounds how deep inside an argument a part is looked for.
+const maxPartDepth = 8
 
 type fileLine struct {
 	file string
@@ -103,6 +149,11 @@ func (c *callArguments) value(text string) (any, bool) {
 		if found != nil {
 			v, err := literalcore.Decode(found)
 			return v, err == nil
+		}
+	}
+	for _, call := range c.own {
+		if v, ok := call.part(text); ok {
+			return v, true
 		}
 	}
 	return nil, false

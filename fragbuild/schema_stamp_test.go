@@ -61,16 +61,11 @@ func TestSchemaStampFollowsArgumentLiterals(t *testing.T) {
 }
 
 // A reader that knows no schema past 1.43 rejects a fragment that carries
-// argument literals; a reader of this version accepts both.
+// argument literals.
 func TestOlderReaderRejectsArgumentLiterals(t *testing.T) {
 	stamped := gf.StampedSchemaVersion(true)
 	if err := cryptoreach.ValidateSchemaVersion("graph fragment", stamped, "graph-fragment-1.43"); err == nil {
 		t.Errorf("a 1.43 reader accepted %s", stamped)
-	}
-	for _, version := range []string{gf.StampedSchemaVersion(false), stamped} {
-		if err := cryptoreach.ValidateSchemaVersion("graph fragment", version, gf.NewestSchemaVersion); err != nil {
-			t.Errorf("this reader rejected %s: %v", version, err)
-		}
 	}
 	if gf.StampedSchemaVersion(false) != "graph-fragment-1.43" {
 		t.Errorf("a fragment with default options is stamped %s", gf.StampedSchemaVersion(false))

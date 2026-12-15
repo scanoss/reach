@@ -127,8 +127,8 @@ func NewPlan(req Request, limits appreach.Limits) (*Plan, *Response) {
 	if req.CallSites == nil {
 		return reject(InfoInvalidRequest, "call_sites: required")
 	}
-	if !graphSchemaSupported(req.CallSites.SchemaVersion, gf.NewestSchemaVersion) {
-		return reject(InfoUnsupportedSchema, fmt.Sprintf("call_sites: unsupported graph fragment schema version %q (supports up to %q)", req.CallSites.SchemaVersion, gf.NewestSchemaVersion))
+	if !graphSchemaSupported(req.CallSites.SchemaVersion, gf.SchemaVersion) {
+		return reject(InfoUnsupportedSchema, fmt.Sprintf("call_sites: unsupported graph fragment schema version %q (supports up to %q)", req.CallSites.SchemaVersion, gf.SchemaVersion))
 	}
 	if n := len(req.CallSites.ExternalCalls); n > limits.MaxCallSites {
 		return reject(InfoInvalidRequest, fmt.Sprintf("call_sites: %d external calls, at most %d", n, limits.MaxCallSites))
