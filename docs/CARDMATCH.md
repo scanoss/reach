@@ -291,10 +291,11 @@ part's text as `value`), a key the open part may hold reads as that part's
 text, and in a list of paths a path that exists for sure wins over one that
 only may. A call is not a literal, but a path can step into its arguments.
 Lists and maps are read in Python and JavaScript/TypeScript; other languages
-read quoted strings, numbers and booleans only. Resolving names needs a
-graph built with `callgraph.WithArgumentLiterals(true)`; without it only values
-written at the call are read. `Assets.ReadsValueBindings()` says whether the
-loaded ruleset has such a card, so a scan with none pays nothing for them. A named regex group is always
+read quoted strings, numbers and booleans only. Lists, maps and names are
+read by the call graph, so they need a graph built with
+`callgraph.WithArgumentLiterals(true)`; without it only quoted strings,
+numbers and booleans written at the call are read. The program that builds
+the graph chooses the option; the cards do not. A named regex group is always
 the string it matched, never read as code.
 
 In the metadata of a card that has `extract` or `for_each`:
