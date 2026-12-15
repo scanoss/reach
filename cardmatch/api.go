@@ -87,6 +87,31 @@ func (a *Assets) ReadsFlowTrees() bool {
 	return a.cards != nil && len(a.cards.flows) > 0
 }
 
+// ReadsValueBindings reports whether a card reads values as data (let,
+// each): only then is a graph parsed with callgraph.WithValueBindings of use.
+func (a *Assets) ReadsValueBindings() bool {
+	if a.index != nil {
+		for i := range a.index.Entries {
+			if a.index.Entries[i].vals != nil {
+				return true
+			}
+		}
+	}
+	if a.cards != nil {
+		for _, c := range a.cards.Cards {
+			if c.vals != nil {
+				return true
+			}
+		}
+		for _, e := range a.cards.Formula {
+			if e.vals != nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Match is gomatch's run: the findings of the compiled index (minus the rules that have a hand
 // card) plus the cards', with metadata filled the way crypto-finder fills it. It also returns
 // the number of call sites looked at. A card or rule the matcher cannot evaluate is an error

@@ -270,7 +270,8 @@ only may. A call is not a literal, but a path can step into its arguments.
 Lists and maps are read in Python and JavaScript/TypeScript; other languages
 read quoted strings, numbers and booleans only. Resolving names needs a
 graph built with `callgraph.WithValueBindings(true)`; without it only values
-written at the call are read. A named regex group is always the string it
+written at the call are read. `Assets.ReadsValueBindings()` says whether the
+loaded ruleset has such a card, so a scan with none pays nothing for them. A named regex group is always the string it
 matched, never read as code.
 
 In the metadata of a card that has `let` or `each`:

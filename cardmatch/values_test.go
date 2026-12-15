@@ -552,7 +552,27 @@ func TestLetInFormat3(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(rules, "rules.cards"), []byte(file), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := cardmatch.Load("", rules, "", cardmatch.Options{MetadataKey: "x", LanguageOf: func(string) string { return "python" }}); err != nil {
+	a, err := cardmatch.Load("", rules, "", cardmatch.Options{MetadataKey: "x", LanguageOf: func(string) string { return "python" }})
+	if err != nil {
 		t.Fatal(err)
+	}
+	if !a.ReadsValueBindings() {
+		t.Error("ReadsValueBindings() = false for a ruleset with let")
+	}
+}
+
+// A ruleset with no let or each asks for no value bindings.
+func TestReadsValueBindingsOff(t *testing.T) {
+	rules := t.TempDir()
+	file := "format: scanoss-cards/4\nrules:\n  acme.pool:\n    severity: INFO\n    message: m\n    x: {kind: pool, n: $X}\ncards:\n- rule: acme.pool\n  match: {call: [acme.Pool], args: {0: {bind: X}}}\n"
+	if err := os.WriteFile(filepath.Join(rules, "rules.cards"), []byte(file), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a, err := cardmatch.Load("", rules, "", cardmatch.Options{MetadataKey: "x", LanguageOf: func(string) string { return "python" }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.ReadsValueBindings() {
+		t.Error("ReadsValueBindings() = true for a ruleset without let or each")
 	}
 }
