@@ -22,7 +22,7 @@ const CardsFormatV3 = "scanoss-cards/3"
 
 var (
 	v3FileKeys = setOf("format", "rules", "cards")
-	siteKeys   = setOf("rule", "site", "lossy", "note", keyExtract)
+	siteKeys   = setOf("rule", "site", "lossy", "note", keyExtract, keyForEach)
 	// consumerKeys are NodeConsumer's fields.
 	consumerKeys = setOf("via", "callee_regex", "method_regex", "arg_pattern", "use", "constraints", "producers")
 )
