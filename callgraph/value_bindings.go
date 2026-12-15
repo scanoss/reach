@@ -278,9 +278,10 @@ func collectValueBindings(root *sitter.Node, src []byte, functions []FunctionDec
 	return append(linkNodeAssignments(literalNames(out)), discardedResults(root, src)...)
 }
 
-// discardedResults lists the calls whose result is assigned to a plain name
+// discardedResults lists the calls whose result is assigned to a local name
 // that is assigned again before anything reads it: `x = f()` as a statement
-// of a function's or the module's body (in no branch, loop, try or with),
+// of a function's body (in no branch, loop, try or with, and not the module's,
+// whose names other files can read),
 // followed in that body, with no statement that mentions x in between, by
 // another plain assignment of x whose value does not mention x. The result
 // is then used by nothing: it is not returned, passed, stored or awaited.
@@ -376,14 +377,9 @@ func discardedResults(root *sitter.Node, src []byte) []ValueBinding {
 	}
 	var walk func(n *sitter.Node)
 	walk = func(n *sitter.Node) {
-		switch n.Type() {
-		case "module", "program":
-			body(n)
-		default:
-			if k := n.Type(); valueScopeKinds[k] && k != "class_definition" && k != "class_declaration" && k != "class" {
-				if b := n.ChildByFieldName("body"); b != nil && (b.Type() == "block" || b.Type() == "statement_block") {
-					body(b)
-				}
+		if k := n.Type(); valueScopeKinds[k] && k != "class_definition" && k != "class_declaration" && k != "class" {
+			if b := n.ChildByFieldName("body"); b != nil && (b.Type() == "block" || b.Type() == "statement_block") {
+				body(b)
 			}
 		}
 		for i := 0; i < int(n.NamedChildCount()); i++ {

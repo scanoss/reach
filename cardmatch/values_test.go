@@ -696,7 +696,7 @@ def stored(self):
 `
 	got := discardedFindings(t, "python", "python", acmePyCards, "app.py", src)
 	checkValues(t, got,
-		"03 true", "04 false", "08 true", "09 false", "14 false", "16 false", "21 false", "23 false", "28 false", "32 false",
+		"03 false", "04 false", "08 true", "09 false", "14 false", "16 false", "21 false", "23 false", "28 false", "32 false",
 		"38 false", "39 false", "44 false", "49 false", "55 false", "56 false", "61 false", "63 false", "67 false", "68 false", "73 false", "74 false",
 	)
 }

@@ -296,11 +296,11 @@ match, when one finding is wanted.
 ### A result nothing uses: `ResultDiscarded`
 
 `Finding.ResultDiscarded` is true when the matched call's result is assigned
-to a plain name, as a statement of a function's or the module's body, and
+to a local name, as a statement of a function's body, and
 the next statement of that body that mentions the name assigns it again
 without reading it: `p = acme.Params("a")` followed by `p = acme.Params("b")`.
-Nothing can have used the first result. Any doubt leaves it false: an
-assignment in a branch, loop, `try` or `with`, a name a nested function or
+Nothing can have used the first result. Any doubt leaves it false: a name
+of the module, an assignment in a branch, loop, `try` or `with`, a name a nested function or
 class mentions, a Python `global` or `nonlocal` name, an exported JavaScript
 declaration, a call that is awaited or is only part of the value. The engine
 drops nothing: the call ran, and whether an unused result matters is for the

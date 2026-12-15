@@ -10,7 +10,7 @@ pull requests.
 ### Added
 
 - `Finding.ResultDiscarded` says that a matched call's result is assigned to a
-  name that is overwritten before anything reads it. Nothing is dropped; a
+  local name that is overwritten before anything reads it. Nothing is dropped; a
   consumer decides what an unused result means. Needs `WithValueBindings`.
 - Cards can read bound values as data with `let` and `each`, and fill typed
   metadata (`$VAR`, `$VAR.expr`). A reader without the keys refuses such a

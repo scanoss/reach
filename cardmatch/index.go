@@ -921,7 +921,7 @@ type Finding struct {
 	Each *EachEntry `json:",omitempty"`
 
 	// ResultDiscarded is true when the matched call's result is assigned to
-	// a name that is assigned again before anything reads it, so nothing
+	// a local name that is assigned again before anything reads it, so nothing
 	// uses the result (callgraph.ValueDiscarded). The call still ran: whether
 	// that matters is the consumer's to say. It needs a graph built with
 	// callgraph.WithValueBindings, and any doubt leaves it false.
