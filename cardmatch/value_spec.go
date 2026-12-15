@@ -19,7 +19,7 @@ var (
 	regexGroupRx = regexp.MustCompile(`\(\?P?<([A-Za-z_]\w*)>`)
 	metavarRx    = regexp.MustCompile(`\$([A-Za-z_]\w*)`)
 	// notPatternKeys are the card keys that bind no variable.
-	notPatternKeys = setOf(keyExtract, "rule", "note", "metadata", "lossy")
+	notPatternKeys = setOf(keyExtract, keyForEach, "rule", "note", "metadata", "lossy")
 )
 
 // extraction is one entry of extract: the variable takes the first of its
@@ -32,6 +32,7 @@ type extraction struct {
 // valueSpec is what a card reads as data. A card without the keys has none,
 // and is matched and filled as any other.
 type valueSpec struct {
+	forEach *forEach // nil without for_each
 	extract []extraction
 	// names are the variables the spec defines.
 	names map[string]bool
@@ -41,10 +42,13 @@ type valueSpec struct {
 
 // loadValueSpec reads the value keys of a card; nil when it has none.
 func loadValueSpec(card *OMap) (*valueSpec, error) {
-	if !card.Has(keyExtract) {
+	if !card.Has(keyExtract) && !card.Has(keyForEach) {
 		return nil, nil
 	}
 	spec := &valueSpec{names: map[string]bool{}, groups: map[string]bool{}}
+	if err := spec.loadForEach(card); err != nil {
+		return nil, err
+	}
 	if err := spec.loadExtract(card); err != nil {
 		return nil, err
 	}
@@ -52,6 +56,24 @@ func loadValueSpec(card *OMap) (*valueSpec, error) {
 		return nil, err
 	}
 	return spec, nil
+}
+
+func (s *valueSpec) loadForEach(card *OMap) error {
+	v, has := card.Get(keyForEach)
+	if !has {
+		return nil
+	}
+	f, err := parseForEach(v)
+	if err != nil {
+		return err
+	}
+	s.forEach = f
+	for _, name := range []string{f.key, f.value} {
+		if name != "" {
+			s.names[name] = true
+		}
+	}
+	return nil
 }
 
 func (s *valueSpec) loadExtract(card *OMap) error {
