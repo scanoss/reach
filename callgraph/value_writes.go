@@ -57,10 +57,13 @@ type bindingSyntax struct {
 	// with its inner pattern, or patternName, patternFirst, patternChildren.
 	patterns map[string]string
 
-	scopes          map[string]bool // open a scope of names: a function, a class
-	closed          map[string]bool // scopes whose names an inner scope does not see
-	scopeName       string          // the field of a scope's own name
-	scopeParameters []string        // the fields of a scope's parameters
+	scopes map[string]bool // open a scope of names: a function, a class
+	closed map[string]bool // scopes whose names an inner scope does not see
+	// evalNames says code run from text can write a function's names too,
+	// not only the file's.
+	evalNames       bool
+	scopeName       string   // the field of a scope's own name
+	scopeParameters []string // the fields of a scope's parameters
 	loops           map[string]bool
 	// branches have children that may not run when the code before them
 	// did: the arms of an `if`, the right operand of `and`.
