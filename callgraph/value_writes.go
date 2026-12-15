@@ -62,6 +62,9 @@ type bindingSyntax struct {
 	// branches have children that may not run when the code before them
 	// did: the arms of an `if`, the right operand of `and`.
 	branches map[string]bool
+	// members holds, by member or subscript kind, the field of what it reads from.
+	members  map[string]string
+	mutators map[string]bool // methods that change the list or map they are called on
 }
 
 // Where a pattern node holds the names it binds, when not in a field.
@@ -76,6 +79,9 @@ type writeCollector struct {
 	src    []byte
 	syntax *bindingSyntax
 	writes []valueWrite
+	// rebinds are where the file may rebind any name it has bound so far
+	// (`from m import *`).
+	rebinds []uint32
 }
 
 // collectValueWrites lists every write of a plain name under root.
@@ -112,12 +118,14 @@ func (c *writeCollector) scopeOf(n *sitter.Node) *sitter.Node {
 }
 
 // assign records an assignment of value to target, which declares its names
-// in scope: a name or a pattern of names.
+// in scope: a name, a part of a name's value (`x[k] = v`), or a pattern.
 func (c *writeCollector) assign(target, value, scope *sitter.Node) {
 	switch {
 	case target == nil:
 	case c.isName(target):
 		c.assignName(writeDeclare, target, value, scope)
+	case c.valueRoot(target) != nil:
+		c.mutate(target)
 	default:
 		c.declare(target, scope)
 	}
@@ -132,6 +140,7 @@ func (c *writeCollector) assignName(kind writeKind, name, value, scope *sitter.N
 		w.value = c.literal(value)
 	}
 	c.writes = append(c.writes, w)
+	c.alias(value)
 }
 
 // declare records every name a binding pattern binds in scope, with no value.
