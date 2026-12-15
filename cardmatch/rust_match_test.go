@@ -662,3 +662,25 @@ func TestUnifyWrittenType(t *testing.T) {
 		}
 	}
 }
+
+func TestRustQualifiedMethodRequiresExactOwner(t *testing.T) {
+	pattern := RustCall{
+		Callee: &RustPath{Segs: []RustSeg{{Name: "lib"}, {Name: "Reader"}, {Name: "read"}}},
+		Args:   []RustExpr{{Kind: RustExprVar}},
+	}
+	for _, tc := range []struct {
+		key, resolution string
+		want            bool
+	}{
+		{"lib.(Reader).read", "exact", true},
+		{"lib.(Reader).read", "name_only", false},
+		{"other.(Reader).read", "exact", false},
+		{"lib.(Writer).read", "exact", false},
+		{"lib.(Reader).write", "exact", false},
+	} {
+		s := Site{resolvedTarget: tc.key, Resolution: tc.resolution, Method: "read"}
+		if got := rustQualifiedMethod(&pattern, &s); got != tc.want {
+			t.Errorf("%s %s: got %t, want %t", tc.key, tc.resolution, got, tc.want)
+		}
+	}
+}

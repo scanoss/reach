@@ -1318,6 +1318,10 @@ func applyImmediateEdgePolicy(
 			gk := dispatchKey(key, *e)
 			dispatchGroups[gk] = append(dispatchGroups[gk], *e)
 		case ResolutionNameOnly:
+			if target, ok := constructedTarget(e, targets.nodes); ok {
+				appendAdjacencyEdges(adjacency, caller, []graphNode{target}, e)
+				continue
+			}
 			appendAdjacencyEdges(nameOnly, caller, targets.nodes, e)
 			if suppressed.keep() {
 				suppressed.edges = append(suppressed.edges, suppressedEdge(key, *e, SuppressReasonNameOnly, candidateComponents(targets.nodes)))

@@ -2588,6 +2588,9 @@ func (p *PythonParser) parseCallExpr(node *sitter.Node, src []byte, filePath str
 	case pythonNodeAttribute:
 		// Method/attribute call like `hashlib.sha256()` or `obj.method()`
 		call = p.parseAttributeCall(funcNode, src, filePath, line, startCol, endCol, args, analysis, bindings, chainID, assignedVar)
+		if call != nil && call.ReceiverVar != "" {
+			call.ReceiverAlias = bindings.locals.receiverAlias(call.ReceiverVar, node, src)
+		}
 	}
 
 	if call != nil {
@@ -3599,6 +3602,9 @@ func isPythonAttributeCallNode(node *sitter.Node) bool {
 //     if the bound value is a call, its return type is what `e` holds.
 func pythonAssignedVarFromParent(node *sitter.Node, src []byte) string {
 	parent := node.Parent()
+	for parent != nil && parent.Symbol() == pythonSyms.parenthesized && parent.NamedChildCount() == 1 {
+		parent = parent.Parent()
+	}
 	if parent == nil {
 		return ""
 	}

@@ -498,6 +498,8 @@ type FunctionCall struct {
 	// C free-function call it is the handle variable passed first, as in
 	// `EVP_DigestUpdate(ctx, ...)` or `crypto_generichash_update(&state, ...)`.
 	ReceiverVar string
+	// ReceiverAlias is a proven attribute binding of the written local receiver.
+	ReceiverAlias string
 	// ReceiverBoundOnce reports that ReceiverVar is bound exactly once in the
 	// enclosing function and that binding is in scope at this call (Go
 	// selector calls on a local only). Only then does the call that produced

@@ -1010,6 +1010,9 @@ func mCall(patAny any, expr Expr, env Env, fr *Frag) iter.Seq[Env] { //nolint:fu
 			rv := Val{Text: recvText, HasText: recvText != "", Caller: caller}
 			if site != nil {
 				rv.Line, rv.LineOK, rv.Col = site.Line, site.LineOK, site.Col
+				if fr.Python && site.ReceiverAlias != "" {
+					rv.Param = &Param{ArgumentExpression: recvText, ResolvedValue: site.ReceiverAlias}
+				}
 			}
 			var nxt []Env
 			for _, x := range envs {

@@ -418,6 +418,7 @@ func BuildFragmentExternalCall( //nolint:gocognit,gocyclo // one decision per wa
 	if call != nil {
 		external.Raw = call.Raw
 		external.ReceiverVar = call.ReceiverVar
+		external.ReceiverAlias = call.ReceiverAlias
 		external.AssignedVar = call.AssignedVar
 		external.ChainID = call.ChainID
 		if call.StartCol > 0 && call.EndCol > call.StartCol {
@@ -911,12 +912,11 @@ func BuildGraphFragmentFunction(ctx *Context, id callgraph.FunctionID, decl *cal
 	return fn
 }
 
-// fragmentConstructs is the class every return of a Java function builds
-// with a plain `new` (graph-fragment-1.39, graph-algo-40), as a stitch reads
-// it to narrow a call on the function's result to that class's method. Empty
-// for any other ecosystem and when a return yields anything else.
+// fragmentConstructs exports the type built by every object-producing return.
 func fragmentConstructs(ctx *Context, decl *callgraph.FunctionDecl) string {
-	if ctx.Ecosystem != EcosystemJava {
+	switch ctx.Ecosystem {
+	case EcosystemGo, EcosystemJava, EcosystemPython, EcosystemRust:
+	default:
 		return ""
 	}
 	class, ok := decl.ConstructedClass()

@@ -317,7 +317,10 @@ import (
 // (graph-algo-c-5, graph-algo-cpp-6). It is keyed as a call of the name in
 // the same place would be, and a stitch follows it as it follows that call.
 // An external call before 1.42, and every other one, carries none.
-const SchemaVersion = "graph-fragment-1.42"
+//
+// 1.43 adds receiver_alias to external calls for Python methods invoked
+// through a local alias of an attribute. Older fragments omit the alias.
+const SchemaVersion = "graph-fragment-1.43"
 
 // GraphAlgoVersion identifies the callgraph-CONSTRUCTION algorithm version. It
 // is independent of the binary version (cf_version) and the wire schema
@@ -1734,6 +1737,7 @@ type GraphFragmentEdge struct {
 // GraphFragmentExternal is one external (cross-component) call edge plus its
 // resolution metadata.
 type GraphFragmentExternal struct {
+	ReceiverAlias            string `json:"receiver_alias,omitempty"`
 	CallerKey                string `json:"caller_key"`
 	TargetKey                string `json:"target_key"`
 	TargetFunctionName       string `json:"target_function_name,omitempty"`

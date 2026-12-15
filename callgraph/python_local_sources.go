@@ -677,3 +677,27 @@ func (s *pythonLocalSources) observeDynamicBinding(call *sitter.Node, src []byte
 		}
 	}
 }
+
+// receiverAlias follows a single local attribute read from a constructed
+// object. Rebinding either name, mutating the base or reading before the
+// assignment makes the provenance ambiguous.
+func (s *pythonLocalSources) receiverAlias(name string, call *sitter.Node, src []byte) string {
+	if s == nil || s.module {
+		return ""
+	}
+	local, _ := s.lookup(name)
+	if local == nil || local.bindings != 1 || local.declared || local.value == nil ||
+		local.value.Symbol() != pythonSyms.attribute || local.value.EndByte() > call.StartByte() {
+		return ""
+	}
+	base := local.value.ChildByFieldName("object")
+	if base == nil || base.Symbol() != pythonSyms.identifier {
+		return ""
+	}
+	root := base.Content(src)
+	producer := s.boundCall(root)
+	if producer == nil || producer.EndByte() > local.value.StartByte() || s.byName[root].mutated {
+		return ""
+	}
+	return local.value.Content(src)
+}

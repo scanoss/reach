@@ -1266,11 +1266,12 @@ func (s *NodeShapes) callMember(m *nodeShapeModule, call *sitter.Node, member st
 	}
 	var value *sitter.Node
 	var vm *nodeShapeModule
-	nodeWalkSkippingFunctions(body, func(n *sitter.Node) {
-		if value == nil && n.Type() == goNodeReturnStatement && n.NamedChildCount() > 0 {
-			value, vm = s.memberValue(cm, n.NamedChild(0), member, depth+1)
+	for _, expr := range cm.returnedValues(body) {
+		value, vm = s.memberValue(cm, expr, member, depth+1)
+		if value != nil {
+			break
 		}
-	})
+	}
 	return value, vm
 }
 

@@ -916,6 +916,12 @@ func (m *rustMatcher) matchPatternArgs(p *RustPattern, s *Site, rd *rustRead, en
 	return m.withAt(rd.pos(), func() bool {
 		switch {
 		case p.Call != nil && rd.call != nil:
+			if rd.call.Receiver != nil && rustQualifiedMethod(p.Call, s) {
+				// The first argument of the qualified form is self. Keep
+				// written argument positions for captures and provenance.
+				method := RustCall{Method: s.Method, Receiver: &p.Call.Args[0], Args: p.Call.Args[1:]}
+				return m.unifyCall(&method, rd.call, env, args, rest)
+			}
 			return m.unifyCall(p.Call, rd.call, env, args, rest)
 		case p.Ref != nil && rd.ref != nil:
 			return m.unifyRef(p.Ref, rd, env, rest)
@@ -928,6 +934,31 @@ func (m *rustMatcher) matchPatternArgs(p *RustPattern, s *Site, rd *rustRead, en
 		}
 		return false
 	})
+}
+
+// rustQualifiedMethod matches a fully qualified Type::method(self, ...)
+// pattern against method syntax only when the graph proves the exact owner.
+func rustQualifiedMethod(pattern *RustCall, site *Site) bool {
+	path := pattern.Callee
+	if path == nil || path.QSelf != nil || len(path.Segs) < 3 || len(pattern.Args) == 0 ||
+		pattern.Args[0].Kind != RustExprVar || site.Resolution != "exact" || site.resolvedTarget == "" {
+		return false
+	}
+	var target strings.Builder
+	for i, seg := range path.Segs {
+		if seg.Name == "" || len(seg.Generics) != 0 {
+			return false
+		}
+		if i > 0 {
+			target.WriteByte('.')
+		}
+		if i == len(path.Segs)-2 {
+			target.WriteString("(" + seg.Name + ")")
+		} else {
+			target.WriteString(seg.Name)
+		}
+	}
+	return target.String() == site.resolvedTarget
 }
 
 // unifyLet unifies a pattern let with a let declaration: the name (a

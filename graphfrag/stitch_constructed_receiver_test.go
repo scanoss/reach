@@ -191,12 +191,9 @@ func TestStitch_ReceiverKeepsAmbiguousDispatchWithoutOneConstructedClass(t *test
 	}
 }
 
-// The producer writes constructs for Java functions only: a fragment of
-// another ecosystem constructs nothing, whatever it carries, so a call into it
-// is never narrowed.
-func TestFragment_ConstructsNothingOutsideJava(t *testing.T) {
+func TestFragmentIgnoresConstructsFromUnsupportedLanguages(t *testing.T) {
 	t.Parallel()
-	for _, ecosystem := range []string{"python", "go", "rust", "node"} {
+	for _, ecosystem := range []string{"ruby", "cpp", "node"} {
 		dep := hasherDependencyOf(t, ecosystem)
 		for _, fn := range dep.Functions {
 			if fn.Constructs != "" {
@@ -264,5 +261,23 @@ func TestClassKey(t *testing.T) {
 	}
 	if got := ClassKey("", "Standard"); got != "(Standard)" {
 		t.Errorf("ClassKey without package = %q", got)
+	}
+}
+
+func TestConstructedTargetRequiresUniqueQualifiedOwner(t *testing.T) {
+	e := callEdge{receiverConstructed: true, receiverPackage: "lib", resolvedReceiverType: "Reader"}
+	want := graphNode{Function: "lib.(Reader).read"}
+	other := graphNode{Function: "foreign.(Reader).read"}
+	if got, ok := constructedTarget(&e, []graphNode{other, want}); !ok || got != want {
+		t.Fatalf("got %v, %v, want the local Reader", got, ok)
+	}
+	for _, candidates := range [][]graphNode{{other}, {want, want}, nil} {
+		if _, ok := constructedTarget(&e, candidates); ok {
+			t.Errorf("unexpected unique match in %v", candidates)
+		}
+	}
+	e.receiverConstructed = false
+	if _, ok := constructedTarget(&e, []graphNode{want}); ok {
+		t.Error("unproven receiver was narrowed")
 	}
 }

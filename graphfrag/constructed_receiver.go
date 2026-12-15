@@ -25,13 +25,12 @@ import "strings"
 // candidates, and the verdict, it has without this rule.
 
 // constructsRecorded reports whether a fragment's constructs fields can be
-// read, which only a Java fragment's can: the producer writes them for Java
-// functions only, where `new T(...)` builds a T and nothing else.
+// read for a language whose parser records concrete factory returns.
 func constructsRecorded(ecosystem string, component ComponentKey) bool {
 	if ecosystem == "" {
 		ecosystem = EcosystemForPurl(component.Purl)
 	}
-	return ecosystem == "java"
+	return ecosystem == "java" || ecosystem == "go" || ecosystem == "python" || ecosystem == "rust"
 }
 
 // ClassKey is the `package.(Type)` key of a class, the form of
@@ -83,4 +82,26 @@ func declaredIn(owner, pkg string) bool {
 		return !strings.Contains(owner, ".")
 	}
 	return strings.HasPrefix(owner, pkg+".")
+}
+
+// constructedTarget requires one candidate on the exact returned owner.
+// A name-only match on another package or a second version is insufficient.
+func constructedTarget(e *callEdge, nodes []graphNode) (graphNode, bool) {
+	if !e.receiverConstructed || e.receiverPackage == "" || e.resolvedReceiverType == "" {
+		return graphNode{}, false
+	}
+	var match graphNode
+	found := false
+	for _, n := range nodes {
+		owner, _, ok := splitFunctionKey(n.Function)
+		if !ok || (owner != e.receiverPackage+"."+e.resolvedReceiverType &&
+			owner != e.receiverPackage+".*"+e.resolvedReceiverType) {
+			continue
+		}
+		if found {
+			return graphNode{}, false
+		}
+		match, found = n, true
+	}
+	return match, found
 }
