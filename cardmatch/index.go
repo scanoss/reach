@@ -916,6 +916,10 @@ type Finding struct {
 	// has none: the cut, not a source, starts it.
 	Source *FlowSource
 
+	// Each is the entry a finding of a card with each reports (values.go);
+	// nil for any other finding.
+	Each *EachEntry `json:",omitempty"`
+
 	// A finding of a card with let or each (values.go): the card's values,
 	// the metadata template they fill, the text of every variable the card
 	// bound, and for a DSL card the card and the call.
@@ -978,6 +982,9 @@ func newFinding(e *Entry, s *Site, groups Groups, h taintHit, fill string, seen 
 		val = &v
 	}
 	key := findingKey(e.RuleID, s, val)
+	if e.vals != nil {
+		key += fmt.Sprintf("\x00%p", e) // each card of a rule reads its own values
+	}
 	if seen[key] {
 		return nil
 	}

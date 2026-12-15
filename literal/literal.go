@@ -4,7 +4,8 @@
 // Package literal reads a source expression as data: a string, number,
 // boolean, null, list or map, nested, in the syntax of its language. A part
 // that is not a literal stays as written (Expr), a bare name as Name, so a
-// caller can resolve it.
+// caller can resolve it, and a call as Call, so a caller can read its
+// arguments.
 package literal
 
 import (
@@ -24,14 +25,22 @@ const (
 	JavaScript = "javascript"
 )
 
-// A value is a string, Number, bool, nil, List, Map, Name or Expr.
+// A value is a string, Number, bool, nil, List, Map, Name, Call or Expr.
 type (
 	// Entry is one element of a list or one key and value of a map, with the
-	// line it is written on.
+	// line and column it is written at (Col is 0 when not known).
 	Entry struct {
 		Key   string
 		Value any
 		Line  int
+		Col   int
+		// KeyExpr is the key as written when it is not a literal (a computed
+		// key); Key is then empty.
+		KeyExpr string
+		// Spread marks another container unpacked in place (`**base`,
+		// `...base`, `*items`): Value is its source, a Map or List once
+		// resolved (Resolve then puts its entries here instead).
+		Spread bool
 	}
 	// List is a list literal's elements in source order (Key is empty).
 	List []Entry
@@ -43,6 +52,13 @@ type (
 	Name string
 	// Expr is an expression that is not a literal, as written.
 	Expr string
+	// Call is a call or construction: its text, its positional arguments
+	// and, in Python, its keyword arguments. It is not a literal.
+	Call struct {
+		Text   string
+		Args   List
+		Kwargs Map
+	}
 )
 
 // maxText bounds the text read: a larger value is not configuration.
@@ -57,12 +73,12 @@ var (
 
 // Parse reads text, one expression of lang, as a value, its entries numbered
 // from line 1. ok is false when text does not parse as one expression.
-func Parse(lang, text string) (v any, ok bool) { return ParseAt(lang, text, 1) }
+func Parse(lang, text string) (v any, ok bool) { return ParseAt(lang, text, 1, 0) }
 
-// ParseAt is Parse for a text that starts on the given line of its file. In
-// a language without a reader, only a quoted string, a number or a boolean
-// reads as a value.
-func ParseAt(lang, text string, line int) (v any, ok bool) {
+// ParseAt is Parse for a text that starts at the given line and column of
+// its file (col 0: not known). In a language without a reader, only a quoted
+// string, a number or a boolean reads as a value.
+func ParseAt(lang, text string, line, col int) (v any, ok bool) {
 	pool := parsers[lang]
 	text = strings.TrimSpace(text)
 	if text == "" || len(text) > maxText {
@@ -88,7 +104,7 @@ func ParseAt(lang, text string, line int) (v any, ok bool) {
 	if stmt.NamedChildCount() != 1 {
 		return nil, false
 	}
-	r := reader{src: src, line: line}
+	r := reader{src: src, line: line, col: col}
 	if lang == Python {
 		return r.python(stmt.NamedChild(0)), true
 	}
@@ -115,10 +131,20 @@ func scalar(text string) (any, bool) {
 type reader struct {
 	src  []byte
 	line int // the line the text starts on
+	col  int // the column it starts at, 0 when not known
 }
 
-// at is the line node n starts on.
-func (r reader) at(n *sitter.Node) int { return r.line + int(n.StartPoint().Row) }
+// entry is an entry of value v written at node n.
+func (r reader) entry(n *sitter.Node, key string, v any) Entry {
+	e := Entry{Key: key, Value: v, Line: r.line + int(n.StartPoint().Row)}
+	switch p := n.StartPoint(); {
+	case p.Row > 0:
+		e.Col = int(p.Column) + 1
+	case r.col > 0:
+		e.Col = r.col + int(p.Column) - 1 // the text is parsed behind one "("
+	}
+	return e
+}
 
 func (r reader) text(n *sitter.Node) string { return n.Content(r.src) }
 
@@ -161,8 +187,14 @@ func (r reader) python(n *sitter.Node) any { //nolint:gocyclo // one case per li
 	case "list", "tuple", "set":
 		out := List{}
 		for i := 0; i < int(n.NamedChildCount()); i++ {
-			if c := n.NamedChild(i); c.Type() != "comment" {
-				out = append(out, Entry{Value: r.python(c), Line: r.at(c)})
+			switch c := n.NamedChild(i); c.Type() {
+			case "comment":
+			case "list_splat":
+				e := r.entry(c, "", r.python(c.NamedChild(0)))
+				e.Spread = true
+				out = append(out, e)
+			default:
+				out = append(out, r.entry(c, "", r.python(c)))
 			}
 		}
 		return out
@@ -170,41 +202,56 @@ func (r reader) python(n *sitter.Node) any { //nolint:gocyclo // one case per li
 		out := Map{}
 		for i := 0; i < int(n.NamedChildCount()); i++ {
 			c := n.NamedChild(i)
-			if c.Type() != "pair" {
-				continue // a comment or **splat
-			}
-			if k, ok := r.key(r.python(c.ChildByFieldName("key"))); ok {
-				out = append(out, Entry{Key: k, Value: r.python(c.ChildByFieldName("value")), Line: r.at(c)})
+			switch c.Type() {
+			case "dictionary_splat":
+				e := r.entry(c, "", r.python(c.NamedChild(0)))
+				e.Spread = true
+				out = append(out, e)
+			case "pair":
+				e := r.entry(c, "", r.python(c.ChildByFieldName("value")))
+				if k, ok := r.key(r.python(c.ChildByFieldName("key"))); ok {
+					e.Key = k
+				} else {
+					e.KeyExpr = r.text(c.ChildByFieldName("key"))
+				}
+				out = append(out, e)
 			}
 		}
 		return out
 	case "call":
-		// dict(a=1, b=[...]) is a dict literal written as a call.
-		if fn := n.ChildByFieldName("function"); fn != nil && r.text(fn) == "dict" {
-			if m, ok := r.pyDictCall(n.ChildByFieldName("arguments")); ok {
-				return m
-			}
+		call, ok := r.pyCall(n)
+		if !ok {
+			break
 		}
+		// dict(a=1, b=[...]) is a dict literal written as a call.
+		if fn := n.ChildByFieldName("function"); r.text(fn) == "dict" && len(call.Args) == 0 {
+			return call.Kwargs
+		}
+		return call
 	}
 	return Expr(r.text(n))
 }
 
-func (r reader) pyDictCall(args *sitter.Node) (Map, bool) {
-	if args == nil {
-		return nil, false
+// pyCall reads a call's arguments; false when it unpacks any (`*a`, `**kw`).
+func (r reader) pyCall(n *sitter.Node) (Call, bool) {
+	args := n.ChildByFieldName("arguments")
+	if args == nil || args.Type() != "argument_list" || n.ChildByFieldName("function") == nil {
+		return Call{}, false
 	}
-	out := Map{}
+	call := Call{Text: r.text(n), Args: List{}, Kwargs: Map{}}
 	for i := 0; i < int(args.NamedChildCount()); i++ {
 		c := args.NamedChild(i)
 		switch c.Type() {
 		case "keyword_argument":
-			out = append(out, Entry{Key: r.text(c.ChildByFieldName("name")), Value: r.python(c.ChildByFieldName("value")), Line: r.at(c)})
+			call.Kwargs = append(call.Kwargs, r.entry(c, r.text(c.ChildByFieldName("name")), r.python(c.ChildByFieldName("value"))))
 		case "comment":
+		case "list_splat", "dictionary_splat":
+			return Call{}, false
 		default:
-			return nil, false
+			call.Args = append(call.Args, r.entry(c, "", r.python(c)))
 		}
 	}
-	return out, true
+	return call, true
 }
 
 // pyString is a Python string literal's value; false for an f-string with
@@ -297,8 +344,14 @@ func (r reader) js(n *sitter.Node) any { //nolint:gocyclo // one case per litera
 	case "array":
 		out := List{}
 		for i := 0; i < int(n.NamedChildCount()); i++ {
-			if c := n.NamedChild(i); c.Type() != "comment" {
-				out = append(out, Entry{Value: r.js(c), Line: r.at(c)})
+			switch c := n.NamedChild(i); c.Type() {
+			case "comment":
+			case "spread_element":
+				e := r.entry(c, "", r.js(c.NamedChild(0)))
+				e.Spread = true
+				out = append(out, e)
+			default:
+				out = append(out, r.entry(c, "", r.js(c)))
 			}
 		}
 		return out
@@ -308,23 +361,42 @@ func (r reader) js(n *sitter.Node) any { //nolint:gocyclo // one case per litera
 			c := n.NamedChild(i)
 			switch c.Type() {
 			case "pair":
+				e := r.entry(c, "", r.js(c.ChildByFieldName("value")))
 				if k, ok := r.jsKey(c.ChildByFieldName("key")); ok {
-					out = append(out, Entry{Key: k, Value: r.js(c.ChildByFieldName("value")), Line: r.at(c)})
+					e.Key = k
+				} else {
+					e.KeyExpr = r.text(c.ChildByFieldName("key"))
 				}
+				out = append(out, e)
 			case "shorthand_property_identifier":
-				out = append(out, Entry{Key: r.text(c), Value: Name(r.text(c)), Line: r.at(c)})
+				out = append(out, r.entry(c, r.text(c), Name(r.text(c))))
+			case "spread_element":
+				e := r.entry(c, "", r.js(c.NamedChild(0)))
+				e.Spread = true
+				out = append(out, e)
+			case "comment":
+			default: // a method or accessor: a key whose value is no data
+				out = append(out, Entry{KeyExpr: r.text(c), Value: Expr(r.text(c)), Line: r.line + int(c.StartPoint().Row)})
 			}
 		}
 		return out
-	case "new_expression":
-		// new URL("...") reads as its string.
-		if c := n.ChildByFieldName("constructor"); c != nil && r.text(c) == "URL" {
-			if args := n.ChildByFieldName("arguments"); args != nil && args.NamedChildCount() == 1 {
-				if s, ok := r.js(args.NamedChild(0)).(string); ok {
-					return s
-				}
+	case "call_expression", "new_expression":
+		args := n.ChildByFieldName("arguments")
+		if args == nil || args.Type() != "arguments" {
+			break
+		}
+		call := Call{Text: r.text(n), Args: List{}}
+		for i := 0; i < int(args.NamedChildCount()); i++ {
+			c := args.NamedChild(i)
+			switch c.Type() {
+			case "comment":
+			case "spread_element":
+				return Expr(r.text(n))
+			default:
+				call.Args = append(call.Args, r.entry(c, "", r.js(c)))
 			}
 		}
+		return call
 	}
 	return Expr(r.text(n))
 }
@@ -401,37 +473,140 @@ func resolveDepth(v any, resolve Resolver, depth int) any {
 		}
 		return Expr(x)
 	case List:
-		out := make(List, len(x))
-		for i, e := range x {
-			out[i] = Entry{Value: resolveDepth(e.Value, resolve, depth), Line: e.Line}
-		}
-		return out
+		return List(resolveEntries(x, resolve, depth, false))
 	case Map:
-		out := make(Map, len(x))
-		for i, e := range x {
-			out[i] = Entry{Key: e.Key, Value: resolveDepth(e.Value, resolve, depth), Line: e.Line}
-		}
-		return out
+		return Map(resolveEntries(x, resolve, depth, true))
+	case Call:
+		x.Args = List(resolveEntries(x.Args, resolve, depth, false))
+		x.Kwargs = Map(resolveEntries(x.Kwargs, resolve, depth, true))
+		return x
 	}
 	return v
 }
 
-// Get is the value of key in map m (the last entry written with it), or the
-// element of list m at index key.
-func Get(m any, key string) (any, bool) {
-	switch x := m.(type) {
-	case Map:
-		for i := len(x) - 1; i >= 0; i-- {
-			if x[i].Key == key {
-				return x[i].Value, true
+// resolveEntries resolves the values of entries; a spread whose source
+// resolves to a container of the same kind gives its entries in its place.
+func resolveEntries(entries []Entry, resolve Resolver, depth int, isMap bool) []Entry {
+	out := make([]Entry, 0, len(entries))
+	for _, e := range entries {
+		e.Value = resolveDepth(e.Value, resolve, depth)
+		if e.Spread {
+			var inner []Entry
+			switch src := e.Value.(type) {
+			case Map:
+				if isMap {
+					inner = src
+				}
+			case List:
+				if !isMap {
+					inner = src
+				}
 			}
+			if inner != nil {
+				out = append(out, inner...)
+				continue
+			}
+			e.Value = Expr(exprText(e.Value))
 		}
+		out = append(out, e)
+	}
+	return out
+}
+
+// exprText is the source text of a value that is not a literal.
+func exprText(v any) string {
+	switch x := v.(type) {
+	case Expr:
+		return string(x)
+	case Name:
+		return string(x)
+	case Call:
+		return x.Text
+	}
+	return ""
+}
+
+// Open reports whether a list or map has a part that is not known: a
+// spread that did not resolve, or a computed key.
+func Open(v any) bool {
+	var entries []Entry
+	switch x := v.(type) {
+	case Map:
+		entries = x
 	case List:
-		if i, err := strconv.Atoi(key); err == nil && i >= 0 && i < len(x) {
-			return x[i].Value, true
+		entries = x
+	}
+	for _, e := range entries {
+		if e.Spread || e.KeyExpr != "" {
+			return true
 		}
 	}
-	return nil, false
+	return false
+}
+
+// How Lookup found a key.
+const (
+	Missing = iota // m has no such key
+	Found          // m holds the key
+	Maybe          // a part of m that is not known may hold it
+)
+
+// Lookup is the value at key of m: a map's value (the last entry written
+// with the key), a list's element at that index, a call's positional
+// argument at that index or its keyword argument of that name. A key that a
+// part of m that is not known may hold (a spread, a computed key written
+// after it, or anywhere when the key is not written) is Maybe, and its value
+// that part's text, as an Expr.
+func Lookup(m any, key string) (any, int) {
+	switch x := m.(type) {
+	case Map:
+		var open any
+		for i := len(x) - 1; i >= 0; i-- {
+			switch e := x[i]; {
+			case e.Spread:
+				if open == nil {
+					open = Expr(exprText(e.Value))
+				}
+			case e.KeyExpr != "":
+				if open == nil {
+					open = Expr(e.KeyExpr)
+				}
+			case e.Key == key:
+				if open != nil {
+					return open, Maybe // written, then maybe written over
+				}
+				return e.Value, Found
+			}
+		}
+		if open != nil {
+			return open, Maybe
+		}
+	case List:
+		i, err := strconv.Atoi(key)
+		if err != nil || i < 0 {
+			return nil, Missing
+		}
+		for j, e := range x {
+			if e.Spread {
+				return Expr(exprText(e.Value)), Maybe // the indexes from here on are not known
+			}
+			if j == i {
+				return e.Value, Found
+			}
+		}
+	case Call:
+		if _, err := strconv.Atoi(key); err == nil {
+			return Lookup(x.Args, key)
+		}
+		return Lookup(x.Kwargs, key)
+	}
+	return nil, Missing
+}
+
+// Get is Lookup's value, ok when the key is Found or Maybe.
+func Get(m any, key string) (any, bool) {
+	v, how := Lookup(m, key)
+	return v, how != Missing
 }
 
 // ExprKey is the key of the one-entry map Plain writes an expression as.
@@ -439,13 +614,21 @@ const ExprKey = "$expr"
 
 // Plain is v as plain data: a Map as map[string]any, a List as []any, a
 // Number as int64 or float64, and a part that is not a literal as
-// {"$expr": <text>}.
+// {"$expr": <text>}. A map with a part that is not known (Open) holds that
+// part's text under "$expr".
 func Plain(v any) any {
 	switch x := v.(type) {
 	case Map:
 		out := make(map[string]any, len(x))
 		for _, e := range x {
-			out[e.Key] = Plain(e.Value)
+			switch {
+			case e.Spread:
+				out[ExprKey] = exprText(e.Value)
+			case e.KeyExpr != "":
+				out[ExprKey] = e.KeyExpr
+			default:
+				out[e.Key] = Plain(e.Value)
+			}
 		}
 		return out
 	case List:
@@ -454,6 +637,8 @@ func Plain(v any) any {
 			out[i] = Plain(e.Value)
 		}
 		return out
+	case Call:
+		return map[string]any{ExprKey: x.Text}
 	case Number:
 		if n, err := strconv.ParseInt(string(x), 0, 64); err == nil {
 			return n
@@ -470,12 +655,15 @@ func Plain(v any) any {
 	return v
 }
 
-// IsLiteral reports whether v is a literal: not a name or an expression,
-// whatever its parts are.
+// IsLiteral reports whether v is a literal: not a name, a call or an
+// expression, whatever its parts are.
 func IsLiteral(v any) bool {
 	switch v.(type) {
-	case Name, Expr:
+	case Name, Expr, Call:
 		return false
 	}
 	return true
 }
+
+// Text is the source text of a value that is not a literal, "" for one that is.
+func Text(v any) string { return exprText(v) }

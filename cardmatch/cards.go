@@ -1618,6 +1618,9 @@ func matchCards(cards []*Card, fr *Frag) []*Finding { //nolint:funlen,gocognit,g
 			pos = fr.CastList[atoi(at)] // a cast card reports the cast
 		}
 		key := findingKey(c.Rule, pos, nil)
+		if c.vals != nil {
+			key += fmt.Sprintf("\x00%p", c) // each card of a rule reads its own values
+		}
 		if seen[key] {
 			return
 		}

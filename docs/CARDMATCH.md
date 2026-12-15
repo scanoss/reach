@@ -199,11 +199,12 @@ of the ruleset, `scanoss-cards/3` files included. A ruleset of
 
 A card may read the values it binds as data instead of text. `let` names a
 part of a bound value, `each` reports one finding per entry of a map or
-list, and the rule's metadata takes the values typed. The keys go beside a
-DSL card's `match:`, a site card's `site:` or a `javascript:` formula; a
-`first_of` alternative may hold its own, in place of the card's. They need
-no format of their own: a reader that does not know them refuses the card
-as it refuses any unknown key, and skips it under `SkipBadCards`.
+list, and the rule's metadata takes the values typed. The keys go at the top
+of a card, beside a DSL card's `match:`, a site card's `site:` or a
+`javascript:` formula, never inside a `first_of` alternative. They belong to
+no format: a `scanoss-cards/3` file takes them as a `scanoss-cards/4` file
+does, and a reader that does not know them refuses the card as it refuses
+any unknown key (and skips it under `SkipBadCards`).
 
 ```yaml
 rules:
@@ -215,35 +216,81 @@ cards:
 - rule: acme.pool
   match: {call: [acme.Pool], args: {'0|workers': {bind: WORKERS}}}
   each: {in: WORKERS, key: NAME, value: W}
-  let: {COMMAND: W.command, ARGS: W.args, URL: [W.url, W.endpoint]}
+  let: {COMMAND: W.command, ARGS: W.args, URL: [W.url.0, W.url, W.endpoint]}
 ```
 
 | Key | Meaning |
 |---|---|
-| `let` | A map of variable to path, or to a list of paths: the first that exists and holds a value wins. A path is a variable followed by dotted keys; a number indexes a list (`W.args.0`). The variable is one the card bound (`bind`, a metavariable, a regex group), the `key` or `value` of `each`, or an earlier `let` variable. |
-| `each` | `{in: <path or list of paths>, key: <VAR>, value: <VAR>}`. One finding per entry of the map (`key` and `value`) or element of the list (`value` only) that `in` holds, reported at the entry's line; `let` is read per entry. When `in` is not a literal map or list, or is empty, the card reports once, at the call, with no `key` or `value`. `key` and `value` are optional. |
+| `let` | A map of variable to path, or to a list of paths: the first that exists wins. A path is a variable followed by dotted steps: a key of a map, an index of a list (`W.args.0`), or an argument of a call, by position or keyword (`W.url.0` reads `"u"` of `Endpoint("u")`, `W.command` the keyword of `acme.Worker(command=...)`). The variable is one the card bound (`bind`, a metavariable, a regex group), the `key` or `value` of `each`, or an earlier `let` variable. |
+| `each` | `{in: <path or list of paths>, key: <VAR>, value: <VAR>}`. One finding per entry of the map or list that `in` holds, reported where the entry is written. `key` and `value` are optional. |
 
-A value is read as data when it is a literal or resolves to one: a string,
-number, boolean, list or map written at the call, a name the file assigns
-such a literal (the last assignment before the call in the same function,
-else the module's), and in Python a dict the call unpacks
-(`acme.Worker(**OPTS)` fills the keyword arguments the card binds and the
-call does not write). Names inside a literal resolve the same way. Lists and
-maps are read in Python and JavaScript/TypeScript; other languages read
-quoted strings, numbers and booleans only. Resolving names needs a graph
-built with `callgraph.WithValueBindings(true)`; without it only values
-written at the call are read.
+**Paths.** A path that exists is the value even when what it holds is not a
+literal: the variable then has only its source text (`$VAR.expr`), and the
+paths after it are not tried. A path does not exist when a step is not in
+the map, list or call, or when the value is none of those. A path may carry
+a condition, `{var: <path>, string: true, regex: '<re>'}`: it exists only
+when its value is a string literal and, with `regex`, one the expression
+matches from its start (RE2 syntax).
+
+**Entries.** With `key`, `each` reads a map entry by entry (`key`, `value`)
+and a list element by element (`value` only). Without `key` it reads
+elements: a list gives one finding per element, and any other value is the
+one element (a single map is one finding, not one per field). An empty
+literal map or list gives no finding. A value that is no literal map or
+list, or one of more than 256 entries, gives one finding at the call with
+no `key` and no `value`, so the card can report its text. Each finding of an
+entry carries it (`Finding.Each`: the key, or the index) and its column, so
+two entries on one line are two findings.
+
+**What reads as data.** A string, number, boolean, list or map written at
+the call; in Python, a dict the call unpacks (`acme.Worker(**OPTS)` fills
+the keyword arguments the card binds and the call does not write); and a
+name the file assigns such a literal, when nothing else can have written it
+by the call:
+
+- in the call's own function (or the module's top level): the last
+  assignment before the call, unless it is in a branch, loop or `try` the
+  call is outside of, something wrote into the value since (`x[k] = v`,
+  `x.append(v)`, `x.push(v)`, `x += v`, `del`, `Object.assign(x, ...)`), or
+  a loop around the call assigns it again;
+- a module's name read from a function, or a variable of an enclosing
+  function: only when the name has one assignment, outside any branch, and
+  nothing in the file writes into it or declares it `global`;
+- a parameter, a loop variable, an import, a `with`/`except`/`catch` target
+  or any assignment of something else makes the name unknown.
+
+A value passed to another function that changes it is not seen. Names
+inside a literal resolve the same way. A spread or unpacking (`{**BASE}`,
+`{...base}`, `[...items]`) whose source resolves gives its entries in place.
+One that does not, and a computed key, leave the map or list open: `each`
+reports its known entries and one finding for the open part (no `key`, the
+part's text as `value`), a key the open part may hold reads as that part's
+text, and in a list of paths a path that exists for sure wins over one that
+only may. A call is not a literal, but a path can step into its arguments.
+Lists and maps are read in Python and JavaScript/TypeScript; other languages
+read quoted strings, numbers and booleans only. Resolving names needs a
+graph built with `callgraph.WithValueBindings(true)`; without it only values
+written at the call are read. A named regex group is always the string it
+matched, never read as code.
 
 In the metadata of a card that has `let` or `each`:
 
 - `$VAR` of a `let` or `each` variable is its value, typed: a list stays a
-  list, a map a map. A part of a list or map that is not a literal is
-  `{"$expr": "<text>"}`.
+  list, a map a map. A part of a list that is not a literal is
+  `{"$expr": "<text>"}`, and an open map holds its open part's text under
+  `"$expr"`.
 - `$VAR.expr` is the source text of a variable whose value did **not**
-  resolve to a literal; it works on any variable the card bound.
+  resolve to a literal; it works on any variable the card bound, and on the
+  `key` of `each` for a key that is not a literal.
 - A field whose variable has no value is left out.
 - `$VAR` of a variable the card only bound keeps its meaning: the text as
-  written. A card without `let` or `each` is filled exactly as before.
+  written. A card without `let` or `each` is filled exactly as before. A
+  `let` or `each` variable may not reuse a name the card binds, so `$VAR`
+  never changes meaning within a card.
+
+Two cards of one rule that both match a call each report what they read;
+write them as `first_of` alternatives, or with patterns that cannot both
+match, when one finding is wanted.
 
 ### Load errors
 
@@ -256,7 +303,9 @@ the card:
 - a formula card on a taint rule;
 - a formula card the compiler cannot compile, with the compiler's reason;
 - a formula card with any other key (`with`, `not_in`, `lossy`, ...);
-- a `let` path or variable name, or an `each` key, the reader cannot read.
+- a `let` path, condition or variable name, or an `each` key, the reader
+  cannot read; a `let` or `each` variable that reuses a name the card binds;
+  `let` or `each` inside a `first_of` alternative.
 
 ## Parallel card loading
 

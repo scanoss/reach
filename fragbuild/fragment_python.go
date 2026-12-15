@@ -137,7 +137,10 @@ func BuildGraphFragmentValueBindings(ctx *Context) map[string][]graphfrag.GraphF
 		file := NormalizeExportPath(ctx, path).FilePath
 		entries := make([]graphfrag.GraphFragmentValueBinding, len(bindings))
 		for i, b := range bindings {
-			entries[i] = graphfrag.GraphFragmentValueBinding{Name: b.Name, Line: b.Line, CallerKey: b.CallerKey, Text: b.Text}
+			entries[i] = graphfrag.GraphFragmentValueBinding{
+				Name: b.Name, Line: b.Line, Col: b.Col, CallerKey: b.CallerKey, Text: b.Text, Kind: b.Kind,
+				FuncStart: b.FuncStart, FuncEnd: b.FuncEnd, BlockEnd: b.BlockEnd, LoopStart: b.LoopStart, LoopEnd: b.LoopEnd,
+			}
 		}
 		out[file] = entries
 	}

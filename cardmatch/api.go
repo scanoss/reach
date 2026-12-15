@@ -194,21 +194,30 @@ func dropRepeats(found []*Finding) []*Finding {
 	seen := make(map[string]bool, len(found))
 	out := found[:0]
 	for _, f := range found {
-		var b strings.Builder
-		fmt.Fprintf(&b, "%s\x00%s\x00%d:%v\x00%d:%v\x00", f.RuleID, f.File, f.Line, f.LineOK, f.Col, f.ColOK)
-		if f.Value != nil {
-			b.WriteString("v" + *f.Value)
-		}
-		b.WriteString("\x00" + jsonValue(f.Metadata))
-		if f.Flow != nil {
-			b.WriteString("\x00" + f.Caller) // a cross-file flow per outermost function
-		}
-		if key := b.String(); !seen[key] {
+		if key := repeatKey(f); !seen[key] {
 			seen[key] = true
 			out = append(out, f)
 		}
 	}
 	return out
+}
+
+// repeatKey is what makes two findings the same one: rule, position, value,
+// metadata and, for an entry of a card's each, the entry.
+func repeatKey(f *Finding) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s\x00%s\x00%d:%v\x00%d:%v\x00", f.RuleID, f.File, f.Line, f.LineOK, f.Col, f.ColOK)
+	if f.Value != nil {
+		b.WriteString("v" + *f.Value)
+	}
+	b.WriteString("\x00" + jsonValue(f.Metadata))
+	if f.Flow != nil {
+		b.WriteString("\x00" + f.Caller) // a cross-file flow per outermost function
+	}
+	if f.Each != nil {
+		fmt.Fprintf(&b, "\x00%d\x00%s", f.Each.Index, f.Each.Key)
+	}
+	return b.String()
 }
 
 // MetadataFields returns a finding's filled rule metadata (Options.MetadataKey) as a map.

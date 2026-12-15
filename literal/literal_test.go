@@ -20,7 +20,8 @@ func TestParsePython(t *testing.T) {
 		{`r"\d"`, `\d`},
 		{`f"x{y}"`, Expr(`f"x{y}"`)},
 		{`{"math": {"command": "python", "args": [ARG, 1, -2.5, True, None]}, **rest}`,
-			map[string]any{"math": map[string]any{"command": "python", "args": []any{Name("ARG"), Number("1"), Number("-2.5"), true, nil}}}},
+			map[string]any{"math": map[string]any{"command": "python", "args": []any{Name("ARG"), Number("1"), Number("-2.5"), true, nil}}, "...": Name("rest")}},
+		{`Spec("a", mode=[1])`, Call{Text: `Spec("a", mode=[1])`, Args: List{{Value: "a", Line: 1}}, Kwargs: Map{{Key: "mode", Value: List{{Value: Number("1"), Line: 1}}, Line: 1}}}},
 		{"{\n  'url': os.environ['U'],  # comment\n}", map[string]any{"url": Expr("os.environ['U']")}},
 		{`dict(command="uvx", args=["x"])`, map[string]any{"command": "uvx", "args": []any{"x"}}},
 		{`ARGS`, Name("ARGS")},
@@ -38,12 +39,10 @@ func TestParseJavaScript(t *testing.T) {
 		want any
 	}{
 		{`{ command: "npx", args: ['-y', ` + "`pkg`" + `], env: { ...process.env }, ARGS }`,
-			map[string]any{"command": "npx", "args": []any{"-y", "pkg"}, "env": map[string]any{}, "ARGS": Name("ARGS")}},
+			map[string]any{"command": "npx", "args": []any{"-y", "pkg"}, "env": map[string]any{"...": Expr("process.env")}, "ARGS": Name("ARGS")}},
 		{`["a", x.y] as const`, []any{"a", Expr("x.y")}},
 		{"`a${b}`", Expr("`a${b}`")},
 		{`{ "quoted-key": 1, 2: null, u: undefined }`, map[string]any{"quoted-key": Number("1"), "2": nil, "u": nil}},
-		{`new URL("http://x")`, "http://x"},
-		{`new URL(base)`, Expr(`new URL(base)`)},
 	} {
 		got, ok := Parse(JavaScript, tc.text)
 		if got = plain(got); !ok || !reflect.DeepEqual(got, tc.want) {
@@ -58,6 +57,9 @@ func plain(v any) any {
 	case Map:
 		out := map[string]any{}
 		for _, e := range x {
+			if e.Spread {
+				e.Key = "..."
+			}
 			out[e.Key] = plain(e.Value)
 		}
 		return out
@@ -85,7 +87,7 @@ func TestResolve(t *testing.T) {
 
 // Entries keep their order and the line they are written on; Plain gives data.
 func TestLinesAndPlain(t *testing.T) {
-	v, ok := ParseAt(Python, "{\n  'b': [1,\n    x],\n  'a': 2.5,\n}", 10)
+	v, ok := ParseAt(Python, "{\n  'b': [1,\n    x],\n  'a': 2.5,\n}", 10, 0)
 	m, isMap := v.(Map)
 	if !ok || !isMap || len(m) != 2 || m[0].Key != "b" || m[0].Line != 11 || m[1].Key != "a" || m[1].Line != 13 {
 		t.Fatalf("ParseAt = %#v", v)
@@ -102,6 +104,39 @@ func TestLinesAndPlain(t *testing.T) {
 	}
 	if got, ok := Get(m[0].Value, "0"); !ok || got != Number("1") {
 		t.Errorf("Get 0 = %#v, %v", got, ok)
+	}
+}
+
+// A spread that resolves gives its entries; one that does not leaves the
+// container open, and a key it may hold is Maybe.
+func TestOpenContainers(t *testing.T) {
+	v, _ := Parse(JavaScript, `{ a: 1, ...BASE, ...rest, b: 2, [k]: 3, c: new URL("u", base) }`)
+	v = Resolve(v, func(n string) (any, bool) {
+		if n == "BASE" {
+			return Map{{Key: "z", Value: "base"}}, true
+		}
+		return nil, false
+	})
+	if !Open(v) {
+		t.Fatalf("Open(%#v) = false", v)
+	}
+	for key, want := range map[string]struct {
+		v   any
+		how int
+	}{
+		"z": {Expr("[k]"), Maybe}, "a": {Expr("[k]"), Maybe}, "b": {Expr("[k]"), Maybe}, "nope": {Expr("[k]"), Maybe},
+	} {
+		if got, how := Lookup(v, key); got != want.v || how != want.how {
+			t.Errorf("Lookup %s = %#v, %d; want %#v, %d", key, got, how, want.v, want.how)
+		}
+	}
+	c, how := Lookup(v, "c")
+	if first, _ := Get(c, "0"); how != Found || first != "u" || IsLiteral(c) || Text(c) != `new URL("u", base)` {
+		t.Errorf("Lookup c = %#v, %d", c, how)
+	}
+	plain := Plain(v).(map[string]any)
+	if plain["z"] != "base" || plain[ExprKey] == nil {
+		t.Errorf("Plain = %#v", plain)
 	}
 }
 

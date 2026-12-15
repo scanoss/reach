@@ -23,17 +23,29 @@ const (
 	keyEach = "each"
 	// exprSuffix after a metadata variable asks for its source text.
 	exprSuffix = ".expr"
+	// maxEachEntries bounds the findings one call expands to: a larger map
+	// or list is data, and the card reports once, as for a value it cannot read.
+	maxEachEntries = 256
 )
 
 var (
-	eachKeys    = setOf("in", "key", "value")
-	valueVarRx  = regexp.MustCompile(`^[A-Za-z_]\w*$`)
-	valuePathRx = regexp.MustCompile(`^[A-Za-z_]\w*(\.[\w-]+)*$`)
-	valueRefRx  = regexp.MustCompile(`\$([A-Za-z_]\w*)(\.expr\b)?`)
+	eachKeys     = setOf("in", "key", "value")
+	letValueKeys = setOf("var", "string", "regex")
+	valueVarRx   = regexp.MustCompile(`^[A-Za-z_]\w*$`)
+	valuePathRx  = regexp.MustCompile(`^[A-Za-z_]\w*(\.[\w-]+)*$`)
+	valueRefRx   = regexp.MustCompile(`\$([A-Za-z_]\w*)(\.expr\b)?`)
+	regexGroupRx = regexp.MustCompile(`\(\?P?<([A-Za-z_]\w*)>`)
+	metavarRx    = regexp.MustCompile(`\$([A-Za-z_]\w*)`)
 )
 
-// valuePath is a variable followed by the keys or list indexes to follow.
-type valuePath []string
+// valuePath is a variable followed by the keys, list indexes or call
+// arguments to follow. A path with a condition holds only for a string
+// literal (isString) that matches rx.
+type valuePath struct {
+	steps    []string
+	isString bool
+	rx       *regexp.Regexp
+}
 
 // letVar is one let entry: the first of its paths that exists is its value.
 type letVar struct {
@@ -48,6 +60,7 @@ type valueSpec struct {
 	key, val string
 	let      []letVar
 	vars     map[string]bool // the variables let and each define
+	groups   map[string]bool // the card's named regex groups: their values are strings
 }
 
 // loadValueSpec reads the let and each keys of card c; nil when it has neither.
@@ -55,7 +68,7 @@ func loadValueSpec(c *OMap) (*valueSpec, error) {
 	if !c.Has(keyLet) && !c.Has(keyEach) {
 		return nil, nil
 	}
-	vs := &valueSpec{vars: map[string]bool{}}
+	vs := &valueSpec{vars: map[string]bool{}, groups: map[string]bool{}}
 	if e, has := c.Get(keyEach); has {
 		m, ok := e.(*OMap)
 		if !ok {
@@ -104,18 +117,84 @@ func loadValueSpec(c *OMap) (*valueSpec, error) {
 			vs.vars[name] = true
 		}
 	}
+	bound := map[string]bool{}
+	for i, k := range c.Keys {
+		switch ks, _ := k.(string); ks {
+		case keyLet, keyEach, "rule", "note", "metadata", "lossy":
+		default:
+			cardNames(c.Vals[i], bound, vs.groups)
+		}
+	}
+	for _, name := range sortedKeys(vs.vars) {
+		if bound[name] || vs.groups[name] {
+			return nil, fmt.Errorf("%s names a variable the card already binds: $%s would change meaning", name, name)
+		}
+	}
 	return vs, nil
 }
 
-// valuePaths reads a path or a non-empty list of paths.
+// cardNames collects the variables the patterns under v bind (bind, var,
+// bind_method, the metavariables of a pattern) and the named groups of their
+// regexes. A site's callee binds no variable.
+func cardNames(v any, bound, groups map[string]bool) {
+	switch x := v.(type) {
+	case *OMap:
+		for i, k := range x.Keys {
+			ks, _ := k.(string)
+			if ks == "callee" {
+				continue
+			}
+			if s, isStr := x.Vals[i].(string); isStr && (ks == "bind" || ks == "var" || ks == "bind_method") {
+				bound[strings.TrimLeft(s, "$")] = true
+			}
+			cardNames(x.Vals[i], bound, groups)
+		}
+	case []any:
+		for _, e := range x {
+			cardNames(e, bound, groups)
+		}
+	case string:
+		for _, m := range regexGroupRx.FindAllStringSubmatch(x, -1) {
+			groups[m[1]] = true
+		}
+		for _, m := range metavarRx.FindAllStringSubmatch(x, -1) {
+			bound[m[1]] = true
+		}
+	}
+}
+
+// valuePaths reads a path, a path with a condition ({var: <path>, string:
+// true, regex: <re>}) or a non-empty list of them.
 func valuePaths(v any) ([]valuePath, error) {
 	var out []valuePath
 	for _, x := range asList(v) {
-		s, _ := x.(string)
-		if !valuePathRx.MatchString(s) {
+		p := valuePath{}
+		s, isStr := x.(string)
+		if m, isMap := x.(*OMap); isMap {
+			if unk := unknownKeys(m, letValueKeys); len(unk) > 0 {
+				return nil, fmt.Errorf("unknown keys %v", unk)
+			}
+			s, isStr = m.GetOr("var").(string)
+			if str, has := m.Get("string"); has {
+				if str != any(true) {
+					return nil, fmt.Errorf("string %s, want true", pyRepr(str))
+				}
+				p.isString = true
+			}
+			if rx, has := m.Get("regex"); has {
+				text, _ := rx.(string)
+				re, err := regexp.Compile("^(?:" + text + ")")
+				if text == "" || err != nil {
+					return nil, fmt.Errorf("regex %s does not compile", pyRepr(rx))
+				}
+				p.rx, p.isString = re, true
+			}
+		}
+		if !isStr || !valuePathRx.MatchString(s) {
 			return nil, fmt.Errorf("%s is not a path (VAR or VAR.key.key)", pyRepr(x))
 		}
-		out = append(out, strings.Split(s, "."))
+		p.steps = strings.Split(s, ".")
+		out = append(out, p)
 	}
 	if len(out) == 0 {
 		return nil, fmt.Errorf("no path")
@@ -123,7 +202,8 @@ func valuePaths(v any) ([]valuePath, error) {
 	return out, nil
 }
 
-// cell is a variable's value: a literal read as data, else its source text.
+// cell is a variable's value: v as data when it is a literal (lit), else its
+// source text; v is then what was read of it (a call can still be followed).
 type cell struct {
 	v    any
 	lit  bool
@@ -131,63 +211,151 @@ type cell struct {
 }
 
 func cellOf(v any) cell {
-	switch x := v.(type) {
-	case literal.Expr:
-		return cell{expr: string(x)}
-	case literal.Name:
-		return cell{expr: string(x)}
+	if literal.IsLiteral(v) {
+		return cell{v: v, lit: true}
 	}
-	return cell{v: v, lit: true}
+	return cell{v: v, expr: literal.Text(v)}
 }
-
-// has: the cell holds a value, as data or as text.
-func (c cell) has() bool { return c.lit && c.v != nil || c.expr != "" }
 
 // valueScope reads the values bound at one call.
 type valueScope struct {
+	spec     *valueSpec
 	lang     string
 	bindings []graphfrag.GraphFragmentValueBinding
-	caller   string
-	line     int
-	bound    map[string]string
-	cells    map[string]cell
+	// callerStart and callerEnd are the lines of the innermost function or
+	// class body the call is in; 0 for a module's top-level code.
+	callerStart, callerEnd int
+	line                   int
+	bound                  map[string]string
+	cells                  map[string]cell
 }
 
 // read is text, written at the call, as a cell: parsed as a literal, its
-// names resolved to the literals they were last assigned.
+// names resolved to the literals they hold.
 func (x *valueScope) read(text string) cell {
 	text = strings.TrimSpace(text)
-	v, ok := literal.ParseAt(x.lang, text, x.lineOf(text))
+	line, col := x.at(text)
+	v, ok := literal.ParseAt(x.lang, text, line, col)
 	if !ok {
 		return cell{expr: text}
 	}
-	return cellOf(literal.Resolve(v, bindingResolver(x.bindings, x.lang, x.caller, x.line)))
+	return cellOf(literal.Resolve(v, x.resolve))
 }
 
-// lineOf is the line text starts on: inside the first literal argument
-// recorded from the call's line on that holds it, else the call's line.
-func (x *valueScope) lineOf(text string) int {
-	if !strings.Contains(text, "\n") {
-		return x.line
-	}
+// at is where text starts: inside the first literal argument recorded from
+// the call's line on that holds it, else on the call's line.
+func (x *valueScope) at(text string) (line, col int) {
 	best := -1
 	for i := range x.bindings {
 		b := &x.bindings[i]
-		if b.Name != "" || b.Line < x.line || (best >= 0 && b.Line >= best) {
+		if b.Name != "" || b.Kind != "" || b.Line < x.line || (best >= 0 && b.Line >= best) {
 			continue
 		}
 		if at := strings.Index(b.Text, text); at >= 0 {
-			best = b.Line + strings.Count(b.Text[:at], "\n")
+			before := b.Text[:at]
+			best = b.Line + strings.Count(before, "\n")
+			if nl := strings.LastIndex(before, "\n"); nl >= 0 {
+				col = at - nl
+			} else {
+				col = b.Col + at
+			}
 		}
 	}
 	if best < 0 {
-		return x.line
+		return x.line, 0
 	}
-	return best
+	return best, col
 }
 
+// resolve is the literal a name used at the call holds. It is known only
+// when nothing else can have written the name by then:
+//   - a name the call's own function assigns: the last assignment before the
+//     call, when that is a literal, is not in a branch or loop the call is
+//     outside of, and nothing wrote into it since or assigns it later in a
+//     loop around the call;
+//   - a name an enclosing function assigns (a closure variable), and a
+//     module's name read from a function: its one assignment, a literal
+//     outside any branch, that nothing in the file writes into;
+//   - a parameter, a loop variable, an import or any other binding of the
+//     name is an assignment that is no literal.
+func (x *valueScope) resolve(name string) (any, bool) {
+	var scope []*graphfrag.GraphFragmentValueBinding // the writes in the innermost scope that binds the name
+	start, end := -1, 0
+	for i := range x.bindings {
+		b := &x.bindings[i]
+		if b.Name != name || b.Kind != "" {
+			continue
+		}
+		if b.FuncStart != 0 && (x.line < b.FuncStart || x.line > b.FuncEnd) {
+			continue // another function's
+		}
+		if b.FuncStart > start {
+			start, end, scope = b.FuncStart, b.FuncEnd, nil
+		}
+		if b.FuncStart == start {
+			scope = append(scope, b)
+		}
+	}
+	if len(scope) == 0 {
+		return nil, false
+	}
+	var writes []*graphfrag.GraphFragmentValueBinding // what else writes the name in that scope
+	for i := range x.bindings {
+		b := &x.bindings[i]
+		if b.Name != name || b.Kind == "" || b.Kind == graphfragValueScope {
+			continue
+		}
+		if b.Kind == graphfragValueOuter && start == 0 {
+			return nil, false // a function declares the module's name global
+		}
+		if start == 0 || (b.Line >= start && b.Line <= end) {
+			writes = append(writes, b)
+		}
+	}
+	var last *graphfrag.GraphFragmentValueBinding
+	if start == x.callerStart && end == x.callerEnd {
+		// The call's own scope: statements run in order.
+		for _, b := range scope {
+			if b.Line <= x.line && (last == nil || b.Line >= last.Line) {
+				last = b
+			}
+			if b.Line > x.line && b.LoopStart != 0 && b.LoopStart <= x.line && x.line <= b.LoopEnd {
+				return nil, false // assigned again before the loop comes back to the call
+			}
+		}
+		if last == nil {
+			return nil, false
+		}
+		for _, w := range writes {
+			inFunc := w.FuncStart != start // a function of the scope may run at any time
+			if inFunc || (w.Line >= last.Line && w.Line <= x.line) || (w.LoopStart != 0 && w.LoopStart <= x.line && x.line <= w.LoopEnd) {
+				return nil, false
+			}
+		}
+		if last.BlockEnd != 0 && x.line > last.BlockEnd {
+			return nil, false
+		}
+	} else {
+		// Read from a function called at some other time: one assignment, never written.
+		if len(scope) != 1 || len(writes) > 0 || scope[0].BlockEnd != 0 || scope[0].Line > x.line && start != 0 {
+			return nil, false
+		}
+		last = scope[0]
+	}
+	if last.Text == "" {
+		return nil, false
+	}
+	return literal.ParseAt(x.lang, last.Text, last.Line, last.Col)
+}
+
+// callgraph.ValueOuter and ValueScope as the fragment writes them.
+const (
+	graphfragValueOuter = "outer"
+	graphfragValueScope = "scope"
+)
+
 // lookup is the cell of a variable: one let or each defined, else the bound
-// variable's text read as a value.
+// variable's text read as a value. A named regex group is a string.
 func (x *valueScope) lookup(name string) (cell, bool) {
 	if c, ok := x.cells[name]; ok {
 		return c, true
@@ -196,60 +364,102 @@ func (x *valueScope) lookup(name string) (cell, bool) {
 	if !ok || text == "" || text == pyNone {
 		return cell{}, false
 	}
-	c := x.read(text)
+	c := cell{v: text, lit: true}
+	if !x.spec.groups[name] {
+		c = x.read(text)
+	}
 	x.cells[name] = c
 	return c, true
 }
 
-// follow is the cell at path, ok when every key of it exists.
-func (x *valueScope) follow(p valuePath) (cell, bool) {
-	c, ok := x.lookup(p[0])
-	for _, key := range p[1:] {
-		if !ok || !c.lit {
-			return cell{}, false
+// follow is the cell at path p and how it was found: literal.Found when
+// every step of it exists and its condition holds, literal.Maybe when a step
+// may exist in a part of a map or list that is not known.
+func (x *valueScope) follow(p valuePath) (cell, int) {
+	c, ok := x.lookup(p.steps[0])
+	if !ok {
+		return cell{}, literal.Missing
+	}
+	how := literal.Found
+	for _, key := range p.steps[1:] {
+		v, step := literal.Lookup(c.v, key)
+		if step == literal.Missing {
+			return cell{}, literal.Missing
 		}
-		var v any
-		if v, ok = literal.Get(c.v, key); ok {
-			c = cellOf(v)
+		if step == literal.Maybe {
+			how = literal.Maybe
+		}
+		c = cellOf(v)
+	}
+	if p.isString {
+		if s, isStr := c.v.(string); !c.lit || !isStr || (p.rx != nil && !p.rx.MatchString(s)) {
+			return cell{}, literal.Missing
 		}
 	}
-	return c, ok
+	return c, how
 }
 
-// first is the first of paths that exists and holds a value.
+// first is the first of paths that exists, else the first that may. One
+// that exists and is no literal is the value: its text is what the card
+// reports.
 func (x *valueScope) first(paths []valuePath) (cell, bool) {
+	var maybe *cell
 	for _, p := range paths {
-		if c, ok := x.follow(p); ok && c.has() {
+		switch c, how := x.follow(p); {
+		case how == literal.Found:
 			return c, true
+		case how == literal.Maybe && maybe == nil:
+			maybe = &c
 		}
+	}
+	if maybe != nil {
+		return *maybe, true
 	}
 	return cell{}, false
 }
 
 // valueRow is one finding of a card: the cells of its variables and, for an
-// entry of each, the entry's line.
+// entry of each, the entry.
 type valueRow struct {
-	cells map[string]cell
-	line  int
+	cells     map[string]cell
+	entry     *EachEntry
+	line, col int
 }
 
-// rows evaluates the card at scope x: one row per entry of each.in when it is
-// a map or list with entries, else one row.
+// EachEntry is the entry of a card's each that a finding reports: its key
+// in the map (as written when it is no literal), or its index in the list.
+type EachEntry struct {
+	Key   string `json:"key,omitempty"`
+	Index int    `json:"index"`
+}
+
+// rows evaluates the card at scope x. With each: one row per entry of the
+// map or list each.in holds, none when that is empty, and one row with no
+// entry when it is no literal map or list, or is larger than
+// maxEachEntries. Without a key variable, each reads a value that is not a
+// list as the one element.
 func (vs *valueSpec) rows(x *valueScope) []valueRow {
 	base := x.cells
-	one := func(key *cell, val *literal.Entry) valueRow {
+	one := func(key *cell, e *literal.Entry, idx int) valueRow {
 		x.cells = make(map[string]cell, len(base)+len(vs.vars))
 		for k, c := range base {
 			x.cells[k] = c
 		}
 		row := valueRow{cells: x.cells}
-		if val != nil {
-			row.line = val.Line
+		if e != nil {
 			if key != nil && vs.key != "" {
 				x.cells[vs.key] = *key
 			}
 			if vs.val != "" {
-				x.cells[vs.val] = cellOf(val.Value)
+				x.cells[vs.val] = cellOf(e.Value)
+			}
+			if idx >= 0 {
+				row.line, row.col, row.entry = e.Line, e.Col, &EachEntry{Index: idx}
+				if key != nil {
+					if row.entry.Key = key.expr; key.lit {
+						row.entry.Key, _ = key.v.(string)
+					}
+				}
 			}
 		}
 		for _, l := range vs.let {
@@ -261,29 +471,50 @@ func (vs *valueSpec) rows(x *valueScope) []valueRow {
 		}
 		return row
 	}
-	var out []valueRow
-	if vs.each {
-		if in, ok := x.first(vs.in); ok && in.lit {
-			switch entries := in.v.(type) {
-			case literal.Map:
-				for i := range entries {
-					out = append(out, one(&cell{v: entries[i].Key, lit: true}, &entries[i]))
-				}
-			case literal.List:
-				for i := range entries {
-					out = append(out, one(nil, &entries[i]))
-				}
-			}
+	defer func() { x.cells = base }()
+	for name := range vs.vars {
+		delete(base, name) // none set by splatCells is a let or each variable
+	}
+	if !vs.each {
+		return []valueRow{one(nil, nil, -1)}
+	}
+	in, ok := x.first(vs.in)
+	if !ok {
+		return []valueRow{one(nil, nil, -1)}
+	}
+	var entries []literal.Entry
+	isMap := false
+	switch v := in.v.(type) {
+	case literal.Map:
+		if vs.key == "" { // one element
+			return []valueRow{one(nil, &literal.Entry{Value: v}, -1)}
+		}
+		entries, isMap = v, true
+	case literal.List:
+		entries = v
+	default:
+		if vs.key == "" {
+			return []valueRow{one(nil, &literal.Entry{Value: in.v}, -1)}
+		}
+		return []valueRow{one(nil, nil, -1)}
+	}
+	if len(entries) > maxEachEntries {
+		return []valueRow{one(nil, nil, -1)}
+	}
+	out := make([]valueRow, 0, len(entries))
+	for i := range entries {
+		e := &entries[i]
+		switch {
+		case e.Spread: // a part that is not known: one entry with its text and no key
+			out = append(out, one(nil, e, i))
+		case !isMap:
+			out = append(out, one(nil, e, i))
+		case e.KeyExpr != "":
+			out = append(out, one(&cell{expr: e.KeyExpr}, e, i))
+		default:
+			out = append(out, one(&cell{v: e.Key, lit: true}, e, i))
 		}
 	}
-	if len(out) == 0 {
-		// No let or each variable of an entry leaks into the single row.
-		for name := range vs.vars {
-			delete(base, name)
-		}
-		out = append(out, one(nil, nil))
-	}
-	x.cells = base
 	return out
 }
 
@@ -322,7 +553,7 @@ func (vs *valueSpec) fill(tmpl, filled *OMap, x *valueScope, row valueRow) *OMap
 				if !c.lit && c.expr != "" {
 					out.Set(k, c.expr)
 				}
-			case c.lit && c.v != nil && c.v != any(""):
+			case vs.vars[m[1]] && c.lit && c.v != nil && c.v != any(""):
 				out.Set(k, literal.Plain(c.v))
 			}
 			continue
@@ -406,7 +637,8 @@ func splatCells(c *Card, s *Site, x *valueScope) {
 }
 
 // expandValues replaces each finding of a card with let or each by the
-// findings of its rows, their metadata filled with the values read.
+// findings of its rows, their metadata filled with the values read. Two that
+// report the same entry with the same metadata are one.
 func expandValues(found []*Finding, frag *FragmentJSON, lang string) []*Finding {
 	some := false
 	for _, f := range found {
@@ -416,64 +648,34 @@ func expandValues(found []*Finding, frag *FragmentJSON, lang string) []*Finding 
 		return found
 	}
 	out := make([]*Finding, 0, len(found))
+	seen := map[string]bool{}
 	for _, f := range found {
 		if f.vals == nil {
 			out = append(out, f)
 			continue
 		}
 		x := &valueScope{
-			lang: lang, bindings: frag.ValueBindings[f.File], caller: f.Caller, line: f.Line,
+			spec: f.vals, lang: lang, bindings: frag.ValueBindings[f.File], line: f.Line,
 			bound: f.bound, cells: map[string]cell{},
+		}
+		for i := range x.bindings {
+			if b := &x.bindings[i]; b.Kind == graphfragValueScope && b.FuncStart <= f.Line && f.Line <= b.FuncEnd && b.FuncStart >= x.callerStart {
+				x.callerStart, x.callerEnd = b.FuncStart, b.FuncEnd
+			}
 		}
 		splatCells(f.valCard, f.valSite, x)
 		for _, row := range f.vals.rows(x) {
 			g := *f
 			g.Metadata = f.vals.fill(f.valTmpl, f.Metadata, x, row)
-			if row.line > 0 && row.line != f.Line {
-				g.Line, g.LineOK = row.line, true
-				g.Col, g.ColOK, g.EndCol, g.EndLine = 0, false, 0, 0
+			if g.Each = row.entry; row.entry != nil {
+				// An entry is reported where it is written.
+				g.Line, g.LineOK, g.Col, g.ColOK, g.EndCol, g.EndLine = row.line, true, row.col, row.col > 0, 0, 0
 			}
-			out = append(out, &g)
+			if key := repeatKey(&g); !seen[key] {
+				seen[key] = true
+				out = append(out, &g)
+			}
 		}
 	}
 	return out
-}
-
-// moduleKeySuffix ends the key of a module's top-level code.
-const moduleKeySuffix = ".<module>"
-
-// bindingResolver resolves a name used at line of function caller: the last
-// assignment before line in that function, else the module's last top-level
-// assignment (before line when the use is itself at top level).
-func bindingResolver(bindings []graphfrag.GraphFragmentValueBinding, lang, caller string, line int) literal.Resolver {
-	if len(bindings) == 0 {
-		return nil
-	}
-	atTop := strings.HasSuffix(caller, moduleKeySuffix)
-	return func(name string) (any, bool) {
-		var local, top *graphfrag.GraphFragmentValueBinding
-		for i := range bindings {
-			b := &bindings[i]
-			if b.Name != name {
-				continue
-			}
-			switch {
-			case b.CallerKey == caller && b.Line <= line:
-				if local == nil || b.Line >= local.Line {
-					local = b
-				}
-			case strings.HasSuffix(b.CallerKey, moduleKeySuffix) && !atTop:
-				if top == nil || b.Line >= top.Line {
-					top = b
-				}
-			}
-		}
-		if local == nil {
-			local = top
-		}
-		if local == nil {
-			return nil, false
-		}
-		return literal.ParseAt(lang, local.Text, local.Line)
-	}
 }

@@ -77,15 +77,14 @@ func expandFirstOf(c *OMap, path string) ([]*OMap, error) {
 				return nil, fmt.Errorf("%s: card %s: first_of alternative %d: rule is not a string", path, rule, i)
 			}
 		}
-		body, own := &OMap{}, &OMap{}
+		body := &OMap{}
 		for j, k := range a.Keys {
 			ks, _ := k.(string)
 			switch {
 			case ks == "rule" || ks == "note":
 				continue
 			case ks == keyLet || ks == keyEach:
-				own.Set(k, a.Vals[j]) // the alternative's own, in place of the card's
-				continue
+				return nil, fmt.Errorf("%s: card %s: first_of alternative %d: %s belongs at the top of the card", path, rule, i, ks)
 			case targets[ks]:
 				return nil, fmt.Errorf("%s: card %s: first_of alternative %d: %s picks the call; it belongs in the card's %s", path, rule, i, ks, kind)
 			case shared.Has(ks):
@@ -114,10 +113,6 @@ func expandFirstOf(c *OMap, path string) ([]*OMap, error) {
 		for j, k := range c.Keys {
 			switch k {
 			case keyFirstOf:
-			case keyLet, keyEach:
-				if !own.Has(pyStr(k)) {
-					card.Set(k, c.Vals[j])
-				}
 			case "rule":
 				card.Set(k, altRule)
 			case kind:
@@ -125,9 +120,6 @@ func expandFirstOf(c *OMap, path string) ([]*OMap, error) {
 			default:
 				card.Set(k, c.Vals[j])
 			}
-		}
-		for j, k := range own.Keys {
-			card.Set(k, own.Vals[j])
 		}
 		out = append(out, card)
 	}

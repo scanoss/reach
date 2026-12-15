@@ -7,18 +7,43 @@ import (
 	sitter "github.com/smacker/go-tree-sitter"
 )
 
-// ValueBinding is a plain name assigned a string, list or map literal
-// (Python string, list, tuple, set or dict; JavaScript string, array or
-// object), with the line the value starts on, the key of the function the
-// assignment is in and the value's source text. A list or map literal written
-// as a call's argument is recorded too, with no name: it places the
-// literal's entries in the file.
+// ValueBinding is one write of a plain name that the file also assigns a
+// string, list or map literal somewhere: an assignment or declaration of the
+// name (Text holds the value when it is such a literal, and is empty for any
+// other value, a parameter, a loop target, an import...), or a write that is
+// no assignment of it (Kind). A list or map literal written as a call's
+// argument is recorded too, with no name: it places the literal's entries in
+// the file.
 type ValueBinding struct {
-	Name      string
-	Line      int
+	Name string
+	// Line and Col are where the value starts, or the write.
+	Line, Col int
 	CallerKey string
 	Text      string
+	// Kind is "" for an assignment or declaration, ValueMutated for a write
+	// into the value or a reassignment that declares nothing (`x[k] = v`,
+	// `x.append(v)`, `x += v`, JavaScript `x = v` of an outer variable), and
+	// ValueOuter for a Python global or nonlocal declaration.
+	Kind string
+	// FuncStart and FuncEnd are the lines of the innermost function or
+	// class body the write is in; 0 at module level.
+	FuncStart, FuncEnd int
+	// BlockEnd is the last line of the innermost branch, loop or try block
+	// the write is in, within its function; 0 when it is in none.
+	BlockEnd int
+	// LoopStart and LoopEnd are the lines of the outermost loop the write is
+	// in, within its function; 0 when it is in none.
+	LoopStart, LoopEnd int
 }
+
+// Kinds of a ValueBinding that is no assignment.
+const (
+	ValueMutated = "mutated"
+	ValueOuter   = "outer"
+	// ValueScope is a function or class body of a file with value bindings,
+	// with no name: FuncStart and FuncEnd are its lines.
+	ValueScope = "scope"
+)
 
 // maxValueBindingText bounds a recorded value: a larger one is data, not configuration.
 const maxValueBindingText = 16 << 10
@@ -38,12 +63,37 @@ var (
 	pythonValueKinds     = map[string]bool{"list": true, "tuple": true, "set": true, "dictionary": true, "string": true, "concatenated_string": true}
 	nodeValueKinds       = map[string]bool{"array": true, "object": true, "string": true, "template_string": true}
 	argumentListKinds    = map[string]bool{"argument_list": true, "arguments": true}
+	// valueScopeKinds open a scope of names: a function or a class body.
+	valueScopeKinds = map[string]bool{
+		"function_definition": true, "lambda": true, "class_definition": true,
+		"function_declaration": true, "function_expression": true, "function": true, "arrow_function": true,
+		"method_definition": true, "generator_function": true, "generator_function_declaration": true, "class_declaration": true, "class": true,
+	}
+	valueLoopKinds = map[string]bool{"for_statement": true, "while_statement": true, "for_in_statement": true, "do_statement": true}
+	// valueBranchKinds may not run, or run more than once.
+	valueBranchKinds = map[string]bool{
+		"if_statement": true, "elif_clause": true, "else_clause": true, "try_statement": true, "except_clause": true, "finally_clause": true,
+		"match_statement": true, "case_clause": true, "catch_clause": true, "switch_statement": true, "switch_case": true, "switch_default": true,
+		"conditional_expression": true, "ternary_expression": true,
+		"for_statement": true, "while_statement": true, "for_in_statement": true, "do_statement": true,
+	}
+	// valueMutators are the methods that change the list or map they are called on.
+	valueMutators = map[string]bool{
+		"append": true, "extend": true, "insert": true, "update": true, "setdefault": true, "pop": true, "popitem": true, "remove": true,
+		"clear": true, "add": true, "discard": true, "sort": true, "reverse": true,
+		"push": true, "unshift": true, "shift": true, "splice": true, "fill": true, "copyWithin": true, "set": true, "delete": true,
+	}
 )
 
-// collectValueBindings lists, in source order, the assignments of a plain
-// name to a value literal (Python `X = [...]`, `X: T = {...}`; Node
-// `const X = {...}` and `X = "..."`) and the list and map literals written
-// as call arguments.
+// valueScope is where a write is: its function and the blocks around it.
+type valueScope struct {
+	funcStart, funcEnd, blockEnd, loopStart, loopEnd int
+}
+
+// collectValueBindings lists, in source order, the writes of the names the
+// file assigns a value literal (Python `X = [...]`, `X: T = {...}`; Node
+// `const X = {...}`, `X = "..."`), and the list and map literals written as
+// call arguments.
 func collectValueBindings(root *sitter.Node, src []byte, functions []FunctionDecl, modulePath string, python bool) []ValueBinding {
 	moduleKey := FunctionID{Package: modulePath, Name: moduleInitMethodName}.String()
 	var out []ValueBinding
@@ -51,54 +101,289 @@ func collectValueBindings(root *sitter.Node, src []byte, functions []FunctionDec
 	if python {
 		kinds, containers = pythonValueKinds, pythonContainerKinds
 	}
-	add := func(name string, v *sitter.Node) {
-		if v.EndByte()-v.StartByte() > maxValueBindingText {
+	record := func(name, kind string, at, value *sitter.Node, sc valueScope) {
+		b := ValueBinding{
+			Name: name, Kind: kind, Line: int(at.StartPoint().Row) + 1, Col: int(at.StartPoint().Column) + 1,
+			FuncStart: sc.funcStart, FuncEnd: sc.funcEnd, BlockEnd: sc.blockEnd, LoopStart: sc.loopStart, LoopEnd: sc.loopEnd,
+		}
+		if value != nil {
+			if v := unwrapValueCast(value); (kind == "" || kind == valueAssigned) && kinds[v.Type()] && v.EndByte()-v.StartByte() <= maxValueBindingText {
+				b.Text, b.Line, b.Col = v.Content(src), int(v.StartPoint().Row)+1, int(v.StartPoint().Column)+1
+			}
+		}
+		b.CallerKey = enclosingFunctionKeyAt(functions, b.Line, b.Col, moduleKey)
+		out = append(out, b)
+	}
+	// bind records an assignment or declaration of every name in target.
+	bind := func(target, value *sitter.Node, sc valueScope) {
+		if target == nil {
 			return
 		}
-		line := int(v.StartPoint().Row) + 1
-		out = append(out, ValueBinding{
-			Name: name, Line: line, Text: v.Content(src),
-			CallerKey: enclosingFunctionKeyAt(functions, line, int(v.StartPoint().Column)+1, moduleKey),
-		})
+		if target.Type() == goNodeIdentifier {
+			record(target.Content(src), "", target, value, sc)
+			return
+		}
+		if id := valueRoot(target); id != nil { // x[k] = v, x.k = v
+			record(id.Content(src), ValueMutated, target, nil, sc)
+			return
+		}
+		for _, id := range patternIdentifiers(target) {
+			record(id.Content(src), "", id, nil, sc)
+		}
 	}
-	var walk func(n *sitter.Node)
-	walk = func(n *sitter.Node) {
+	mutate := func(target *sitter.Node, sc valueScope) {
+		if target == nil {
+			return
+		}
+		if id := valueRoot(target); id != nil {
+			record(id.Content(src), ValueMutated, target, nil, sc)
+		} else if target.Type() == goNodeIdentifier {
+			record(target.Content(src), ValueMutated, target, nil, sc)
+		}
+	}
+	var walk func(n *sitter.Node, sc valueScope)
+	walk = func(n *sitter.Node, sc valueScope) { //nolint:gocyclo // one case per kind of write
 		if n == nil {
 			return
 		}
-		if argumentListKinds[n.Type()] {
+		line, end := int(n.StartPoint().Row)+1, int(n.EndPoint().Row)+1
+		kind := n.Type()
+		inner := sc
+		switch {
+		case valueScopeKinds[kind]:
+			// The name of a function or class is a name of the scope around it.
+			if name := n.ChildByFieldName("name"); name != nil && name.Type() == goNodeIdentifier {
+				record(name.Content(src), "", name, nil, sc)
+			}
+			inner = valueScope{funcStart: line, funcEnd: end}
+			out = append(out, ValueBinding{Kind: ValueScope, Line: line, FuncStart: line, FuncEnd: end})
+			for _, field := range []string{"parameters", "parameter"} {
+				if params := n.ChildByFieldName(field); params != nil {
+					for _, id := range patternIdentifiers(params) {
+						record(id.Content(src), "", id, nil, inner)
+					}
+				}
+			}
+		case valueBranchKinds[kind]:
+			inner.blockEnd = end
+			if valueLoopKinds[kind] && inner.loopStart == 0 {
+				inner.loopStart, inner.loopEnd = line, end
+			}
+		}
+		switch kind {
+		case "assignment":
+			if python {
+				bind(n.ChildByFieldName("left"), n.ChildByFieldName("right"), sc)
+			}
+		case nodeVariableDeclarator:
+			bind(n.ChildByFieldName("name"), n.ChildByFieldName("value"), sc)
+		case nodeAssignmentExpression:
+			// Without a declaration in the same function it writes an outer variable (linkNodeAssignments).
+			if left := n.ChildByFieldName("left"); left != nil && left.Type() == goNodeIdentifier {
+				record(left.Content(src), valueAssigned, left, n.ChildByFieldName("right"), sc)
+			} else {
+				bind(left, nil, sc)
+			}
+		case "augmented_assignment", "augmented_assignment_expression":
+			mutate(n.ChildByFieldName("left"), sc)
+		case "update_expression":
+			mutate(n.ChildByFieldName("argument"), sc)
+		case "delete_statement":
+			for i := 0; i < int(n.NamedChildCount()); i++ {
+				mutate(n.NamedChild(i), sc)
+			}
+		case "unary_expression":
+			if op := n.ChildByFieldName("operator"); op != nil && op.Content(src) == "delete" {
+				mutate(n.ChildByFieldName("argument"), sc)
+			}
+		case "for_statement", "for_in_statement", "for_in_clause":
+			if left := n.ChildByFieldName("left"); left != nil {
+				for _, id := range patternIdentifiers(left) {
+					record(id.Content(src), "", id, nil, inner)
+				}
+			}
+		case "as_pattern":
+			if alias := n.ChildByFieldName("alias"); alias != nil {
+				for _, id := range patternIdentifiers(alias) {
+					record(id.Content(src), "", id, nil, sc)
+				}
+			}
+		case "named_expression":
+			bind(n.ChildByFieldName("name"), nil, sc)
+		case "catch_clause":
+			if p := n.ChildByFieldName("parameter"); p != nil {
+				for _, id := range patternIdentifiers(p) {
+					record(id.Content(src), "", id, nil, inner)
+				}
+			}
+		case "global_statement", "nonlocal_statement":
+			for i := 0; i < int(n.NamedChildCount()); i++ {
+				if id := n.NamedChild(i); id.Type() == goNodeIdentifier {
+					record(id.Content(src), ValueOuter, id, nil, sc)
+				}
+			}
+		case "aliased_import", "import_specifier", "namespace_import", "import_clause":
+			// The name the import binds is the last identifier it writes.
+			var last *sitter.Node
+			for i := 0; i < int(n.NamedChildCount()); i++ {
+				if c := n.NamedChild(i); c.Type() == goNodeIdentifier {
+					last = c
+				}
+			}
+			if last != nil {
+				record(last.Content(src), "", last, nil, sc)
+			}
+		case "import_from_statement", "import_statement":
+			for j := 0; j < int(n.ChildCount()); j++ {
+				if c := n.Child(j); c.Type() == "dotted_name" && c.NamedChildCount() > 0 && n.FieldNameForChild(j) == "name" {
+					record(c.NamedChild(0).Content(src), "", c, nil, sc)
+				}
+			}
+		case "call", "call_expression":
+			fn, args := n.ChildByFieldName("function"), n.ChildByFieldName("arguments")
+			if fn == nil {
+				break
+			}
+			obj, prop := fn.ChildByFieldName("object"), fn.ChildByFieldName("attribute")
+			if prop == nil {
+				prop = fn.ChildByFieldName("property")
+			}
+			switch {
+			case obj == nil || prop == nil:
+			case obj.Type() == goNodeIdentifier && valueMutators[prop.Content(src)]:
+				record(obj.Content(src), ValueMutated, n, nil, sc)
+			case obj.Content(src) == "Object" && prop.Content(src) == "assign" && args != nil && args.NamedChildCount() > 0:
+				mutate(args.NamedChild(0), sc)
+			}
+		}
+		if argumentListKinds[kind] {
 			for i := 0; i < int(n.NamedChildCount()); i++ {
 				arg := n.NamedChild(i)
 				if arg.Type() == "keyword_argument" {
 					arg = arg.ChildByFieldName("value")
 				}
 				if arg != nil && containers[unwrapValueCast(arg).Type()] {
-					add("", unwrapValueCast(arg))
+					record("", "", arg, arg, sc)
 				}
 			}
 		}
-		var name, value *sitter.Node
-		switch n.Type() {
-		case "assignment":
-			if python {
-				name, value = n.ChildByFieldName("left"), n.ChildByFieldName("right")
-			}
-		case nodeVariableDeclarator:
-			name, value = n.ChildByFieldName("name"), n.ChildByFieldName("value")
-		case nodeAssignmentExpression:
-			name, value = n.ChildByFieldName("left"), n.ChildByFieldName("right")
-		}
-		if name != nil && value != nil && name.Type() == "identifier" {
-			if v := unwrapValueCast(value); kinds[v.Type()] {
-				add(name.Content(src), v)
-			}
-		}
 		for i := 0; i < int(n.NamedChildCount()); i++ {
-			walk(n.NamedChild(i))
+			walk(n.NamedChild(i), inner)
 		}
 	}
-	walk(root)
+	walk(root, valueScope{})
+	return linkNodeAssignments(literalNames(out))
+}
+
+// valueAssigned marks, while collecting, a JavaScript assignment without a
+// declaration (linkNodeAssignments settles it).
+const valueAssigned = "assigned"
+
+// literalNames keeps the writes of the names some assignment gives a literal,
+// and the unnamed literals.
+func literalNames(all []ValueBinding) []ValueBinding {
+	held := map[string]bool{"": true}
+	for i := range all {
+		if all[i].Text != "" || all[i].Kind == valueAssigned {
+			held[all[i].Name] = held[all[i].Name] || all[i].Text != ""
+		}
+	}
+	named := false
+	for name, has := range held {
+		named = named || name != "" && has
+	}
+	out := all[:0]
+	for _, b := range all {
+		switch {
+		case b.Kind == ValueScope:
+			if named { // scopes place a call among the writes of a name
+				out = append(out, b)
+			}
+		case held[b.Name] && (b.Name != "" || b.Text != ""):
+			out = append(out, b)
+		}
+	}
 	return out
+}
+
+// linkNodeAssignments reads a JavaScript `x = v` as an assignment of the x
+// its own function declares, else as a write of an outer variable.
+func linkNodeAssignments(all []ValueBinding) []ValueBinding {
+	type scope struct {
+		name       string
+		start, end int
+	}
+	declared := map[scope]bool{}
+	for _, b := range all {
+		if b.Kind == "" {
+			declared[scope{b.Name, b.FuncStart, b.FuncEnd}] = true
+		}
+	}
+	for i := range all {
+		if b := &all[i]; b.Kind == valueAssigned {
+			b.Kind = ""
+			if !declared[scope{b.Name, b.FuncStart, b.FuncEnd}] {
+				b.Kind, b.Text = ValueMutated, ""
+			}
+		}
+	}
+	return all
+}
+
+// valueRoot is the plain name a member or subscript expression starts at
+// (`x` of `x.a[b]`); nil for anything else, a plain name included.
+func valueRoot(n *sitter.Node) *sitter.Node {
+	depth := 0
+	for n != nil {
+		switch n.Type() {
+		case "attribute", "member_expression", "subscript_expression":
+			n = n.ChildByFieldName("object")
+		case "subscript":
+			n = n.ChildByFieldName("value")
+		case goNodeIdentifier:
+			if depth == 0 {
+				return nil
+			}
+			return n
+		default:
+			return nil
+		}
+		depth++
+	}
+	return nil
+}
+
+// patternIdentifiers are the names a binding pattern binds: a parameter
+// list, a destructuring pattern, a tuple target.
+func patternIdentifiers(n *sitter.Node) []*sitter.Node {
+	if n == nil {
+		return nil
+	}
+	switch n.Type() {
+	case goNodeIdentifier, "shorthand_property_identifier_pattern":
+		return []*sitter.Node{n}
+	case "default_parameter", "typed_default_parameter":
+		return patternIdentifiers(n.ChildByFieldName("name"))
+	case "assignment_pattern", "object_assignment_pattern":
+		return patternIdentifiers(n.ChildByFieldName("left"))
+	case "pair_pattern":
+		return patternIdentifiers(n.ChildByFieldName("value"))
+	case "required_parameter", "optional_parameter":
+		return patternIdentifiers(n.ChildByFieldName("pattern"))
+	case "typed_parameter":
+		if n.NamedChildCount() > 0 {
+			return patternIdentifiers(n.NamedChild(0))
+		}
+		return nil
+	case "parameters", "lambda_parameters", "formal_parameters", "pattern_list", "tuple_pattern", "list_pattern", "list_splat_pattern",
+		"dictionary_splat_pattern", "object_pattern", "array_pattern", "rest_pattern", "as_pattern_target", "parenthesized_expression":
+		var out []*sitter.Node
+		for i := 0; i < int(n.NamedChildCount()); i++ {
+			out = append(out, patternIdentifiers(n.NamedChild(i))...)
+		}
+		return out
+	}
+	return nil
 }
 
 // unwrapValueCast reads a TypeScript `as`/`satisfies` cast as its operand.
