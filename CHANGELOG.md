@@ -13,6 +13,9 @@ pull requests.
   members, reducing repeated traversal in large projects.
 - Python external calls can carry an optional `receiver_alias` in
   `graph-fragment-1.43`. Older fragments omit this field.
+- Fragments can carry `value_bindings` in `graph-fragment-1.44`: the literals
+  Python and Node code assigns to names, recorded only under
+  `callgraph.WithValueBindings`. Older fragments omit this field.
 - vulnreach can load selected language trees while retaining unclassified card files.
 
 - cardmatch skips numeric and timestamp matching for plain YAML strings

@@ -216,6 +216,9 @@ type FragmentJSON struct {
 	// ObjectLiterals are a Node fragment's outermost object literals by file
 	// (graph-fragment-1.28).
 	ObjectLiterals map[string][]graphfrag.GraphFragmentObjectLiteral `json:"object_literals"`
+	// ValueBindings are the writes of the names the fragment's files assign
+	// a literal, by file (graph-fragment-1.44).
+	ValueBindings map[string][]graphfrag.GraphFragmentValueBinding `json:"value_bindings"`
 	// PropertyReads are a Node fragment's property reads by file, keyed as a
 	// call of the property would be (graph-fragment-1.29).
 	PropertyReads map[string][]graphfrag.GraphFragmentPropertyRead `json:"property_reads"`
