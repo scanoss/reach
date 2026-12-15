@@ -1626,7 +1626,7 @@ func matchCards(cards []*Card, fr *Frag) []*Finding { //nolint:funlen,gocognit,g
 			RuleID: c.Rule, File: pos.File, Line: pos.Line, LineOK: pos.LineOK, Col: pos.Col, ColOK: pos.ColOK, Taint: c.Taint,
 			How: how, Value: val, Resolution: s.Resolution, SiteKind: s.Kind, Callee: calleeOf(s),
 			Metadata: fillCard(c.Metadata, env), Approx: append([]string{}, c.Lossy...), Card: &file, Caller: s.Caller, EndCol: pos.EndCol, EndLine: pos.EndLine,
-			Constants: boundConstants(env),
+			Constants: boundConstants(env), bound: capturedValues(env),
 		})
 		if how == "card" {
 			last := findings[len(findings)-1]

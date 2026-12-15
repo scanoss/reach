@@ -913,7 +913,13 @@ type Finding struct {
 	// Source is the finding a flow card's flow starts at. A truncated flow
 	// has none: the cut, not a source, starts it.
 	Source *FlowSource
+	// Literals are the bound variables whose value is a list or map literal,
+	// read as data (package literal): the argument as written, or the literal
+	// a name passed in its place was last assigned. A part that is not a
+	// literal is a literal.Expr.
+	Literals map[string]any
 
+	bound    map[string]string // every value the card bound, by name
 	site     *Site             // the call a flow source was found at
 	captured map[string]string // the values its card bound, which a flow from it fills its metadata with
 }
@@ -1009,6 +1015,7 @@ func newFinding(e *Entry, s *Site, groups Groups, h taintHit, fill string, seen 
 				f.captured[k] = *v
 			}
 		}
+		f.bound = f.captured
 	}
 	if e.FocusReceiver {
 		goFocusReceiver(f, s)

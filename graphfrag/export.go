@@ -626,6 +626,10 @@ type GraphFragmentExport struct {
 	// each scanned file in source order (1.28, Node). The text of every object
 	// is written in full, so the field can be large on big files.
 	ObjectLiterals map[string][]GraphFragmentObjectLiteral `json:"object_literals,omitempty"`
+	// ValueBindings are, by file path, the names each scanned Python or Node
+	// file assigns a list or map literal, in source order, when the graph was
+	// built with them (callgraph.WithValueBindings).
+	ValueBindings map[string][]GraphFragmentValueBinding `json:"value_bindings,omitempty"`
 	// PropertyReads are, by file path, the member expressions each scanned
 	// file reads without calling them, in source order (1.29, Node), each
 	// keyed as a call of the expression would be.
@@ -740,6 +744,16 @@ type GraphFragmentImport struct {
 	EndCol   int    `json:"end_col,omitempty"`
 	EndLine  int    `json:"end_line,omitempty"`
 	Text     string `json:"text,omitempty"`
+}
+
+// GraphFragmentValueBinding is one assignment of a plain name to a list or
+// map literal: the name, the assignment's line, the key of the function it
+// is in (the module key at top level) and the value as written.
+type GraphFragmentValueBinding struct {
+	Name      string `json:"name"`
+	Line      int    `json:"line"`
+	CallerKey string `json:"caller_key"`
+	Text      string `json:"text"`
 }
 
 // GraphFragmentObjectLiteral is one outermost object expression of a Node

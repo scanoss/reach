@@ -15,6 +15,7 @@ package cardmatch
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/scanoss/reach/literal"
 	"math/big"
 	"strconv"
 	"strings"
@@ -125,7 +126,9 @@ func (a *Assets) match(frag *FragmentJSON) ([]*Finding, int) {
 	fr := newFrag(frag)
 	if fr.Node {
 		fr.flows = a.cards.flowTargets
-		return a.matchNode(fr), len(fr.Sites)
+		found := a.matchNode(fr)
+		attachLiterals(found, frag, literal.JavaScript)
+		return found, len(fr.Sites)
 	}
 	fr.ResolveParams = true
 	a.opts.applyPolicies(fr)
@@ -149,6 +152,7 @@ func (a *Assets) match(frag *FragmentJSON) ([]*Finding, int) {
 	}
 	if fr.Python {
 		found = dropRepeats(found)
+		attachLiterals(found, frag, literal.Python)
 	}
 	return found, len(fr.Sites)
 }

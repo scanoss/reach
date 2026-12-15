@@ -129,6 +129,21 @@ func BuildGraphFragmentBinaryExprs(ctx *Context) map[string][]graphfrag.GraphFra
 	return out
 }
 
+// BuildGraphFragmentValueBindings is the graph's value bindings by file path
+// relative to the component root, as functions name their files.
+func BuildGraphFragmentValueBindings(ctx *Context) map[string][]graphfrag.GraphFragmentValueBinding {
+	out := make(map[string][]graphfrag.GraphFragmentValueBinding, len(ctx.Graph.ValueBindings))
+	for path, bindings := range ctx.Graph.ValueBindings {
+		file := NormalizeExportPath(ctx, path).FilePath
+		entries := make([]graphfrag.GraphFragmentValueBinding, len(bindings))
+		for i, b := range bindings {
+			entries[i] = graphfrag.GraphFragmentValueBinding{Name: b.Name, Line: b.Line, CallerKey: b.CallerKey, Text: b.Text}
+		}
+		out[file] = entries
+	}
+	return out
+}
+
 // BuildGraphFragmentObjectLiterals is the graph's Node object literals by
 // file path relative to the component root, as functions name their files.
 // EndLine is left out (0) when the literal ends on its first line.
