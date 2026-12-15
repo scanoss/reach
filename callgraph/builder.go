@@ -1154,12 +1154,6 @@ func (b *Builder) applyEcosystemAnalysisHooks(graph *CallGraph, analysis *FileAn
 		}
 		graph.NodeImports[analysis.FilePath] = analysis.NodeImports
 	}
-	if projectLocal && len(analysis.ValueBindings) > 0 {
-		if graph.ValueBindings == nil {
-			graph.ValueBindings = make(map[string][]ValueBinding)
-		}
-		graph.ValueBindings[analysis.FilePath] = analysis.ValueBindings
-	}
 	if b.ecosystem == ecosystemNode && projectLocal && len(analysis.NodeObjectLiterals) > 0 {
 		if graph.NodeObjectLiterals == nil {
 			graph.NodeObjectLiterals = make(map[string][]NodeObjectLiteral)

@@ -578,7 +578,7 @@ func (p *PythonParser) parseFile(filePath, packagePath string) (*FileAnalysis, e
 	addPythonImportTimeCalls(root, src, filePath, modulePath, analysis)
 	addPythonClassValueRefs(root, src, filePath, modulePath, analysis, fw.classNames)
 	if p.valueBindings {
-		analysis.ValueBindings = collectValueBindings(root, src, pythonBindingSyntax)
+		attachLiteralArguments(root, src, pythonBindingSyntax, analysis.Functions)
 	}
 
 	return analysis, nil

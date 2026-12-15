@@ -70,14 +70,14 @@ func TestValueBindingsSkipLargeText(t *testing.T) {
 // The parser records value bindings only when asked.
 func TestWithValueBindingsPython(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "app.py")
-	writeTestFile(t, path, "A = ['a']\n")
+	writeTestFile(t, path, "A = ['a']\nrun(A, ['b'])\n")
 	for _, on := range []bool{false, true} {
 		analysis, err := NewPythonParser(WithValueBindings(on)).parseFile(path, "app")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := len(analysis.ValueBindings); (got == 1) != on {
-			t.Errorf("WithValueBindings(%v): %d bindings", on, got)
+		if got := len(literalArguments(analysis)); (got == 2) != on {
+			t.Errorf("WithValueBindings(%v): %d literal arguments", on, got)
 		}
 	}
 }
@@ -104,14 +104,79 @@ func TestValueBindingsNode(t *testing.T) {
 
 func TestWithValueBindingsNode(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "app.ts")
-	writeTestFile(t, path, "const A = ['a'];\n")
+	writeTestFile(t, path, "const A = ['a'];\nrun(A, ['b']);\n")
 	for _, on := range []bool{false, true} {
 		analysis, err := NewNodeParser(WithValueBindings(on)).ParseFile(path, "app")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := len(analysis.ValueBindings); (got == 1) != on {
-			t.Errorf("WithValueBindings(%v): %d bindings", on, got)
+		if got := len(literalArguments(analysis)); (got == 2) != on {
+			t.Errorf("WithValueBindings(%v): %d literal arguments", on, got)
 		}
+	}
+}
+
+// literalArguments are the LITERAL nodes of every call of the file, as
+// `call@line arg<i> name=text@line:col ...`, the argument's own literal first.
+func literalArguments(analysis *FileAnalysis) []string {
+	var out []string
+	for i := range analysis.Functions {
+		for _, call := range analysis.Functions[i].Calls {
+			for k, slot := range call.ArgumentSources {
+				for _, n := range slot {
+					if n.Type != sourceNodeLiteral {
+						continue
+					}
+					parts := []string{fmt.Sprintf("%s@%d arg%d %s@%d:%d", call.Callee.Name, call.Line, k, n.Value, n.Location.Line, n.Location.Column)}
+					for _, held := range n.SourceNodes {
+						parts = append(parts, fmt.Sprintf("%s=%s@%d:%d", held.Name, held.Value, held.Location.Line, held.Location.Column))
+					}
+					out = append(out, strings.Join(parts, " "))
+				}
+			}
+		}
+	}
+	return out
+}
+
+func TestLiteralArgumentsPython(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.py")
+	writeTestFile(t, path, `import lib
+ARGS = ["-y", PKG]
+PKG = "p"
+OPTS = {"args": ARGS}
+def run(flag):
+    local = ["x"]
+    lib.go(OPTS, local, [1, PKG], name="n", **OPTS)
+    def inner():
+        lib.go(local)
+    if flag:
+        OPTS["k"] = 1
+`)
+	analysis, err := NewPythonParser(WithValueBindings(true)).parseFile(path, "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range literalArguments(analysis) {
+		t.Log(line)
+	}
+}
+
+func TestLiteralArgumentsNode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.ts")
+	writeTestFile(t, path, `import { go, Pool } from "lib";
+const ARGS = ["-y", "p"];
+const BASE = { math: { command: "npx", args: ARGS } };
+export function run(url: string) {
+  go({ ...BASE, far: { url } }, ARGS);
+  return new Pool({ servers: BASE } as const);
+}
+`)
+	analysis, err := NewNodeParser(WithValueBindings(true)).ParseFile(path, "app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range literalArguments(analysis) {
+		t.Log(line)
 	}
 }

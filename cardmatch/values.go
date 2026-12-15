@@ -47,7 +47,7 @@ func (s *valueSpec) entryUse(e *Entry, site *Site, groups fillGroups) *valueUse 
 	if s == nil {
 		return nil
 	}
-	return &valueUse{spec: s, template: e.Metadata.M, texts: entryTexts(e, site, groups)}
+	return &valueUse{spec: s, template: e.Metadata.M, texts: entryTexts(e, site, groups), site: site}
 }
 
 // entryTexts is the text of every variable entry e bound at site: its regex
@@ -73,9 +73,9 @@ func entryTexts(e *Entry, site *Site, groups fillGroups) map[string]string {
 
 // variablesAt are the variables use bound at the call finding f reports,
 // read in lang from the value bindings of its file.
-func (u *valueUse) variablesAt(f *Finding, frag *FragmentJSON, lang string) *callValues {
+func (u *valueUse) variablesAt(f *Finding, calls map[fileLine][]callLiterals, lang string) *callValues {
 	call := &callValues{
-		names: newCallNames(lang, frag.ValueBindings[f.File], f.Line),
+		names: newCallNames(lang, calls[fileLine{f.File, f.Line}], f.Line, u.site),
 		texts: u.texts, groups: u.spec.groups, read: map[string]cell{},
 	}
 	call.readUnpacked(u.card, u.site)
@@ -97,6 +97,7 @@ func expandValues(found []*Finding, frag *FragmentJSON) []*Finding {
 		return found
 	}
 	lang := valueLanguages[frag.ScanMetadata.Ecosystem]
+	calls := literalsByCall(frag)
 	out := make([]*Finding, 0, len(found))
 	seen := map[string]bool{}
 	for _, f := range found {
@@ -104,7 +105,7 @@ func expandValues(found []*Finding, frag *FragmentJSON) []*Finding {
 			out = append(out, f)
 			continue
 		}
-		for _, expanded := range f.values.expand(f, frag, lang) {
+		for _, expanded := range f.values.expand(f, calls, lang) {
 			if key := repeatKey(expanded); !seen[key] {
 				seen[key] = true
 				out = append(out, expanded)
@@ -124,8 +125,8 @@ func readsValues(found []*Finding) bool {
 }
 
 // expand is the findings of f once its card's values are read: one per row.
-func (u *valueUse) expand(f *Finding, frag *FragmentJSON, lang string) []*Finding {
-	rows := u.spec.rows(u.variablesAt(f, frag, lang))
+func (u *valueUse) expand(f *Finding, calls map[fileLine][]callLiterals, lang string) []*Finding {
+	rows := u.spec.rows(u.variablesAt(f, calls, lang))
 	out := make([]*Finding, 0, len(rows))
 	for _, row := range rows {
 		expanded := *f

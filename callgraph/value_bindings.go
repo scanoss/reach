@@ -29,6 +29,8 @@ type ValueBinding struct {
 	// LoopStart and LoopEnd are the lines of the outermost loop the write is
 	// in, within its function; 0 when it is in none.
 	LoopStart, LoopEnd int
+	// names are the plain names the literal reads.
+	names []string
 }
 
 // maxValueBindingText bounds a recorded value: a larger one is data, not configuration.
@@ -64,6 +66,12 @@ type bindingSyntax struct {
 	loops           map[string]bool
 	branches        map[string]bool // may not run: a branch, a try block
 	mutators        map[string]bool // methods that change the list or map they are called on
+
+	calls         map[string]bool // call nodes, their arguments under the field "arguments"
+	argumentLists map[string]bool // the kinds of an argument list
+	nameUses      map[string]bool // nodes that read a plain name
+	// argumentValue is the value an argument node passes; nil: the node itself.
+	argumentValue func(*sitter.Node) *sitter.Node
 }
 
 // Where a pattern node holds the names it binds, when not in a field.
@@ -134,6 +142,7 @@ func (c *bindingCollector) assignName(name, value *sitter.Node, kind string) {
 	if lit := c.literal(value); lit != nil {
 		b.Text = lit.Content(c.src)
 		b.Line, b.Col = nodePosition(lit)
+		b.names = c.namesIn(lit)
 	}
 	c.out = append(c.out, b)
 }

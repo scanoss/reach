@@ -298,7 +298,7 @@ func (p *NodeParser) ParseFile(filePath, packagePath string) (*FileAnalysis, err
 	analysis.EntryRefs = nodeEntryRefs(root, src, filePath, modulePath, bindings)
 	analysis.NodeObjectLiterals = collectNodeObjectLiterals(root, src, analysis.Functions, modulePath)
 	if p.valueBindings {
-		analysis.ValueBindings = collectValueBindings(root, src, nodeBindingSyntax)
+		attachLiteralArguments(root, src, nodeBindingSyntax, analysis.Functions)
 	}
 	analysis.nodePropertyReads = p.takeNodePropertyReads()
 	analysis.nodeReExports = collectNodeReExports(root, src, filePath, packagePath, bindings)

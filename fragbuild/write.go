@@ -180,7 +180,6 @@ func (w *compactJSONWriter) writeImportsAndItems(ctx *Context) error {
 		{"go_values", func() (any, int) { v := BuildGraphFragmentGoValues(ctx); return v, len(v) }},
 		{"go_blocks", func() (any, int) { v := BuildGraphFragmentGoBlocks(ctx); return v, len(v) }},
 		{"object_literals", func() (any, int) { v := BuildGraphFragmentObjectLiterals(ctx); return v, len(v) }},
-		{"value_bindings", func() (any, int) { v := BuildGraphFragmentValueBindings(ctx); return v, len(v) }},
 		{"property_reads", func() (any, int) { v := BuildGraphFragmentPropertyReads(ctx); return v, len(v) }},
 		{"items", func() (any, int) { v := BuildGraphFragmentItems(ctx); return v, len(v) }},
 		{"binary_exprs", func() (any, int) { v := BuildGraphFragmentBinaryExprs(ctx); return v, len(v) }},

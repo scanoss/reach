@@ -138,7 +138,6 @@ func BuildStructure(ctx *Context, out *graphfrag.GraphFragmentExport) map[string
 	out.GoValues = BuildGraphFragmentGoValues(ctx)
 	out.GoBlocks = BuildGraphFragmentGoBlocks(ctx)
 	out.ObjectLiterals = BuildGraphFragmentObjectLiterals(ctx)
-	out.ValueBindings = BuildGraphFragmentValueBindings(ctx)
 	out.PropertyReads = BuildGraphFragmentPropertyReads(ctx)
 	out.Items = BuildGraphFragmentItems(ctx)
 	out.BinaryExprs = BuildGraphFragmentBinaryExprs(ctx)

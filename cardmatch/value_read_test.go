@@ -7,12 +7,15 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/scanoss/reach/graphfrag"
 	"github.com/scanoss/reach/literal"
 )
 
 func TestCallValuesLookup(t *testing.T) {
 	call := &callValues{
-		names:  newCallNames(literal.Python, []valueBinding{{Name: "ARGS", Line: 1, Col: 8, Text: `["-y"]`}}, 3),
+		names: newCallNames(literal.Python, []callLiterals{{nodes: []graphfrag.GraphFragmentRawSource{{Type: srcLiteral, SourceNodes: []graphfrag.GraphFragmentRawSource{
+			{Type: srcLiteral, Name: "ARGS", Value: `["-y"]`, Location: &graphfrag.GraphFragmentSourceLoc{Line: 1, Col: 8}},
+		}}}}}, 3, nil),
 		texts:  map[string]string{"A": "ARGS", "S": `"text"`, "E": "load()", "G": `"quoted"`, "BAD": "a b", "NONE": pyNone, "EMPTY": ""},
 		groups: map[string]bool{"G": true},
 		read:   map[string]cell{},

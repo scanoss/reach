@@ -320,11 +320,7 @@ import (
 //
 // 1.43 adds receiver_alias to external calls for Python methods invoked
 // through a local alias of an attribute. Older fragments omit the alias.
-//
-// 1.44 adds value_bindings: by file, the writes of the names the file
-// assigns a literal, when the producer records them. A fragment before
-// 1.44, and one whose producer does not record them, carries none.
-const SchemaVersion = "graph-fragment-1.44"
+const SchemaVersion = "graph-fragment-1.43"
 
 // GraphAlgoVersion identifies the callgraph-CONSTRUCTION algorithm version. It
 // is independent of the binary version (cf_version) and the wire schema
@@ -630,10 +626,6 @@ type GraphFragmentExport struct {
 	// each scanned file in source order (1.28, Node). The text of every object
 	// is written in full, so the field can be large on big files.
 	ObjectLiterals map[string][]GraphFragmentObjectLiteral `json:"object_literals,omitempty"`
-	// ValueBindings are, by file path, the writes of the names each scanned
-	// file assigns a literal, in source order (1.44), when the graph was built
-	// with them (callgraph.WithValueBindings).
-	ValueBindings map[string][]GraphFragmentValueBinding `json:"value_bindings,omitempty"`
 	// PropertyReads are, by file path, the member expressions each scanned
 	// file reads without calling them, in source order (1.29, Node), each
 	// keyed as a call of the expression would be.
@@ -748,23 +740,6 @@ type GraphFragmentImport struct {
 	EndCol   int    `json:"end_col,omitempty"`
 	EndLine  int    `json:"end_line,omitempty"`
 	Text     string `json:"text,omitempty"`
-}
-
-// GraphFragmentValueBinding is one write of a plain name its file assigns a
-// literal (callgraph.ValueBinding, graph-fragment-1.44): where it is, the
-// literal as written when it assigns one, and the function and blocks it is
-// in. An entry with no name is a literal written as a call's argument.
-type GraphFragmentValueBinding struct {
-	Name      string `json:"name"`
-	Line      int    `json:"line"`
-	Col       int    `json:"col,omitempty"`
-	Text      string `json:"text,omitempty"`
-	Kind      string `json:"kind,omitempty"`
-	FuncStart int    `json:"func_start,omitempty"`
-	FuncEnd   int    `json:"func_end,omitempty"`
-	BlockEnd  int    `json:"block_end,omitempty"`
-	LoopStart int    `json:"loop_start,omitempty"`
-	LoopEnd   int    `json:"loop_end,omitempty"`
 }
 
 // GraphFragmentObjectLiteral is one outermost object expression of a Node

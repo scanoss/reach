@@ -48,6 +48,9 @@ var nodeBindingSyntax = &bindingSyntax{
 		"if_statement": true, "else_clause": true, "try_statement": true, "catch_clause": true, "finally_clause": true,
 		"switch_statement": true, "switch_case": true, "switch_default": true, "ternary_expression": true,
 	},
+	calls:         map[string]bool{"call_expression": true, "new_expression": true},
+	argumentLists: map[string]bool{"arguments": true},
+	nameUses:      map[string]bool{"identifier": true, "shorthand_property_identifier": true},
 	mutators: map[string]bool{
 		"push": true, "pop": true, "shift": true, "unshift": true, "splice": true, "sort": true, "reverse": true, "fill": true,
 		"copyWithin": true, "set": true, "delete": true, "add": true, "clear": true,

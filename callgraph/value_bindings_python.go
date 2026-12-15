@@ -47,10 +47,22 @@ var pythonBindingSyntax = &bindingSyntax{
 		"if_statement": true, "elif_clause": true, "else_clause": true, "try_statement": true, "except_clause": true, "finally_clause": true,
 		"match_statement": true, "case_clause": true, "conditional_expression": true,
 	},
+	calls:         map[string]bool{"call": true},
+	argumentLists: map[string]bool{"argument_list": true},
+	nameUses:      map[string]bool{"identifier": true},
+	argumentValue: bindPythonArgumentValue,
 	mutators: map[string]bool{
 		"append": true, "extend": true, "insert": true, "update": true, "setdefault": true, "pop": true, "popitem": true, "remove": true,
 		"clear": true, "add": true, "discard": true, "sort": true, "reverse": true,
 	},
+}
+
+// bindPythonArgumentValue reads a keyword argument as its value.
+func bindPythonArgumentValue(arg *sitter.Node) *sitter.Node {
+	if arg.Type() == "keyword_argument" {
+		return arg.ChildByFieldName("value")
+	}
+	return arg
 }
 
 func bindPythonAssignment(c *bindingCollector, n *sitter.Node) {
