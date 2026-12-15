@@ -55,6 +55,13 @@ var pythonBindingSyntax = &bindingSyntax{
 		"append": true, "extend": true, "insert": true, "update": true, "setdefault": true, "pop": true, "popitem": true, "remove": true,
 		"clear": true, "add": true, "discard": true, "sort": true, "reverse": true,
 	},
+	arguments: &argumentSyntax{
+		calls:         map[string]bool{"call": true},
+		argumentLists: map[string]bool{"argument_list": true},
+		nameUses:      map[string]bool{"identifier": true},
+		skipped:       map[string]bool{"comment": true},
+		argumentValue: pythonArgumentValue,
+	},
 }
 
 func unwrapPythonValue(n *sitter.Node) *sitter.Node {
@@ -140,4 +147,12 @@ func bindPythonCall(c *writeCollector, n *sitter.Node) {
 	if fn := n.ChildByFieldName("function"); fn != nil {
 		c.methodCall(n, fn.ChildByFieldName("object"), fn.ChildByFieldName("attribute"))
 	}
+}
+
+// pythonArgumentValue reads a keyword argument as its value.
+func pythonArgumentValue(arg *sitter.Node) *sitter.Node {
+	if arg.Type() == "keyword_argument" {
+		return arg.ChildByFieldName("value")
+	}
+	return arg
 }

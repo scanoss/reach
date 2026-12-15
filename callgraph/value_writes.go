@@ -68,6 +68,8 @@ type bindingSyntax struct {
 	// members holds, by member or subscript kind, the field of what it reads from.
 	members  map[string]string
 	mutators map[string]bool // methods that change the list or map they are called on
+
+	arguments *argumentSyntax
 }
 
 // Where a pattern node holds the names it binds, when not in a field.

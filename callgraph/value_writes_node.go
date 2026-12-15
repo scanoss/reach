@@ -53,6 +53,12 @@ var nodeBindingSyntax = &bindingSyntax{
 		"push": true, "pop": true, "shift": true, "unshift": true, "splice": true, "sort": true, "reverse": true, "fill": true,
 		"copyWithin": true, "set": true, "delete": true, "add": true, "clear": true,
 	},
+	arguments: &argumentSyntax{
+		calls:         map[string]bool{"call_expression": true, "new_expression": true},
+		argumentLists: map[string]bool{"arguments": true},
+		nameUses:      map[string]bool{"identifier": true, "shorthand_property_identifier": true},
+		skipped:       map[string]bool{"comment": true},
+	},
 }
 
 // bindNodeDeclarator reads a declarator: `let` and `const` names belong to
