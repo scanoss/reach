@@ -304,6 +304,14 @@ func resolveConstructedReceivers(graph *CallGraph) int {
 	r := constructedReceiverResolver{graph: graph, methods: indexTypeMethods(graph), classes: make(map[string]constructedClassAnswer)}
 	resolved := 0
 	for _, fn := range graph.Functions {
+		if fn != nil && len(fn.constructed.sites) != 0 {
+			// A Python call may be a constructor or a plain function. Export
+			// only a single resolved class declared in the same graph.
+			if key, ok := r.classOf(fn.ID.String()); ok {
+				pkg, typ, _ := strings.Cut(key, "|")
+				fn.constructed = returnedObjects{classes: []FunctionID{{Package: pkg, Type: typ}}}
+			}
+		}
 		resolved += r.resolveFunction(fn)
 	}
 	if resolved > 0 {

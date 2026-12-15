@@ -158,7 +158,8 @@ import "strings"
 // property (@property, functools.cached_property, aiohttp's @reify) calls its
 // getter: `request.http_range` in FileResponse.prepare is a call edge to
 // BaseRequest.http_range.
-const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "47"
+// graph-algo-py-48 records unambiguous factory returns for dispatch.
+const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "48"
 
 // pythonGraphAlgoPrefix starts every Python graph algorithm id: a fragment
 // stamped with one is a Python graph.
@@ -280,7 +281,8 @@ const pythonGraphAlgoPrefix = "graph-algo-py-"
 // typed (reqwest's two Clients). A stored rs-15 graph lacks those edges:
 // reqwest's blocking client reached no hyper connection, and must be mined
 // again.
-const GraphAlgoVersionRust = rustGraphAlgoPrefix + "16"
+// graph-algo-rs-17 records unambiguous factory returns for dispatch.
+const GraphAlgoVersionRust = rustGraphAlgoPrefix + "17"
 
 // rustGraphAlgoPrefix starts every Rust graph algorithm id: a fragment
 // stamped with one is a Rust graph.
@@ -762,7 +764,8 @@ const nodeGraphAlgoPrefix = "graph-algo-node-"
 // one, instead of from the function that converts it: a conversion calls
 // nothing. A stored graph-algo-go-21 graph links every decoder gopacket/layers
 // converts in init from the init itself and must be mined again.
-const GraphAlgoVersionGo = goGraphAlgoPrefix + "22"
+// graph-algo-go-23 records unambiguous factory returns for dispatch.
+const GraphAlgoVersionGo = goGraphAlgoPrefix + "23"
 
 // goGraphAlgoPrefix starts every Go graph algorithm id: a fragment stamped
 // with one is a Go graph.
