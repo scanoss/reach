@@ -15,7 +15,8 @@ import (
 // languages are the readers, by name. Each language declares its own in
 // its own file.
 var languages = map[string]*language{
-	Python: pythonLanguage,
+	Python:     pythonLanguage,
+	JavaScript: javascriptLanguage,
 }
 
 // maxText bounds the text read: a larger value is data, not configuration.
