@@ -112,6 +112,7 @@ cards:
 | `rule` | The rule id the card replaces. |
 | `rust`, `c`, `cpp`, `javascript` | The formula. Exactly one per card. |
 | `metadata` | The finding's metadata block, in place of the rule's. Optional. |
+| `extract`, `for_each` | Read bound values as data ([Reading values](#reading-values-extract-and-for_each)). Optional. |
 | `note` | Free text for the reader. |
 
 The metadata fills `$NAME` from what the formula binds, as a site card's
@@ -194,6 +195,114 @@ argument patterns read a TypeScript cast (`x as T`, `x satisfies T`,
 of the ruleset, `scanoss-cards/3` files included. A ruleset of
 `scanoss-cards/3` files only reads a cast argument as before.
 
+### Reading values: `extract` and `for_each`
+
+A card may read the values it binds as data instead of text. `extract` names a
+part of a bound value, `for_each` reports one finding per entry of a map or
+list, and the rule's metadata takes the values typed. The keys go at the top
+of a card, beside a DSL card's `match:`, a site card's `site:` or a
+`javascript:` formula, never inside a `first_of` alternative. They belong to
+no format: a `scanoss-cards/3` file takes them as a `scanoss-cards/4` file
+does, and a reader that does not know them refuses the card as it refuses
+any unknown key (and skips it under `SkipBadCards`).
+
+```yaml
+rules:
+  acme.pool:
+    severity: INFO
+    message: The code starts a pool of workers
+    x: {name: $NAME, command: $COMMAND, args: $ARGS, url: $URL, url_expr: $URL.expr, workers_expr: $WORKERS.expr}
+cards:
+- rule: acme.pool
+  match: {call: [acme.Pool], args: {'0|workers': {bind: WORKERS}}}
+  for_each: {in: WORKERS, key: NAME, value: W}
+  extract: {COMMAND: W.command, ARGS: W.args, URL: [W.url.0, W.url, W.endpoint]}
+```
+
+| Key | Meaning |
+|---|---|
+| `extract` | A map of variable to path, or to a list of paths: the first that exists wins. A path is a variable followed by dotted steps: a key of a map, an index of a list (`W.args.0`), or an argument of a call, by position or keyword (`W.url.0` reads `"u"` of `Endpoint("u")`, `W.command` the keyword of `acme.Worker(command=...)`). The variable is one the card bound (`bind`, a metavariable, a regex group), the `key` or `value` of `for_each`, or an earlier `extract` variable. |
+| `for_each` | `{in: <path or list of paths>, key: <VAR>, value: <VAR>}`. One finding per entry of the map or list that `in` holds, reported where the entry is written. `key` and `value` are optional. |
+
+**Paths.** A path that exists is the value even when what it holds is not a
+literal: the variable then has only its source text (`$VAR.expr`), and the
+paths after it are not tried. A path does not exist when a step is not in
+the map, list or call, or when the value is none of those. A path may carry
+a condition, `{var: <path>, string: true, regex: '<re>'}`: it exists only
+when its value is a string literal and, with `regex`, one the expression
+matches from its start (RE2 syntax).
+
+**Entries.** With `key`, `for_each` reads a map entry by entry (`key`, `value`)
+and a list element by element (`value` only). Without `key` it reads
+elements: a list gives one finding per element, and any other value is the
+one element (a single map is one finding, not one per field). An empty
+literal map or list gives no finding. A value that is no literal map or
+list, or one of more than 256 entries, gives one finding at the call with
+no `key` and no `value`, so the card can report its text. Each finding of an
+entry carries it (`Finding.ForEach`: the key, or the index) and its column, so
+two entries on one line are two findings.
+
+**What reads as data.** A string, number, boolean, list or map written at
+the call; in Python, a dict the call unpacks (`acme.Worker(**OPTS)` fills
+the keyword arguments the card binds and the call does not write); and a
+name the file assigns such a literal, when nothing else can have written it
+by the call:
+
+- in the call's own function (or the module's top level): the last
+  assignment before the call, by line and column, unless it is in a branch
+  arm, loop or `try` block the call is outside of (`else`, `except` and
+  `catch` are arms of their own, and so is the right side of `and`, `&&`,
+  `||` or `?:`), something wrote into the value since (`x[k] = v`,
+  `x.append(v)`, `x.push(v)`, `x += v`, `del`, `Object.assign(x, ...)`,
+  `Reflect.set(x, ...)`, or `y = x`, after which `y` can), or a loop around
+  the call assigns it again;
+- a module's name read from a function, or a variable of an enclosing
+  function: only when the name has one assignment, outside any branch, and
+  nothing in the file writes into it or declares it `global`;
+- a `let` or `const` belongs to its block, and a name of a Python class body
+  is not seen from the class's methods;
+- a parameter, a loop variable, an import, a `with`/`except`/`catch` target,
+  a `case` pattern that captures the name or any assignment of something else
+  makes the name unknown; so do a `from m import *` after the assignment and,
+  for the names it can bind, code run from text (`eval`, `exec`,
+  `globals()`).
+
+A variable the card binds at another call of the same function (`with`)
+reads the literal its name holds at that call.
+A value passed to another function that changes it is not seen. Names
+inside a literal resolve the same way. A spread or unpacking (`{**BASE}`,
+`{...base}`, `[...items]`) whose source resolves gives its entries in place.
+One that does not, and a computed key, leave the map or list open: `for_each`
+reports its known entries and one finding for the open part (no `key`, the
+part's text as `value`), a key the open part may hold reads as that part's
+text, and in a list of paths a path that exists for sure wins over one that
+only may. A call is not a literal, but a path can step into its arguments.
+Lists and maps are read in Python and JavaScript/TypeScript; other languages
+read quoted strings, numbers and booleans only. Resolving names needs a
+graph built with `callgraph.WithValueBindings(true)`; without it only values
+written at the call are read. `Assets.ReadsValueBindings()` says whether the
+loaded ruleset has such a card, so a scan with none pays nothing for them. A named regex group is always
+the string it matched, never read as code.
+
+In the metadata of a card that has `extract` or `for_each`:
+
+- `$VAR` of a `extract` or `for_each` variable is its value, typed: a list stays a
+  list, a map a map. A part of a list that is not a literal is
+  `{"$expr": "<text>"}`, and an open map holds its open part's text under
+  `"$expr"`.
+- `$VAR.expr` is the source text of a variable whose value did **not**
+  resolve to a literal; it works on any variable the card bound, and on the
+  `key` of `for_each` for a key that is not a literal.
+- A field whose variable has no value is left out.
+- `$VAR` of a variable the card only bound keeps its meaning: the text as
+  written. A card without `extract` or `for_each` is filled exactly as before. A
+  `extract` or `for_each` variable may not reuse a name the card binds, so `$VAR`
+  never changes meaning within a card.
+
+Two cards of one rule that both match a call each report what they read;
+write them as `first_of` alternatives, or with patterns that cannot both
+match, when one finding is wanted.
+
 ### Load errors
 
 A hand card never silently drops its rule. These are load errors that name
@@ -204,7 +313,10 @@ the card:
 - a formula card whose kind does not match the rule's language;
 - a formula card on a taint rule;
 - a formula card the compiler cannot compile, with the compiler's reason;
-- a formula card with any other key (`with`, `not_in`, `lossy`, ...).
+- a formula card with any other key (`with`, `not_in`, `lossy`, ...);
+- a `extract` path, condition or variable name, or an `for_each` key, the reader
+  cannot read; a `extract` or `for_each` variable that reuses a name the card binds;
+  `extract` or `for_each` inside a `first_of` alternative.
 
 ## Parallel card loading
 
