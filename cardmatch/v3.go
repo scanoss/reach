@@ -37,7 +37,7 @@ type cardFile struct {
 // readCardFiles parses the card files under cardsDir and reports whether
 // they are v3. A directory mixing v3 and earlier card files is an error.
 func (s *settings) readCardFiles(cardsDir string) ([]cardFile, bool, error) {
-	paths, err := pyGlob(cardsDir, func(n string) bool {
+	paths, err := pyGlob(cardsDir, s.skipCardDir, func(n string) bool {
 		return strings.HasSuffix(n, ".cards") || strings.HasSuffix(n, ".yaml")
 	})
 	if err != nil {

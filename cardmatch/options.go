@@ -16,6 +16,9 @@ const DefaultMetadataKey = "crypto"
 
 // Options configure a matcher. The zero value is the defaults.
 type Options struct {
+	// SkipCardDir prunes card directories before parsing. Paths are slash-separated
+	// and relative to cardsDir. Nil keeps the complete tree.
+	SkipCardDir func(string) bool
 	// MetadataKey names the rule metadata block a finding carries
 	// (metadata.<key> of a rule YAML, <key> of a v3 rules entry). Empty is
 	// DefaultMetadataKey.
@@ -72,6 +75,7 @@ func CardsDirLanguage(path string) string {
 
 // settings are Options resolved.
 type settings struct {
+	skipCardDir  func(string) bool
 	metaKey      string
 	ruleKeys     map[string]bool
 	extraKeys    map[string]bool // Options.ExtraRuleKeys
@@ -86,7 +90,8 @@ type settings struct {
 
 func (o Options) settings() *settings {
 	s := &settings{
-		metaKey: o.MetadataKey, languageOf: o.LanguageOf,
+		skipCardDir: o.SkipCardDir,
+		metaKey:     o.MetadataKey, languageOf: o.LanguageOf,
 		comparisons: o.ConstantComparisons, membership: o.PyMembership,
 		skipBad: o.SkipBadCards, parallelLoad: o.ParallelLoad && o.LanguageOf == nil,
 	}

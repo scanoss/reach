@@ -1285,7 +1285,7 @@ func fillCard(tmpl *OMap, env Env) *OMap {
 
 // pyGlob is sorted(glob.glob(os.path.join(dir, "**", pattern), recursive=True)): every file under
 // dir whose name matches, hidden names (leading dot) skipped as glob does.
-func pyGlob(dir string, match func(string) bool) ([]string, error) {
+func pyGlob(dir string, skipDir, match func(string) bool) ([]string, error) {
 	var out []string
 	err := filepath.WalkDir(dir, func(path string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -1296,6 +1296,15 @@ func pyGlob(dir string, match func(string) bool) ([]string, error) {
 				return filepath.SkipDir
 			}
 			return nil
+		}
+		if skipDir != nil && path != dir && d.IsDir() {
+			rel, err := filepath.Rel(dir, path)
+			if err != nil {
+				return err
+			}
+			if skipDir(filepath.ToSlash(rel)) {
+				return filepath.SkipDir
+			}
 		}
 		if !d.IsDir() && match(d.Name()) {
 			out = append(out, path)
@@ -1332,7 +1341,7 @@ func (info ruleInfo) sameLanguage(path, lang, rule string) error {
 // ruleTable is match2.rule_table: rule id -> (metadata.crypto, is taint,
 // its family: its languages name rust, c or cpp, javascript or typescript).
 func (s *settings) ruleTable(rulesDir string) (map[string]ruleInfo, error) {
-	paths, err := pyGlob(rulesDir, func(n string) bool {
+	paths, err := pyGlob(rulesDir, nil, func(n string) bool {
 		ok := lenient(filepath.Match("*.y*ml", n))
 		return ok
 	})
@@ -1391,7 +1400,7 @@ func (s *settings) loadCards(cardsDir, rulesDir string) (*CardSet, error) {
 	// A ruleset release names its card files rules.cards: releases without the
 	// cards scanner pass every .yaml file of a ruleset to OpenGrep as rules.
 	// .yaml stays for a cards directory given on its own (--cards-dir).
-	paths, err := pyGlob(cardsDir, func(n string) bool {
+	paths, err := pyGlob(cardsDir, s.skipCardDir, func(n string) bool {
 		return strings.HasSuffix(n, ".cards") || strings.HasSuffix(n, ".yaml")
 	})
 	if err != nil {
