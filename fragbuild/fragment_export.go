@@ -418,6 +418,7 @@ func BuildFragmentExternalCall( //nolint:gocognit,gocyclo // one decision per wa
 	if call != nil {
 		external.Raw = call.Raw
 		external.ReceiverVar = call.ReceiverVar
+		external.ReceiverAlias = call.ReceiverAlias
 		external.AssignedVar = call.AssignedVar
 		external.ChainID = call.ChainID
 		if call.StartCol > 0 && call.EndCol > call.StartCol {

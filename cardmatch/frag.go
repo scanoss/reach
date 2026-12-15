@@ -116,20 +116,21 @@ type FunctionJSON struct {
 
 // ExternalJSON is a call of the graph fragment that leaves the project.
 type ExternalJSON struct {
-	CallerKey   string        `json:"caller_key"`
-	TargetKey   string        `json:"target_key"`
-	Raw         string        `json:"raw"`
-	Line        *int          `json:"line"`
-	Resolution  string        `json:"resolution"`
-	MethodName  string        `json:"method_name"`
-	Arity       int           `json:"arity"`
-	ReceiverVar string        `json:"receiver_var"`
-	AssignedVar string        `json:"assigned_var"`
-	ChainID     string        `json:"chain_id"`
-	StartCol    *int          `json:"start_col"`
-	EndCol      *int          `json:"end_col"`
-	EndLine     int           `json:"end_line"`
-	EntryCall   *CallSiteJSON `json:"entry_call"`
+	ReceiverAlias string        `json:"receiver_alias"`
+	CallerKey     string        `json:"caller_key"`
+	TargetKey     string        `json:"target_key"`
+	Raw           string        `json:"raw"`
+	Line          *int          `json:"line"`
+	Resolution    string        `json:"resolution"`
+	MethodName    string        `json:"method_name"`
+	Arity         int           `json:"arity"`
+	ReceiverVar   string        `json:"receiver_var"`
+	AssignedVar   string        `json:"assigned_var"`
+	ChainID       string        `json:"chain_id"`
+	StartCol      *int          `json:"start_col"`
+	EndCol        *int          `json:"end_col"`
+	EndLine       int           `json:"end_line"`
+	EntryCall     *CallSiteJSON `json:"entry_call"`
 	// CandidateModules (graph-fragment-1.29, Node): the modules a merged
 	// module object the receiver holds combines; the key stays caller-local.
 	CandidateModules []string `json:"candidate_modules"`
@@ -286,6 +287,7 @@ func (f *FragmentJSON) schemaMinor() int {
 
 // Site is one call site (match.load_sites + the fields match2.Frag adds).
 type Site struct {
+	ReceiverAlias string
 	ID            int // position in Frag.Sites (Python object identity)
 	File          string
 	Line          int
@@ -921,7 +923,7 @@ func loadSites(frag *FragmentJSON, names map[string]map[string]string) ([]*Site,
 		e := &frag.ExternalCalls[i]
 		s := &Site{
 			Caller: e.CallerKey, Method: e.MethodName, Arity: e.Arity, Raw: e.Raw, Resolution: e.Resolution,
-			Kind: "external", ReceiverVar: e.ReceiverVar, AssignedVar: e.AssignedVar,
+			Kind: "external", ReceiverVar: e.ReceiverVar, ReceiverAlias: e.ReceiverAlias, AssignedVar: e.AssignedVar,
 		}
 		if c := byKey[e.CallerKey]; c != nil {
 			s.File, s.CallerPackage = c.FilePath, c.Package

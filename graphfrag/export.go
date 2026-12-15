@@ -1734,6 +1734,7 @@ type GraphFragmentEdge struct {
 // GraphFragmentExternal is one external (cross-component) call edge plus its
 // resolution metadata.
 type GraphFragmentExternal struct {
+	ReceiverAlias            string `json:"receiver_alias,omitempty"`
 	CallerKey                string `json:"caller_key"`
 	TargetKey                string `json:"target_key"`
 	TargetFunctionName       string `json:"target_function_name,omitempty"`

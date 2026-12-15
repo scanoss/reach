@@ -209,3 +209,24 @@ def do_encrypt(algo, mode):
 		t.Errorf("encryptor AssignedVar = %q, want %q", enc.AssignedVar, "enc")
 	}
 }
+
+func TestPythonBoundReceiverAttribute(t *testing.T) {
+	for _, tc := range []struct{ name, extra, want string }{
+		{"single assignment", "", "obj.view"},
+		{"new receiver", "    view = other\n", ""},
+		{"new root", "    obj = other\n", ""},
+		{"modified attribute", "    obj.view = other\n", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fns := parsePythonInline(t, "import example\ndef run(other):\n    obj = example.create()\n    view = obj.view\n"+tc.extra+"    return view.render()\n")
+			fn := findPythonFuncByName(fns, "run")
+			if fn == nil {
+				t.Fatal("missing function")
+			}
+			call := findPythonCallByMethod(fn, "render")
+			if call == nil || call.ReceiverVar != "view" || call.ReceiverAlias != tc.want {
+				t.Fatalf("want alias %q, got %+v", tc.want, call)
+			}
+		})
+	}
+}

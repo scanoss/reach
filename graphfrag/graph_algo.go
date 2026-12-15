@@ -160,7 +160,8 @@ import "strings"
 // BaseRequest.http_range.
 // graph-algo-py-48 records unambiguous factory returns for dispatch.
 // graph-algo-py-49 preserves bindings on parenthesized call results.
-const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "49"
+// graph-algo-py-50 carries attribute aliases on external method calls.
+const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "50"
 
 // pythonGraphAlgoPrefix starts every Python graph algorithm id: a fragment
 // stamped with one is a Python graph.
