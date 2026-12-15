@@ -71,6 +71,8 @@ type bindingSyntax struct {
 	// interpolations are the children that make a string no literal.
 	interpolations map[string]bool
 	uses           *useSyntax
+
+	arguments *argumentSyntax
 }
 
 // Where a pattern node holds the names it binds, when not in a field.

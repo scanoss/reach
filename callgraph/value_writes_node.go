@@ -66,6 +66,10 @@ var nodeBindingSyntax = &bindingSyntax{
 		"if_statement": true, "else_clause": true, "try_statement": true, "catch_clause": true, "finally_clause": true,
 		"switch_body": true, "ternary_expression": true, "binary_expression": true,
 	},
+	arguments: &argumentSyntax{
+		calls:     map[string]bool{"call_expression": true, "new_expression": true},
+		arguments: nodeArgumentNodes,
+	},
 }
 
 // bindNodeDeclarator reads a declarator: `let` and `const` names belong to

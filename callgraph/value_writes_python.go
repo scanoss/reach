@@ -66,6 +66,11 @@ var pythonBindingSyntax = &bindingSyntax{
 		"if_statement": true, "elif_clause": true, "else_clause": true, "try_statement": true, "except_clause": true, "finally_clause": true,
 		"case_clause": true, "conditional_expression": true, "boolean_operator": true,
 	},
+	arguments: &argumentSyntax{
+		calls:         map[string]bool{"call": true},
+		arguments:     pythonArgumentNodes,
+		argumentValue: pythonArgumentValue,
+	},
 }
 
 // bindPythonAssignment reads `x = v`; a bare annotation `x: T` binds nothing.
@@ -161,4 +166,27 @@ func pythonImmutable(value *sitter.Node) bool {
 		return true
 	}
 	return false
+}
+
+// pythonArgumentValue reads a keyword argument as its value.
+func pythonArgumentValue(arg *sitter.Node) *sitter.Node {
+	if arg.Type() == "keyword_argument" {
+		return arg.ChildByFieldName("value")
+	}
+	return arg
+}
+
+// pythonArgumentNodes are the arguments of a call, comments left out.
+func pythonArgumentNodes(call *sitter.Node) []*sitter.Node {
+	list := call.ChildByFieldName("arguments")
+	if list == nil || list.Type() != "argument_list" {
+		return nil
+	}
+	args := make([]*sitter.Node, 0, list.NamedChildCount())
+	for i := 0; i < int(list.NamedChildCount()); i++ {
+		if arg := list.NamedChild(i); arg.Type() != "comment" {
+			args = append(args, arg)
+		}
+	}
+	return args
 }
