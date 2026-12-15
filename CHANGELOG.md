@@ -9,6 +9,11 @@ pull requests.
 
 ### Changed
 
+- Node call graphs reuse cached return expressions when resolving factory
+  members, reducing repeated traversal in large projects.
+- Python external calls can carry an optional `receiver_alias` in
+  `graph-fragment-1.43`. Older fragments omit this field.
+
 - cardmatch skips numeric and timestamp matching for plain YAML strings
   that cannot have those types, including dotted package versions.
 
@@ -16,6 +21,12 @@ pull requests.
   rule order and error reporting. The default cardmatch loader stays serial.
 
 ### Fixed
+
+- Resolve dispatch through factories with a single proven return type in Go,
+  Python and Rust. Rebuild cached graphs for `graph-algo-go-23`,
+  `graph-algo-py-50` and `graph-algo-rs-17`.
+- Preserve Python bindings through parentheses and match Rust method calls
+  against qualified patterns when the receiver type is known.
 
 - callgraph (C#): retain calls with explicit type arguments, such as
   `Reader.Parse<T>(value)`, under the same method key as inferred calls.
