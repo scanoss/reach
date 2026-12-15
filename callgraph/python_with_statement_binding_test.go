@@ -103,6 +103,11 @@ func TestPythonParser_AssignedVarPreExistingShapesStillHold(t *testing.T) {
 		want   string
 	}{
 		{
+			name: "parenthesized call",
+			src:  "import sample\ndef f():\n    obj = ((sample.create()))\n    return obj\n",
+			fn:   "f", method: "create", want: "obj",
+		},
+		{
 			name: "plain identifier assignment",
 			src: `import oqs
 

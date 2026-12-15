@@ -3599,6 +3599,9 @@ func isPythonAttributeCallNode(node *sitter.Node) bool {
 //     if the bound value is a call, its return type is what `e` holds.
 func pythonAssignedVarFromParent(node *sitter.Node, src []byte) string {
 	parent := node.Parent()
+	for parent != nil && parent.Symbol() == pythonSyms.parenthesized && parent.NamedChildCount() == 1 {
+		parent = parent.Parent()
+	}
 	if parent == nil {
 		return ""
 	}

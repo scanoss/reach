@@ -159,7 +159,8 @@ import "strings"
 // getter: `request.http_range` in FileResponse.prepare is a call edge to
 // BaseRequest.http_range.
 // graph-algo-py-48 records unambiguous factory returns for dispatch.
-const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "48"
+// graph-algo-py-49 preserves bindings on parenthesized call results.
+const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "49"
 
 // pythonGraphAlgoPrefix starts every Python graph algorithm id: a fragment
 // stamped with one is a Python graph.
