@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"github.com/scanoss/reach/literal"
 	"math/big"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -126,9 +127,7 @@ func (a *Assets) match(frag *FragmentJSON) ([]*Finding, int) {
 	fr := newFrag(frag)
 	if fr.Node {
 		fr.flows = a.cards.flowTargets
-		found := a.matchNode(fr)
-		attachLiterals(found, frag, literal.JavaScript)
-		return found, len(fr.Sites)
+		return expandValues(a.matchNode(fr), frag, literal.JavaScript), len(fr.Sites)
 	}
 	fr.ResolveParams = true
 	a.opts.applyPolicies(fr)
@@ -151,10 +150,9 @@ func (a *Assets) match(frag *FragmentJSON) ([]*Finding, int) {
 		found = append(found, a.opts.matchFlows(a.cards.flows, fr, found)...)
 	}
 	if fr.Python {
-		found = dropRepeats(found)
-		attachLiterals(found, frag, literal.Python)
+		return dropRepeats(expandValues(found, frag, literal.Python)), len(fr.Sites)
 	}
-	return found, len(fr.Sites)
+	return expandValues(found, frag, ""), len(fr.Sites)
 }
 
 // matchNode is Match for a node fragment: the compiled node entries of the
@@ -267,6 +265,17 @@ func jsonValue(v any) string {
 				k = pyStr(x.Keys[i])
 			}
 			parts[i] = jstr(k) + ": " + jsonValue(x.Vals[i])
+		}
+		return "{" + strings.Join(parts, ", ") + "}"
+	case map[string]any: // a value a let or each variable read (values.go)
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		parts := make([]string, 0, len(x))
+		for _, k := range keys {
+			parts = append(parts, jstr(k)+": "+jsonValue(x[k]))
 		}
 		return "{" + strings.Join(parts, ", ") + "}"
 	case []any:

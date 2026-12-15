@@ -112,6 +112,7 @@ cards:
 | `rule` | The rule id the card replaces. |
 | `rust`, `c`, `cpp`, `javascript` | The formula. Exactly one per card. |
 | `metadata` | The finding's metadata block, in place of the rule's. Optional. |
+| `let`, `each` | Read bound values as data ([Reading values](#reading-values-let-and-each)). Optional. |
 | `note` | Free text for the reader. |
 
 The metadata fills `$NAME` from what the formula binds, as a site card's
@@ -194,6 +195,56 @@ argument patterns read a TypeScript cast (`x as T`, `x satisfies T`,
 of the ruleset, `scanoss-cards/3` files included. A ruleset of
 `scanoss-cards/3` files only reads a cast argument as before.
 
+### Reading values: `let` and `each`
+
+A card may read the values it binds as data instead of text. `let` names a
+part of a bound value, `each` reports one finding per entry of a map or
+list, and the rule's metadata takes the values typed. The keys go beside a
+DSL card's `match:`, a site card's `site:` or a `javascript:` formula; a
+`first_of` alternative may hold its own, in place of the card's. They need
+no format of their own: a reader that does not know them refuses the card
+as it refuses any unknown key, and skips it under `SkipBadCards`.
+
+```yaml
+rules:
+  acme.pool:
+    severity: INFO
+    message: The code starts a pool of workers
+    x: {name: $NAME, command: $COMMAND, args: $ARGS, url: $URL, url_expr: $URL.expr, workers_expr: $WORKERS.expr}
+cards:
+- rule: acme.pool
+  match: {call: [acme.Pool], args: {'0|workers': {bind: WORKERS}}}
+  each: {in: WORKERS, key: NAME, value: W}
+  let: {COMMAND: W.command, ARGS: W.args, URL: [W.url, W.endpoint]}
+```
+
+| Key | Meaning |
+|---|---|
+| `let` | A map of variable to path, or to a list of paths: the first that exists and holds a value wins. A path is a variable followed by dotted keys; a number indexes a list (`W.args.0`). The variable is one the card bound (`bind`, a metavariable, a regex group), the `key` or `value` of `each`, or an earlier `let` variable. |
+| `each` | `{in: <path or list of paths>, key: <VAR>, value: <VAR>}`. One finding per entry of the map (`key` and `value`) or element of the list (`value` only) that `in` holds, reported at the entry's line; `let` is read per entry. When `in` is not a literal map or list, or is empty, the card reports once, at the call, with no `key` or `value`. `key` and `value` are optional. |
+
+A value is read as data when it is a literal or resolves to one: a string,
+number, boolean, list or map written at the call, a name the file assigns
+such a literal (the last assignment before the call in the same function,
+else the module's), and in Python a dict the call unpacks
+(`acme.Worker(**OPTS)` fills the keyword arguments the card binds and the
+call does not write). Names inside a literal resolve the same way. Lists and
+maps are read in Python and JavaScript/TypeScript; other languages read
+quoted strings, numbers and booleans only. Resolving names needs a graph
+built with `callgraph.WithValueBindings(true)`; without it only values
+written at the call are read.
+
+In the metadata of a card that has `let` or `each`:
+
+- `$VAR` of a `let` or `each` variable is its value, typed: a list stays a
+  list, a map a map. A part of a list or map that is not a literal is
+  `{"$expr": "<text>"}`.
+- `$VAR.expr` is the source text of a variable whose value did **not**
+  resolve to a literal; it works on any variable the card bound.
+- A field whose variable has no value is left out.
+- `$VAR` of a variable the card only bound keeps its meaning: the text as
+  written. A card without `let` or `each` is filled exactly as before.
+
 ### Load errors
 
 A hand card never silently drops its rule. These are load errors that name
@@ -204,7 +255,8 @@ the card:
 - a formula card whose kind does not match the rule's language;
 - a formula card on a taint rule;
 - a formula card the compiler cannot compile, with the compiler's reason;
-- a formula card with any other key (`with`, `not_in`, `lossy`, ...).
+- a formula card with any other key (`with`, `not_in`, `lossy`, ...);
+- a `let` path or variable name, or an `each` key, the reader cannot read.
 
 ## Parallel card loading
 

@@ -63,7 +63,7 @@ var (
 		"stored", "assigned_type", "cast", "bind_method", "not", "when", "min_count", strAny, "inside", "not_inside", "flows_to",
 		"element")
 	valueKeys   = setOf("var", "bind", "regex", strTaint, "resolves", strLiteral, "literal_in", "string_var", "init_search", "string", "number", "const", "member", strType, "from", "via", keyDeep, "not", strAny)
-	cardKeys    = setOf("rule", "match", strConstant, "declaration", "store", keyRustCard, ecosystemC, ecosystemCPP, jsLanguage, "not_in", "caller_type", "with", "without", "optional", "metadata", "lossy", "note")
+	cardKeys    = setOf("rule", "match", strConstant, "declaration", "store", keyRustCard, ecosystemC, ecosystemCPP, jsLanguage, "not_in", "caller_type", "with", "without", "optional", "metadata", "lossy", "note", keyLet, keyEach)
 	declKeys    = setOf(strType, "init")
 	flowsToKeys = setOf("arg", "to")
 	storeKeys   = setOf("attribute", "operator", "receiver", "value")
@@ -1193,8 +1193,9 @@ type Card struct {
 	Optional []any
 	NotIn    []any
 
-	mark int     // last site (ID+1) this card was tried on: a card in both buckets runs once
-	alt  *altTag // a first_of alternative, nil for any other card
+	mark int        // last site (ID+1) this card was tried on: a card in both buckets runs once
+	alt  *altTag    // a first_of alternative, nil for any other card
+	vals *valueSpec // the card's let and each, nil without them
 }
 
 func listOf(v any) []any {
@@ -1458,8 +1459,12 @@ func (set *CardSet) add(c *OMap, path, lang, rel string, table map[string]ruleIn
 	if err := info.sameLanguage(path, lang, rule); err != nil {
 		return err
 	}
+	vals, err := loadValueSpec(c)
+	if err != nil {
+		return fmt.Errorf("%s: bad card %s: %w", path, rule, err)
+	}
 	if key, kind, ok := formulaKind(c); ok {
-		return set.addFormula(c, key, kind, c.GetOr(key), path, rule, info)
+		return set.addFormula(c, key, kind, c.GetOr(key), path, rule, info, vals)
 	}
 	if info.Family != "" {
 		// Only the Java, Python, Go, Ruby and C# matchers run the DSL: the
@@ -1470,7 +1475,7 @@ func (set *CardSet) add(c *OMap, path, lang, rel string, table map[string]ruleIn
 	card := &Card{
 		Raw: c, Rule: rule, Metadata: info.Meta, Taint: info.Taint, File: rel,
 		With: listOf(c.GetOr("with")), Without: listOf(c.GetOr("without")), Optional: listOf(c.GetOr("optional")),
-		NotIn: listOf(c.GetOr("not_in")),
+		NotIn: listOf(c.GetOr("not_in")), vals: vals,
 	}
 	if md := c.GetOr("metadata"); pyTruthy(md) {
 		card.Metadata = mustMap(md, path)
@@ -1626,8 +1631,12 @@ func matchCards(cards []*Card, fr *Frag) []*Finding { //nolint:funlen,gocognit,g
 			RuleID: c.Rule, File: pos.File, Line: pos.Line, LineOK: pos.LineOK, Col: pos.Col, ColOK: pos.ColOK, Taint: c.Taint,
 			How: how, Value: val, Resolution: s.Resolution, SiteKind: s.Kind, Callee: calleeOf(s),
 			Metadata: fillCard(c.Metadata, env), Approx: append([]string{}, c.Lossy...), Card: &file, Caller: s.Caller, EndCol: pos.EndCol, EndLine: pos.EndLine,
-			Constants: boundConstants(env), bound: capturedValues(env),
+			Constants: boundConstants(env),
 		})
+		if c.vals != nil {
+			last := findings[len(findings)-1]
+			last.vals, last.valTmpl, last.bound, last.valCard, last.valSite = c.vals, c.Metadata, capturedValues(env), c, s
+		}
 		if how == "card" {
 			last := findings[len(findings)-1]
 			last.site, last.captured = s, capturedValues(env) // a call card: a flow card's possible source

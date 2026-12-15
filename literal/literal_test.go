@@ -26,7 +26,7 @@ func TestParsePython(t *testing.T) {
 		{`ARGS`, Name("ARGS")},
 	} {
 		got, ok := Parse(Python, tc.text)
-		if !ok || !reflect.DeepEqual(got, tc.want) {
+		if got = plain(got); !ok || !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("Parse(%q) = %#v, %v; want %#v", tc.text, got, ok, tc.want)
 		}
 	}
@@ -42,24 +42,66 @@ func TestParseJavaScript(t *testing.T) {
 		{`["a", x.y] as const`, []any{"a", Expr("x.y")}},
 		{"`a${b}`", Expr("`a${b}`")},
 		{`{ "quoted-key": 1, 2: null, u: undefined }`, map[string]any{"quoted-key": Number("1"), "2": nil, "u": nil}},
-		{`new URL("http://x")`, Expr(`new URL("http://x")`)},
+		{`new URL("http://x")`, "http://x"},
+		{`new URL(base)`, Expr(`new URL(base)`)},
 	} {
 		got, ok := Parse(JavaScript, tc.text)
-		if !ok || !reflect.DeepEqual(got, tc.want) {
+		if got = plain(got); !ok || !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("Parse(%q) = %#v, %v; want %#v", tc.text, got, ok, tc.want)
 		}
 	}
 }
 
+// plain is v with its maps and lists as Go maps and slices, its other parts kept.
+func plain(v any) any {
+	switch x := v.(type) {
+	case Map:
+		out := map[string]any{}
+		for _, e := range x {
+			out[e.Key] = plain(e.Value)
+		}
+		return out
+	case List:
+		out := []any{}
+		for _, e := range x {
+			out = append(out, plain(e.Value))
+		}
+		return out
+	}
+	return v
+}
+
 func TestResolve(t *testing.T) {
-	names := map[string]any{"A": []any{"-y", Name("B")}, "B": "pkg", "LOOP": Name("LOOP")}
-	got := Resolve(map[string]any{"args": Name("A"), "x": Name("LOOP"), "y": Name("NOPE")}, func(n string) (any, bool) {
+	names := map[string]any{"A": List{{Value: "-y"}, {Value: Name("B")}}, "B": "pkg", "LOOP": Name("LOOP")}
+	got := Resolve(Map{{Key: "args", Value: Name("A")}, {Key: "x", Value: Name("LOOP")}, {Key: "y", Value: Name("NOPE")}}, func(n string) (any, bool) {
 		v, ok := names[n]
 		return v, ok
 	})
 	want := map[string]any{"args": []any{"-y", "pkg"}, "x": Expr("LOOP"), "y": Expr("NOPE")}
-	if !reflect.DeepEqual(got, want) {
+	if !reflect.DeepEqual(plain(got), want) {
 		t.Errorf("Resolve = %#v, want %#v", got, want)
+	}
+}
+
+// Entries keep their order and the line they are written on; Plain gives data.
+func TestLinesAndPlain(t *testing.T) {
+	v, ok := ParseAt(Python, "{\n  'b': [1,\n    x],\n  'a': 2.5,\n}", 10)
+	m, isMap := v.(Map)
+	if !ok || !isMap || len(m) != 2 || m[0].Key != "b" || m[0].Line != 11 || m[1].Key != "a" || m[1].Line != 13 {
+		t.Fatalf("ParseAt = %#v", v)
+	}
+	if l := m[0].Value.(List); l[1].Line != 12 {
+		t.Errorf("element line = %d, want 12", l[1].Line)
+	}
+	want := map[string]any{"b": []any{int64(1), map[string]any{ExprKey: "x"}}, "a": 2.5}
+	if got := Plain(v); !reflect.DeepEqual(got, want) {
+		t.Errorf("Plain = %#v, want %#v", got, want)
+	}
+	if got, ok := Get(v, "a"); !ok || got != Number("2.5") {
+		t.Errorf("Get a = %#v, %v", got, ok)
+	}
+	if got, ok := Get(m[0].Value, "0"); !ok || got != Number("1") {
+		t.Errorf("Get 0 = %#v, %v", got, ok)
 	}
 }
 
@@ -69,7 +111,10 @@ func TestParseRejects(t *testing.T) {
 			t.Errorf("Parse(%q) ok", text)
 		}
 	}
-	if _, ok := Parse("rust", "1"); ok {
-		t.Error("unsupported language parsed")
+	if _, ok := Parse("rust", "[1]"); ok {
+		t.Error("a list parsed in a language without a reader")
+	}
+	if v, ok := Parse("rust", `"a"`); !ok || v != "a" {
+		t.Errorf("scalar in a language without a reader = %#v, %v", v, ok)
 	}
 }

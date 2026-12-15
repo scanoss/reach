@@ -7,9 +7,12 @@ import (
 	sitter "github.com/smacker/go-tree-sitter"
 )
 
-// ValueBinding is a plain name assigned a list or map literal (Python list,
-// tuple, set or dict; JavaScript array or object), with the key of the
-// function the assignment is in and the value's source text.
+// ValueBinding is a plain name assigned a string, list or map literal
+// (Python string, list, tuple, set or dict; JavaScript string, array or
+// object), with the line the value starts on, the key of the function the
+// assignment is in and the value's source text. A list or map literal written
+// as a call's argument is recorded too, with no name: it places the
+// literal's entries in the file.
 type ValueBinding struct {
 	Name      string
 	Line      int
@@ -32,18 +35,47 @@ func WithValueBindings(on bool) ParserOption {
 var (
 	pythonContainerKinds = map[string]bool{"list": true, "tuple": true, "set": true, "dictionary": true}
 	nodeContainerKinds   = map[string]bool{"array": true, "object": true}
+	pythonValueKinds     = map[string]bool{"list": true, "tuple": true, "set": true, "dictionary": true, "string": true, "concatenated_string": true}
+	nodeValueKinds       = map[string]bool{"array": true, "object": true, "string": true, "template_string": true}
+	argumentListKinds    = map[string]bool{"argument_list": true, "arguments": true}
 )
 
 // collectValueBindings lists, in source order, the assignments of a plain
-// name to a container literal: Python `X = [...]`, `X: T = {...}`; Node
-// `const X = {...}` and `X = [...]`.
+// name to a value literal (Python `X = [...]`, `X: T = {...}`; Node
+// `const X = {...}` and `X = "..."`) and the list and map literals written
+// as call arguments.
 func collectValueBindings(root *sitter.Node, src []byte, functions []FunctionDecl, modulePath string, python bool) []ValueBinding {
 	moduleKey := FunctionID{Package: modulePath, Name: moduleInitMethodName}.String()
 	var out []ValueBinding
+	kinds, containers := nodeValueKinds, nodeContainerKinds
+	if python {
+		kinds, containers = pythonValueKinds, pythonContainerKinds
+	}
+	add := func(name string, v *sitter.Node) {
+		if v.EndByte()-v.StartByte() > maxValueBindingText {
+			return
+		}
+		line := int(v.StartPoint().Row) + 1
+		out = append(out, ValueBinding{
+			Name: name, Line: line, Text: v.Content(src),
+			CallerKey: enclosingFunctionKeyAt(functions, line, int(v.StartPoint().Column)+1, moduleKey),
+		})
+	}
 	var walk func(n *sitter.Node)
 	walk = func(n *sitter.Node) {
 		if n == nil {
 			return
+		}
+		if argumentListKinds[n.Type()] {
+			for i := 0; i < int(n.NamedChildCount()); i++ {
+				arg := n.NamedChild(i)
+				if arg.Type() == "keyword_argument" {
+					arg = arg.ChildByFieldName("value")
+				}
+				if arg != nil && containers[unwrapValueCast(arg).Type()] {
+					add("", unwrapValueCast(arg))
+				}
+			}
 		}
 		var name, value *sitter.Node
 		switch n.Type() {
@@ -57,17 +89,8 @@ func collectValueBindings(root *sitter.Node, src []byte, functions []FunctionDec
 			name, value = n.ChildByFieldName("left"), n.ChildByFieldName("right")
 		}
 		if name != nil && value != nil && name.Type() == "identifier" {
-			v := unwrapValueCast(value)
-			kinds := nodeContainerKinds
-			if python {
-				kinds = pythonContainerKinds
-			}
-			if kinds[v.Type()] && v.EndByte()-v.StartByte() <= maxValueBindingText {
-				line := int(n.StartPoint().Row) + 1
-				out = append(out, ValueBinding{
-					Name: name.Content(src), Line: line, Text: v.Content(src),
-					CallerKey: enclosingFunctionKeyAt(functions, line, int(n.StartPoint().Column)+1, moduleKey),
-				})
+			if v := unwrapValueCast(value); kinds[v.Type()] {
+				add(name.Content(src), v)
 			}
 		}
 		for i := 0; i < int(n.NamedChildCount()); i++ {

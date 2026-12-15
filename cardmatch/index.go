@@ -243,6 +243,8 @@ type Entry struct {
 	jsArgs       []*jspat.Node     // ArgPattern parsed (prepareNode)
 	// alt places a first_of alternative in its card, nil for any other entry.
 	alt *altTag
+	// vals are the let and each of the entry's card, nil without them.
+	vals *valueSpec
 }
 
 // Index is the compiled card index: the entries the matcher tests call sites against.
@@ -913,13 +915,15 @@ type Finding struct {
 	// Source is the finding a flow card's flow starts at. A truncated flow
 	// has none: the cut, not a source, starts it.
 	Source *FlowSource
-	// Literals are the bound variables whose value is a list or map literal,
-	// read as data (package literal): the argument as written, or the literal
-	// a name passed in its place was last assigned. A part that is not a
-	// literal is a literal.Expr.
-	Literals map[string]any
 
-	bound    map[string]string // every value the card bound, by name
+	// A finding of a card with let or each (values.go): the card's values,
+	// the metadata template they fill, the text of every variable the card
+	// bound, and for a DSL card the card and the call.
+	vals     *valueSpec
+	valTmpl  *OMap
+	bound    map[string]string
+	valCard  *Card
+	valSite  *Site
 	site     *Site             // the call a flow source was found at
 	captured map[string]string // the values its card bound, which a flow from it fills its metadata with
 }
@@ -1015,7 +1019,9 @@ func newFinding(e *Entry, s *Site, groups Groups, h taintHit, fill string, seen 
 				f.captured[k] = *v
 			}
 		}
-		f.bound = f.captured
+	}
+	if e.vals != nil {
+		f.vals, f.valTmpl, f.bound = e.vals, e.Metadata.M, entryBound(e, s, fg)
 	}
 	if e.FocusReceiver {
 		goFocusReceiver(f, s)
@@ -1024,6 +1030,25 @@ func newFinding(e *Entry, s *Site, groups Groups, h taintHit, fill string, seen 
 		f.Col = s.GoAddrCol
 	}
 	return f
+}
+
+// entryBound is the text of every variable entry e bound at site s: its
+// regex groups and its metavariables' arguments as written.
+func entryBound(e *Entry, s *Site, groups fillGroups) map[string]string {
+	out := make(map[string]string, len(groups)+len(e.Args))
+	for i := range e.Args {
+		if a := &e.Args[i]; a.Name != nil && a.Kind == strMetavar {
+			if t := argText(a.param(s.Params)); t != nil {
+				out[strings.TrimPrefix(*a.Name, "$")] = *t
+			}
+		}
+	}
+	for k, v := range groups {
+		if v != nil {
+			out[strings.TrimPrefix(k, "$")] = *v
+		}
+	}
+	return out
 }
 
 // goFocusReceiver reports a Go finding whose focus-metavariable is the

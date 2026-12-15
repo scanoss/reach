@@ -24,8 +24,19 @@ const (
 	JavaScript = "javascript"
 )
 
-// A value is a string, Number, bool, nil, []any, map[string]any, Name or Expr.
+// A value is a string, Number, bool, nil, List, Map, Name or Expr.
 type (
+	// Entry is one element of a list or one key and value of a map, with the
+	// line it is written on.
+	Entry struct {
+		Key   string
+		Value any
+		Line  int
+	}
+	// List is a list literal's elements in source order (Key is empty).
+	List []Entry
+	// Map is a map literal's entries in source order.
+	Map []Entry
 	// Number is a numeric literal as written.
 	Number string
 	// Name is a bare identifier: a variable whose value the caller may know.
@@ -44,13 +55,21 @@ var (
 	}
 )
 
-// Parse reads text, one expression of lang, as a value. ok is false when
-// lang is not supported or text does not parse as one expression.
-func Parse(lang, text string) (v any, ok bool) {
+// Parse reads text, one expression of lang, as a value, its entries numbered
+// from line 1. ok is false when text does not parse as one expression.
+func Parse(lang, text string) (v any, ok bool) { return ParseAt(lang, text, 1) }
+
+// ParseAt is Parse for a text that starts on the given line of its file. In
+// a language without a reader, only a quoted string, a number or a boolean
+// reads as a value.
+func ParseAt(lang, text string, line int) (v any, ok bool) {
 	pool := parsers[lang]
 	text = strings.TrimSpace(text)
-	if pool == nil || text == "" || len(text) > maxText {
+	if text == "" || len(text) > maxText {
 		return nil, false
+	}
+	if pool == nil {
+		return scalar(text)
 	}
 	p := pool.Get().(*sitter.Parser)
 	defer pool.Put(p)
@@ -69,14 +88,37 @@ func Parse(lang, text string) (v any, ok bool) {
 	if stmt.NamedChildCount() != 1 {
 		return nil, false
 	}
-	r := reader{src: src}
+	r := reader{src: src, line: line}
 	if lang == Python {
 		return r.python(stmt.NamedChild(0)), true
 	}
 	return r.js(stmt.NamedChild(0)), true
 }
 
-type reader struct{ src []byte }
+// scalar reads a double-quoted string, a number or a boolean.
+func scalar(text string) (any, bool) {
+	switch {
+	case text == "true" || text == "false":
+		return text == "true", true
+	case len(text) >= 2 && text[0] == '"':
+		if s, err := strconv.Unquote(text); err == nil {
+			return s, true
+		}
+	default:
+		if _, err := strconv.ParseFloat(text, 64); err == nil {
+			return Number(text), true
+		}
+	}
+	return nil, false
+}
+
+type reader struct {
+	src  []byte
+	line int // the line the text starts on
+}
+
+// at is the line node n starts on.
+func (r reader) at(n *sitter.Node) int { return r.line + int(n.StartPoint().Row) }
 
 func (r reader) text(n *sitter.Node) string { return n.Content(r.src) }
 
@@ -117,22 +159,22 @@ func (r reader) python(n *sitter.Node) any { //nolint:gocyclo // one case per li
 	case "identifier":
 		return Name(r.text(n))
 	case "list", "tuple", "set":
-		out := []any{}
+		out := List{}
 		for i := 0; i < int(n.NamedChildCount()); i++ {
 			if c := n.NamedChild(i); c.Type() != "comment" {
-				out = append(out, r.python(c))
+				out = append(out, Entry{Value: r.python(c), Line: r.at(c)})
 			}
 		}
 		return out
 	case "dictionary":
-		out := map[string]any{}
+		out := Map{}
 		for i := 0; i < int(n.NamedChildCount()); i++ {
 			c := n.NamedChild(i)
 			if c.Type() != "pair" {
 				continue // a comment or **splat
 			}
 			if k, ok := r.key(r.python(c.ChildByFieldName("key"))); ok {
-				out[k] = r.python(c.ChildByFieldName("value"))
+				out = append(out, Entry{Key: k, Value: r.python(c.ChildByFieldName("value")), Line: r.at(c)})
 			}
 		}
 		return out
@@ -147,16 +189,16 @@ func (r reader) python(n *sitter.Node) any { //nolint:gocyclo // one case per li
 	return Expr(r.text(n))
 }
 
-func (r reader) pyDictCall(args *sitter.Node) (map[string]any, bool) {
+func (r reader) pyDictCall(args *sitter.Node) (Map, bool) {
 	if args == nil {
 		return nil, false
 	}
-	out := map[string]any{}
+	out := Map{}
 	for i := 0; i < int(args.NamedChildCount()); i++ {
 		c := args.NamedChild(i)
 		switch c.Type() {
 		case "keyword_argument":
-			out[r.text(c.ChildByFieldName("name"))] = r.python(c.ChildByFieldName("value"))
+			out = append(out, Entry{Key: r.text(c.ChildByFieldName("name")), Value: r.python(c.ChildByFieldName("value")), Line: r.at(c)})
 		case "comment":
 		default:
 			return nil, false
@@ -253,27 +295,36 @@ func (r reader) js(n *sitter.Node) any { //nolint:gocyclo // one case per litera
 		}
 		return Name(r.text(n))
 	case "array":
-		out := []any{}
+		out := List{}
 		for i := 0; i < int(n.NamedChildCount()); i++ {
 			if c := n.NamedChild(i); c.Type() != "comment" {
-				out = append(out, r.js(c))
+				out = append(out, Entry{Value: r.js(c), Line: r.at(c)})
 			}
 		}
 		return out
 	case "object":
-		out := map[string]any{}
+		out := Map{}
 		for i := 0; i < int(n.NamedChildCount()); i++ {
 			c := n.NamedChild(i)
 			switch c.Type() {
 			case "pair":
 				if k, ok := r.jsKey(c.ChildByFieldName("key")); ok {
-					out[k] = r.js(c.ChildByFieldName("value"))
+					out = append(out, Entry{Key: k, Value: r.js(c.ChildByFieldName("value")), Line: r.at(c)})
 				}
 			case "shorthand_property_identifier":
-				out[r.text(c)] = Name(r.text(c))
+				out = append(out, Entry{Key: r.text(c), Value: Name(r.text(c)), Line: r.at(c)})
 			}
 		}
 		return out
+	case "new_expression":
+		// new URL("...") reads as its string.
+		if c := n.ChildByFieldName("constructor"); c != nil && r.text(c) == "URL" {
+			if args := n.ChildByFieldName("arguments"); args != nil && args.NamedChildCount() == 1 {
+				if s, ok := r.js(args.NamedChild(0)).(string); ok {
+					return s
+				}
+			}
+		}
 	}
 	return Expr(r.text(n))
 }
@@ -349,27 +400,82 @@ func resolveDepth(v any, resolve Resolver, depth int) any {
 			}
 		}
 		return Expr(x)
-	case []any:
-		out := make([]any, len(x))
+	case List:
+		out := make(List, len(x))
 		for i, e := range x {
-			out[i] = resolveDepth(e, resolve, depth)
+			out[i] = Entry{Value: resolveDepth(e.Value, resolve, depth), Line: e.Line}
 		}
 		return out
-	case map[string]any:
-		out := make(map[string]any, len(x))
-		for k, e := range x {
-			out[k] = resolveDepth(e, resolve, depth)
+	case Map:
+		out := make(Map, len(x))
+		for i, e := range x {
+			out[i] = Entry{Key: e.Key, Value: resolveDepth(e.Value, resolve, depth), Line: e.Line}
 		}
 		return out
 	}
 	return v
 }
 
-// IsContainer reports whether v is a list or a map.
-func IsContainer(v any) bool {
-	switch v.(type) {
-	case []any, map[string]any:
-		return true
+// Get is the value of key in map m (the last entry written with it), or the
+// element of list m at index key.
+func Get(m any, key string) (any, bool) {
+	switch x := m.(type) {
+	case Map:
+		for i := len(x) - 1; i >= 0; i-- {
+			if x[i].Key == key {
+				return x[i].Value, true
+			}
+		}
+	case List:
+		if i, err := strconv.Atoi(key); err == nil && i >= 0 && i < len(x) {
+			return x[i].Value, true
+		}
 	}
-	return false
+	return nil, false
+}
+
+// ExprKey is the key of the one-entry map Plain writes an expression as.
+const ExprKey = "$expr"
+
+// Plain is v as plain data: a Map as map[string]any, a List as []any, a
+// Number as int64 or float64, and a part that is not a literal as
+// {"$expr": <text>}.
+func Plain(v any) any {
+	switch x := v.(type) {
+	case Map:
+		out := make(map[string]any, len(x))
+		for _, e := range x {
+			out[e.Key] = Plain(e.Value)
+		}
+		return out
+	case List:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = Plain(e.Value)
+		}
+		return out
+	case Number:
+		if n, err := strconv.ParseInt(string(x), 0, 64); err == nil {
+			return n
+		}
+		if f, err := strconv.ParseFloat(string(x), 64); err == nil {
+			return f
+		}
+		return string(x)
+	case Name:
+		return map[string]any{ExprKey: string(x)}
+	case Expr:
+		return map[string]any{ExprKey: string(x)}
+	}
+	return v
+}
+
+// IsLiteral reports whether v is a literal: not a name or an expression,
+// whatever its parts are.
+func IsLiteral(v any) bool {
+	switch v.(type) {
+	case Name, Expr:
+		return false
+	}
+	return true
 }
