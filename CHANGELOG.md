@@ -9,6 +9,9 @@ pull requests.
 
 ### Changed
 
+- cardmatch skips numeric and timestamp matching for plain YAML strings
+  that cannot have those types, including dotted package versions.
+
 - vulnreach decodes independent YAML card files in parallel while preserving
   rule order and error reporting. The default cardmatch loader stays serial.
 
