@@ -7,15 +7,28 @@ import (
 	sitter "github.com/smacker/go-tree-sitter"
 )
 
-// ValueBinding is one assignment of a plain name that its file also assigns
-// a string, list or map literal: Text holds the value when it is such a
-// literal. A list or map literal written as a call's argument is recorded
-// with no name, which places its entries in the file.
+// ValueBinding is one write of a plain name that its file also assigns a
+// string, list or map literal: an assignment or declaration (Text holds the
+// value when it is such a literal) or another write of it (Kind). A list or
+// map literal written as a call's argument is recorded with no name, which
+// places its entries in the file.
 type ValueBinding struct {
 	Name string
-	// Line and Col are where the literal starts, else where the name is.
+	// Line and Col are where the literal starts, else where the write is.
 	Line, Col int
 	Text      string
+	// Kind is "" for an assignment or declaration, else how the name is
+	// written (ValueMutated, ValueOuter) or ValueScope.
+	Kind string
+	// FuncStart and FuncEnd are the lines of the innermost function or
+	// class body the write is in; 0 at module level.
+	FuncStart, FuncEnd int
+	// BlockEnd is the last line of the innermost branch, loop or try block
+	// the write is in, within its function; 0 when it is in none.
+	BlockEnd int
+	// LoopStart and LoopEnd are the lines of the outermost loop the write is
+	// in, within its function; 0 when it is in none.
+	LoopStart, LoopEnd int
 }
 
 // maxValueBindingText bounds a recorded value: a larger one is data, not configuration.
@@ -42,6 +55,15 @@ type bindingSyntax struct {
 	// patterns says where a node that binds names holds them: the field
 	// with its inner pattern, or patternName, patternFirst, patternChildren.
 	patterns map[string]string
+	// members holds, by member or subscript kind, the field of what it reads from.
+	members map[string]string
+
+	scopes          map[string]bool // open a scope of names: a function, a class
+	scopeName       string          // the field of a scope's own name
+	scopeParameters []string        // the fields of a scope's parameters
+	loops           map[string]bool
+	branches        map[string]bool // may not run: a branch, a try block
+	mutators        map[string]bool // methods that change the list or map they are called on
 }
 
 // Where a pattern node holds the names it binds, when not in a field.
@@ -63,7 +85,7 @@ type bindingCollector struct {
 func collectValueBindings(root *sitter.Node, src []byte, syntax *bindingSyntax) []ValueBinding {
 	c := &bindingCollector{src: src, syntax: syntax}
 	c.walk(root)
-	return keepLiteralNames(c.out)
+	return settleAssignments(keepLiteralNames(c.out))
 }
 
 func (c *bindingCollector) walk(n *sitter.Node) {
@@ -74,6 +96,10 @@ func (c *bindingCollector) walk(n *sitter.Node) {
 }
 
 func (c *bindingCollector) visit(n *sitter.Node) {
+	if c.syntax.scopes[n.Type()] {
+		c.openScope(n)
+		return
+	}
 	if read := c.syntax.reads[n.Type()]; read != nil {
 		read(c, n)
 	}
@@ -84,13 +110,18 @@ func (c *bindingCollector) isName(n *sitter.Node) bool {
 	return n != nil && n.Type() == c.syntax.name
 }
 
-// assign records an assignment of value to target: a name or a pattern of names.
+// assign records an assignment of value to target: a name, a part of a
+// name's value (`x[k] = v`), or a pattern of names.
 func (c *bindingCollector) assign(target, value *sitter.Node) {
 	if target == nil {
 		return
 	}
 	if c.isName(target) {
-		c.assignName(target, value)
+		c.assignName(target, value, "")
+		return
+	}
+	if root := c.valueRoot(target); root != nil {
+		c.add(root, ValueMutated, target)
 		return
 	}
 	c.declare(target)
@@ -98,8 +129,8 @@ func (c *bindingCollector) assign(target, value *sitter.Node) {
 
 // assignName records an assignment to a plain name; a literal value is kept
 // as written, and the binding placed where it starts.
-func (c *bindingCollector) assignName(name, value *sitter.Node) {
-	b := c.binding(name, name)
+func (c *bindingCollector) assignName(name, value *sitter.Node, kind string) {
+	b := c.binding(name, kind, name)
 	if lit := c.literal(value); lit != nil {
 		b.Text = lit.Content(c.src)
 		b.Line, b.Col = nodePosition(lit)
@@ -110,7 +141,7 @@ func (c *bindingCollector) assignName(name, value *sitter.Node) {
 // declare records every name a binding pattern binds, with no value.
 func (c *bindingCollector) declare(pattern *sitter.Node) {
 	for _, id := range c.patternNames(pattern) {
-		c.out = append(c.out, c.binding(id, id))
+		c.add(id, "", id)
 	}
 }
 
@@ -144,7 +175,7 @@ func (c *bindingCollector) argumentLiteral(arg *sitter.Node) {
 	if lit == nil || !c.syntax.containers[lit.Type()] {
 		return
 	}
-	b := c.binding(nil, arg)
+	b := c.binding(nil, "", arg)
 	b.Text = lit.Content(c.src)
 	b.Line, b.Col = nodePosition(lit)
 	c.out = append(c.out, b)
@@ -165,10 +196,14 @@ func (c *bindingCollector) literal(value *sitter.Node) *sitter.Node {
 	return v
 }
 
+// add records a write of the name at node name, written at node at.
+func (c *bindingCollector) add(name *sitter.Node, kind string, at *sitter.Node) {
+	c.out = append(c.out, c.binding(name, kind, at))
+}
+
 // binding is a write at node at of the name at node name (nil: no name).
-func (c *bindingCollector) binding(name, at *sitter.Node) ValueBinding {
-	b := ValueBinding{}
-	b.Line, b.Col = nodePosition(at)
+func (c *bindingCollector) binding(name *sitter.Node, kind string, at *sitter.Node) ValueBinding {
+	b := c.scopeAround(at).binding(kind, at)
 	if name != nil {
 		b.Name = name.Content(c.src)
 	}
@@ -179,8 +214,8 @@ func nodePosition(n *sitter.Node) (line, col int) {
 	return int(n.StartPoint().Row) + 1, int(n.StartPoint().Column) + 1
 }
 
-// keepLiteralNames keeps the assignments of the names some assignment gives
-// a literal, and the unnamed literals.
+// keepLiteralNames keeps the writes of the names some assignment gives a
+// literal, the unnamed literals, and the scopes when any name is kept.
 func keepLiteralNames(all []ValueBinding) []ValueBinding {
 	literal := map[string]bool{}
 	for i := range all {
@@ -190,7 +225,16 @@ func keepLiteralNames(all []ValueBinding) []ValueBinding {
 	}
 	out := all[:0]
 	for _, b := range all {
-		if literal[b.Name] || (b.Name == "" && b.Text != "") {
+		var keep bool
+		switch {
+		case b.Kind == ValueScope:
+			keep = len(literal) > 0
+		case b.Name == "":
+			keep = b.Text != ""
+		default:
+			keep = literal[b.Name]
+		}
+		if keep {
 			out = append(out, b)
 		}
 	}
