@@ -1,0 +1,82 @@
+// Copyright (C) 2026 SCANOSS.COM
+// SPDX-License-Identifier: MIT
+
+package callgraph
+
+import (
+	"context"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	sitter "github.com/smacker/go-tree-sitter"
+	"github.com/smacker/go-tree-sitter/python"
+)
+
+// valueBindingsOf collects the value bindings of src, read with grammar.
+func valueBindingsOf(t *testing.T, grammar *sitter.Language, syntax *bindingSyntax, src string) []ValueBinding {
+	t.Helper()
+	parser := sitter.NewParser()
+	parser.SetLanguage(grammar)
+	tree, err := parser.ParseCtx(context.Background(), nil, []byte(src))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tree.Close()
+	return collectValueBindings(tree.RootNode(), []byte(src), syntax)
+}
+
+// assignments are bindings as `name@line:col text`.
+func assignments(bindings []ValueBinding) []string {
+	out := make([]string, 0, len(bindings))
+	for _, b := range bindings {
+		out = append(out, strings.TrimSpace(fmt.Sprintf("%s@%d:%d %s", b.Name, b.Line, b.Col, b.Text)))
+	}
+	return out
+}
+
+func TestValueBindingsPython(t *testing.T) {
+	for _, tc := range []struct {
+		name, src string
+		want      []string
+	}{
+		{"a literal of each kind", "A = ['a']\nB = {'k': 1}\nC = 'text'\nD = ('a', 'b')\nE = 'a' 'b'\n",
+			[]string{"A@1:5 ['a']", "B@2:5 {'k': 1}", "C@3:5 'text'", "D@4:5 ('a', 'b')", "E@5:5 'a' 'b'"}},
+		{"an annotated assignment", "A: list[str] = ['a']\n", []string{"A@1:16 ['a']"}},
+		{"another value of a name that holds a literal", "A = ['a']\nA = load()\n", []string{"A@1:5 ['a']", "A@2:1"}},
+		{"a name that never holds a literal", "A = load()\nB = 1\n", nil},
+		{"a pattern of names", "A = ['a']\nA, B = pair()\n", []string{"A@1:5 ['a']", "A@2:1"}},
+		{"literals passed to a call", "run(['a'], options={'k': 1}, name='text')\n", []string{"@1:5 ['a']", "@1:20 {'k': 1}"}},
+		{"a literal on several lines", "A = {\n  'k': 1,\n}\n", []string{"A@1:5 {\n  'k': 1,\n}"}},
+	} {
+		got := assignments(valueBindingsOf(t, python.GetLanguage(), pythonBindingSyntax, tc.src))
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s:\n got  %q\n want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// A value larger than maxValueBindingText is not kept.
+func TestValueBindingsSkipLargeText(t *testing.T) {
+	src := "A = '" + strings.Repeat("x", maxValueBindingText) + "'\n"
+	if got := valueBindingsOf(t, python.GetLanguage(), pythonBindingSyntax, src); len(got) != 0 {
+		t.Errorf("bindings = %d, want none", len(got))
+	}
+}
+
+// The parser records value bindings only when asked.
+func TestWithValueBindingsPython(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.py")
+	writeTestFile(t, path, "A = ['a']\n")
+	for _, on := range []bool{false, true} {
+		analysis, err := NewPythonParser(WithValueBindings(on)).parseFile(path, "app")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := len(analysis.ValueBindings); (got == 1) != on {
+			t.Errorf("WithValueBindings(%v): %d bindings", on, got)
+		}
+	}
+}

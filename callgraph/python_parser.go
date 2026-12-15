@@ -19,12 +19,13 @@ import (
 // PythonParser extracts function declarations, calls, and imports from Python source files
 // using tree-sitter for fast, accurate parsing.
 type PythonParser struct {
-	parser       *sitter.Parser
-	includeTests bool
-	flowReturns  bool
-	flowCache    *pyFlowScopes
-	flowB        *flowBuild
-	anchors      callAnchors
+	parser        *sitter.Parser
+	includeTests  bool
+	flowReturns   bool
+	valueBindings bool
+	flowCache     *pyFlowScopes
+	flowB         *flowBuild
+	anchors       callAnchors
 	// visits, when non-nil, counts every node visited by this parser
 	// instance's recursive walkers (D4, python-parser-parity-2). Always nil
 	// in production — set only by TestPythonParser_NodeVisitBudget via
@@ -333,13 +334,13 @@ func NewPythonParser(opts ...ParserOption) *PythonParser {
 	cfg := newParserConfig(opts)
 	p := sitter.NewParser()
 	p.SetLanguage(python.GetLanguage())
-	return &PythonParser{parser: p, includeTests: cfg.includeTests, flowReturns: cfg.flowReturns}
+	return &PythonParser{parser: p, includeTests: cfg.includeTests, flowReturns: cfg.flowReturns, valueBindings: cfg.valueBindings}
 }
 
 // CloneParser returns an independent PythonParser with the same configuration,
 // for concurrent use (tree-sitter parsers are not reentrant).
 func (p *PythonParser) CloneParser() Parser {
-	return NewPythonParser(WithIncludeTests(p.includeTests), WithFlowReturns(p.flowReturns))
+	return NewPythonParser(WithIncludeTests(p.includeTests), WithFlowReturns(p.flowReturns), WithValueBindings(p.valueBindings))
 }
 
 // IsLayoutDir implements LayoutDirNamer: a `src` or `lib` directory that is
@@ -576,6 +577,9 @@ func (p *PythonParser) parseFile(filePath, packagePath string) (*FileAnalysis, e
 	applyPythonEntryRules(root, src, filePath, packagePath, analysis)
 	addPythonImportTimeCalls(root, src, filePath, modulePath, analysis)
 	addPythonClassValueRefs(root, src, filePath, modulePath, analysis, fw.classNames)
+	if p.valueBindings {
+		analysis.ValueBindings = collectValueBindings(root, src, pythonBindingSyntax)
+	}
 
 	return analysis, nil
 }

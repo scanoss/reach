@@ -856,6 +856,9 @@ type FileAnalysis struct {
 	// NodeObjectLiterals lists the outermost object expressions of the file,
 	// in source order (Node only).
 	NodeObjectLiterals []NodeObjectLiteral
+	// ValueBindings lists the writes of the names the file assigns a
+	// literal, in source order (a parser built with WithValueBindings).
+	ValueBindings []ValueBinding
 	// nodePropertyReads lists the property reads of the file's functions, in
 	// source order, as the parser keyed them (Node only).
 	nodePropertyReads []nodePropertyReadSite
@@ -986,6 +989,9 @@ type CallGraph struct {
 	// project source file, by file path (Node only), for a rule whose pattern
 	// is a bare object literal.
 	NodeObjectLiterals map[string][]NodeObjectLiteral
+	// ValueBindings holds each project source file's value bindings, by file
+	// path (WithValueBindings).
+	ValueBindings map[string][]ValueBinding
 	// NodePropertyReads holds the property reads of each project source file,
 	// by file path, in source order (Node only), each keyed as a call of the
 	// expression would be, for a rule whose pattern is a bare member

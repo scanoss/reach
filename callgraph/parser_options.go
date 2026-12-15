@@ -4,8 +4,9 @@
 package callgraph
 
 type parserConfig struct {
-	includeTests bool
-	flowReturns  bool
+	includeTests  bool
+	flowReturns   bool
+	valueBindings bool
 }
 
 // ParserOption customizes parser behavior for call graph construction.
