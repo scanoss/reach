@@ -47,7 +47,7 @@ func Build(in Input) graphfrag.GraphFragmentExport {
 	meta := NewScanMetadata(in.Ecosystem, in.RootModule, in.Graph != nil)
 	meta.ToolName = in.ToolName
 	meta.ToolVersion = in.ToolVersion
-	out := graphfrag.GraphFragmentExport{SchemaVersion: graphfrag.SchemaVersion, ScanMetadata: meta}
+	out := graphfrag.GraphFragmentExport{SchemaVersion: schemaVersion(in.Graph), ScanMetadata: meta}
 	if in.Graph == nil {
 		return out
 	}
@@ -150,4 +150,24 @@ func BuildStructure(ctx *Context, out *graphfrag.GraphFragmentExport) map[string
 	out.ScanMetadata.RebindLines = WritesRebindLines(ctx)
 	out.ScanMetadata.FunctionCount, out.ScanMetadata.InternalEdges, out.ScanMetadata.ExternalCalls = len(out.Functions), len(out.InternalEdges), len(out.ExternalCalls)
 	return functionIndex
+}
+
+// schemaVersion is the schema a fragment of graph is stamped with: the
+// newest one it uses a feature of.
+func schemaVersion(graph *callgraph.CallGraph) string {
+	if graph == nil {
+		return graphfrag.SchemaVersion
+	}
+	for _, fn := range graph.Functions {
+		for i := range fn.Calls {
+			for _, slot := range fn.Calls[i].ArgumentSources {
+				for j := range slot {
+					if len(slot[j].Literal) > 0 {
+						return graphfrag.StampedSchemaVersion(true)
+					}
+				}
+			}
+		}
+	}
+	return graphfrag.SchemaVersion
 }

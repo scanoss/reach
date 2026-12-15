@@ -7,6 +7,7 @@
 package callgraph
 
 import (
+	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
@@ -666,6 +667,9 @@ type SourceNode struct {
 	// graph holds (foldJavaValueSets). A single value keeps the FIELD{VALUE}
 	// or VALUE shape instead.
 	MayValuesExhaustive bool
+	// Literal is, for a LITERAL node, the argument read as a value, encoded
+	// (internal/literalcore.Encode).
+	Literal json.RawMessage
 	// Flow carries optional branch/call-position semantics without inflating
 	// every SourceNode in the graph.
 	Flow *SourceFlow

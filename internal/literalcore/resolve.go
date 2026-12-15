@@ -1,7 +1,7 @@
 // Copyright (C) 2026 SCANOSS.COM
 // SPDX-License-Identifier: MIT
 
-package literal
+package literalcore
 
 // Resolver returns the value a name holds, if known.
 type Resolver func(name string) (any, bool)

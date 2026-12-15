@@ -30,7 +30,7 @@ func valueFindings(t *testing.T, ecosystem, lang, cards string, src map[string]s
 	if err := os.WriteFile(filepath.Join(rules, "rules.cards"), []byte("format: scanoss-cards/4\n"+cards), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	parser := callgraph.NewParserForEcosystem(ecosystem, callgraph.WithValueBindings(true))
+	parser := callgraph.NewParserForEcosystem(ecosystem, callgraph.WithArgumentLiterals(true))
 	graph, err := callgraph.NewBuilderForEcosystem(ecosystem, parser).BuildFromDirectories([]callgraph.PackageDir{{Dir: root}}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -542,38 +542,6 @@ func TestValueKeysLoad(t *testing.T) {
 		if sk := a.Skipped(); len(sk) != 1 || sk[0].Rule != "acme.pool" || !strings.Contains(sk[0].Reason, tc.want) {
 			t.Errorf("Skipped(%q) = %+v, want acme.pool for %q", tc.card, sk, tc.want)
 		}
-	}
-}
-
-// The keys are format-independent: a scanoss-cards/3 file takes them too.
-func TestExtractInFormat3(t *testing.T) {
-	rules := t.TempDir()
-	file := "format: scanoss-cards/3\nrules:\n  acme.pool:\n    severity: INFO\n    message: m\n    x: {kind: pool, n: $N}\ncards:\n- rule: acme.pool\n  match: {call: [acme.Pool], args: {0: {bind: X}}}\n  extract: {N: X.n}\n"
-	if err := os.WriteFile(filepath.Join(rules, "rules.cards"), []byte(file), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	a, err := cardmatch.Load("", rules, "", cardmatch.Options{MetadataKey: "x", LanguageOf: func(string) string { return "python" }})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !a.ReadsValueBindings() {
-		t.Error("ReadsValueBindings() = false for a ruleset with extract")
-	}
-}
-
-// A ruleset with no extract or for_each asks for no value bindings.
-func TestReadsValueBindingsOff(t *testing.T) {
-	rules := t.TempDir()
-	file := "format: scanoss-cards/4\nrules:\n  acme.pool:\n    severity: INFO\n    message: m\n    x: {kind: pool, n: $X}\ncards:\n- rule: acme.pool\n  match: {call: [acme.Pool], args: {0: {bind: X}}}\n"
-	if err := os.WriteFile(filepath.Join(rules, "rules.cards"), []byte(file), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	a, err := cardmatch.Load("", rules, "", cardmatch.Options{MetadataKey: "x", LanguageOf: func(string) string { return "python" }})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if a.ReadsValueBindings() {
-		t.Error("ReadsValueBindings() = true for a ruleset without extract or for_each")
 	}
 }
 

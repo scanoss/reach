@@ -12,8 +12,7 @@ import (
 )
 
 // literalArguments are the LITERAL nodes of every call of the file, as
-// `call@line arg<i> text@line:col name=text@line:col ...`: the argument's own
-// literal first, a name whose value is not known as `name=?`.
+// `call@line arg<i> text@line:col value`.
 func literalArguments(analysis *FileAnalysis) []string {
 	var out []string
 	for i := range analysis.Functions {
@@ -23,14 +22,7 @@ func literalArguments(analysis *FileAnalysis) []string {
 					if n.Type != sourceNodeLiteral {
 						continue
 					}
-					parts := []string{fmt.Sprintf("%s@%d arg%d %s@%d:%d", call.Callee.Name, call.Line, k, n.Value, n.Location.Line, n.Location.Column)}
-					for _, held := range n.SourceNodes {
-						if held.Location == nil {
-							parts = append(parts, held.Name+"=?")
-							continue
-						}
-						parts = append(parts, fmt.Sprintf("%s=%s@%d:%d", held.Name, held.Value, held.Location.Line, held.Location.Column))
-					}
+					parts := []string{fmt.Sprintf("%s@%d arg%d %s@%d:%d", call.Callee.Name, call.Line, k, n.Value, n.Location.Line, n.Location.Column), string(n.Literal)}
 					out = append(out, strings.Join(parts, " "))
 				}
 			}
@@ -56,15 +48,15 @@ def run(flag):
         SEEN["k"] = 2
 `)
 	want := []string{
-		`go@10 arg0 @10:16 PKG="p"@2:7`,
-		`go@10 arg1 @10:21 SEEN=?`,
-		`go@8 arg0 @8:12 PKG="p"@2:7`,
-		`go@8 arg1 @8:17 local=["x"]@7:13`,
-		`go@8 arg2 [1, PKG]@8:24 PKG="p"@2:7`,
-		`go@8 arg4 @8:44 OPTS={"args": ARGS}@4:8 ARGS=["-y", PKG]@3:8 PKG="p"@2:7`,
+		`go@10 arg0 PKG@10:16 "p"`,
+		`go@10 arg1 SEEN@10:21 {"expr":"SEEN"}`,
+		`go@8 arg0 PKG@8:12 "p"`,
+		`go@8 arg1 local@8:17 {"list":[{"v":"x","l":7,"c":14}]}`,
+		`go@8 arg2 [1, PKG]@8:24 {"list":[{"v":{"num":"1"},"l":8,"c":25},{"v":"p","l":8,"c":28}]}`,
+		`go@8 arg4 **OPTS@8:46 {"map":[{"k":"args","v":{"list":[{"v":"-y","l":3,"c":9},{"v":"p","l":3,"c":15}]},"l":4,"c":9}]}`,
 	}
 	for _, on := range []bool{false, true} {
-		analysis, err := NewPythonParser(WithValueBindings(on)).parseFile(path, "app")
+		analysis, err := NewPythonParser(WithArgumentLiterals(on)).parseFile(path, "app")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -90,12 +82,12 @@ export function run(url: string) {
 }
 `)
 	want := []string{
-		`<init>@7 arg0 { name: NAME }@7:19 NAME="n"@4:14`,
-		`go@6 arg0 { ...BASE, far: { url } }@6:6 BASE={ math: { command: "npx", args: ARGS } }@3:14 ARGS=["-y", "p"]@2:14`,
-		`go@6 arg1 @6:33 NAME="n"@4:14`,
+		`<init>@7 arg0 { name: NAME } as const@7:19 {"map":[{"k":"name","v":"n","l":7,"c":21}]}`,
+		`go@6 arg0 { ...BASE, far: { url } }@6:6 {"map":[{"k":"math","v":{"map":[{"k":"command","v":"npx","l":3,"c":24},{"k":"args","v":{"list":[{"v":"-y","l":2,"c":15},{"v":"p","l":2,"c":21}]},"l":3,"c":40}]},"l":3,"c":16},{"k":"far","v":{"map":[{"k":"url","v":{"expr":"url"},"l":6,"c":24}]},"l":6,"c":17}]}`,
+		`go@6 arg1 NAME!@6:33 "n"`,
 	}
 	for _, on := range []bool{false, true} {
-		analysis, err := NewNodeParser(WithValueBindings(on)).ParseFile(path, "app")
+		analysis, err := NewNodeParser(WithArgumentLiterals(on)).ParseFile(path, "app")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -113,11 +105,11 @@ export function run(url: string) {
 func TestLiteralArgumentsDynamic(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "app.ts")
 	writeTestFile(t, path, "import { go } from \"lib\";\nconst A = [\"a\"];\neval(code);\ngo(A, [\"b\"]);\n")
-	analysis, err := NewNodeParser(WithValueBindings(true)).ParseFile(path, "app")
+	analysis, err := NewNodeParser(WithArgumentLiterals(true)).ParseFile(path, "app")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, want := literalArguments(analysis), []string{`go@4 arg0 @4:4 A=?`, `go@4 arg1 ["b"]@4:7`}; !slices.Equal(got, want) {
+	if got, want := literalArguments(analysis), []string{`go@4 arg0 A@4:4 {"expr":"A"}`, `go@4 arg1 ["b"]@4:7 {"list":[{"v":"b","l":4,"c":8}]}`}; !slices.Equal(got, want) {
 		t.Errorf("literal arguments = %q, want %q", got, want)
 	}
 }

@@ -5,7 +5,7 @@
 // boolean, null, list or map, nested. A part that is not a literal stays as
 // written (Expr), a bare name as Name so a caller can resolve it, and a call
 // as Call so a caller can read its arguments.
-package literal
+package literalcore
 
 import "strconv"
 

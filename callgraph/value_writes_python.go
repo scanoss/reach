@@ -7,6 +7,8 @@ import (
 	"slices"
 
 	sitter "github.com/smacker/go-tree-sitter"
+
+	"github.com/scanoss/reach/internal/literalcore"
 )
 
 // pythonBindingSyntax is how Python writes names and values.
@@ -67,6 +69,8 @@ var pythonBindingSyntax = &bindingSyntax{
 		"case_clause": true, "conditional_expression": true, "boolean_operator": true,
 	},
 	arguments: &argumentSyntax{
+		language:      literalcore.Python,
+		unpacked:      map[string]bool{"dictionary_splat": true, "list_splat": true},
 		calls:         map[string]bool{"call": true},
 		arguments:     pythonArgumentNodes,
 		argumentValue: pythonArgumentValue,

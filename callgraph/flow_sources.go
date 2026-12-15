@@ -38,7 +38,7 @@ const (
 	sourceNodeAwait     = "AWAIT"
 	sourceNodeLocal     = "LOCAL"
 	sourceNodeFlow      = "FLOW"
-	// sourceNodeLiteral is a literal an argument holds (WithValueBindings).
+	// sourceNodeLiteral is a literal an argument holds (WithArgumentLiterals).
 	sourceNodeLiteral = "LITERAL"
 )
 

@@ -19,7 +19,7 @@ pull requests.
   members, reducing repeated traversal in large projects.
 - Python external calls can carry an optional `receiver_alias` in
   `graph-fragment-1.43`. Older fragments omit this field.
-- Under `callgraph.WithValueBindings`, Python and Node call anchors carry
+- Under `callgraph.WithArgumentLiterals`, Python and Node call anchors carry
   `LITERAL` source nodes: the list or map an argument is and the literal each
   name in it holds. Off by default; fragments built without it are unchanged.
 - vulnreach can load selected language trees while retaining unclassified card files.

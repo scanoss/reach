@@ -41,11 +41,10 @@ func (v *callValues) unpackedLiterals(site *Site) []cell {
 		if p == nil || p.Keyword != "" {
 			continue
 		}
-		source, ok := literal.Unpacked(v.names.lang, p.writtenText())
-		if !ok {
+		if _, ok := literal.Unpacked(v.lang, p.writtenText()); !ok {
 			continue
 		}
-		if c := v.parse(source); c.literal {
+		if c := v.parse(p.writtenText()); c.literal {
 			out = append(out, c)
 		}
 	}

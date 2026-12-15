@@ -6,13 +6,15 @@ package cardmatch
 import (
 	"strings"
 
+	"github.com/scanoss/reach/internal/literalcore"
 	"github.com/scanoss/reach/literal"
 )
 
 // callValues are the variables a card bound at one call, each read as data
 // the first time it is looked up.
 type callValues struct {
-	names *callNames
+	arguments *callArguments
+	lang      string // the language whose literals the graph reads, "" for none
 	// texts are the variables' values as the call writes them.
 	texts map[string]string
 	// groups are the variables whose text is the value itself, not source.
@@ -38,50 +40,24 @@ func (v *callValues) lookup(name string) (cell, bool) {
 	return c, true
 }
 
-// parse reads text written at the call as data, its names resolved to the
-// literals they hold. Text that is not one expression stays as written.
+// parse is text written at the call as data: what the graph read the
+// argument as, else a scalar every language writes the same way. Anything
+// else stays as written.
 func (v *callValues) parse(text string) cell {
 	text = strings.TrimSpace(text)
-	line, col := v.names.locate(text)
-	value, ok := v.names.from.parse(v.names.lang, text, line, col)
-	if !ok {
-		return cell{source: text}
+	if value, ok := v.arguments.value(text); ok {
+		return cellOf(value)
 	}
-	changed := map[literal.Expr]bool{}
-	value = literal.Resolve(value, func(name string) (any, bool) {
-		held, ok, maybe := v.names.resolve(name)
-		if maybe {
-			changed[literal.Expr(name)] = true
-			return literal.Expr(name), true
-		}
-		return held, ok
-	})
-	if len(changed) > 0 {
-		value = unsettled(value, text, changed)
+	if value, ok := v.scalar(text); ok {
+		return cellOf(value)
 	}
-	return cellOf(value)
+	return cell{source: text}
 }
 
-// unsettled is v with each list that holds a changed name, or a list that
-// does, read as the expression text: its elements are not known to be those.
-func unsettled(v any, text string, changed map[literal.Expr]bool) any {
-	var entries []literal.Entry
-	switch x := v.(type) {
-	case literal.List:
-		entries = x
-	case literal.Map:
-		entries = x
-	default:
-		return v
+// scalar reads a quoted string, a number or a boolean.
+func (v *callValues) scalar(text string) (any, bool) {
+	if v.lang == "" {
+		return literal.ParseAt("", text, 0, 0)
 	}
-	_, isList := v.(literal.List)
-	for i := range entries {
-		e := &entries[i]
-		e.Value = unsettled(e.Value, e.Text, changed)
-		if name, isExpr := e.Value.(literal.Expr); isList && isExpr && text != "" && (changed[name] || e.Text != "") {
-			changed[literal.Expr(text)] = true
-			return literal.Expr(text)
-		}
-	}
-	return v
+	return literalcore.Scalar(text)
 }

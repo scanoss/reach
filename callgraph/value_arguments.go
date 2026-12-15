@@ -7,6 +7,8 @@ import (
 	"slices"
 
 	sitter "github.com/smacker/go-tree-sitter"
+
+	"github.com/scanoss/reach/internal/literalcore"
 )
 
 // maxHeldNames bounds the names one argument carries the literals of.
@@ -15,19 +17,21 @@ const maxHeldNames = 64
 // maxHeldDepth is how many names deep a literal's own names are followed.
 const maxHeldDepth = 4
 
-// WithValueBindings makes a parser that supports it give each call argument
-// that is a list or map literal, or reads a name holding a literal, a
-// LITERAL source node, for a reader of what the call is configured with.
+// WithArgumentLiterals makes a parser that supports it give each call
+// argument that is a literal with parts, or reads a name holding a literal,
+// a LITERAL source node: the argument read as a value, names resolved.
 // Off by default.
-func WithValueBindings(on bool) ParserOption {
+func WithArgumentLiterals(on bool) ParserOption {
 	return func(cfg *parserConfig) {
-		cfg.valueBindings = on
+		cfg.argumentLiterals = on
 	}
 }
 
 // argumentSyntax is how one grammar writes calls and reads names.
 type argumentSyntax struct {
-	calls map[string]bool // call nodes
+	calls    map[string]bool // call nodes
+	language string          // the reader of its literals (internal/literalcore)
+	unpacked map[string]bool // arguments that unpack a list or a map into the call
 	// arguments are the argument nodes of a call.
 	arguments func(call *sitter.Node) []*sitter.Node
 	// argumentValue is the value an argument node passes; nil: the node itself.
@@ -74,26 +78,104 @@ func collectCallArguments(n *sitter.Node, syntax *argumentSyntax, out map[callAt
 	}
 }
 
-// argument is the LITERAL node of one call argument; nil when it is no list
-// or map literal and reads no name that holds a literal.
+// argument is the LITERAL node of one call argument: its text and what it
+// reads as, the names in it replaced by the literals they hold at the call.
+// nil for an argument that is no list, map or call, reads no name holding a
+// literal and is a scalar any reader of the text reads the same.
 func (r *heldNames) argument(arg *sitter.Node) *SourceNode {
-	if value := r.c.syntax.arguments.argumentValue; value != nil {
-		arg = value(arg)
+	syntax := r.c.syntax.arguments
+	if syntax.argumentValue != nil {
+		arg = syntax.argumentValue(arg)
 	}
-	if arg == nil {
+	if arg == nil || arg.EndByte()-arg.StartByte() > maxValueText {
 		return nil
 	}
-	node := SourceNode{Type: sourceNodeLiteral}
-	at := arg
-	if lit := r.c.literal(arg); lit != nil && r.c.syntax.containers[lit.Type()] {
-		node.Value, at = lit.Content(r.c.src), lit
+	text := arg.Content(r.c.src)
+	read := arg
+	if syntax.unpacked[arg.Type()] && arg.NamedChildCount() == 1 {
+		read = arg.NamedChild(0) // `**options` reads as what it unpacks
 	}
-	node.Location = literalLocation(at)
-	node.SourceNodes = r.held(arg)
-	if node.Value == "" && len(node.SourceNodes) == 0 {
+	read = r.c.syntax.unwrap(read)
+	value, ok := literalcore.ReadNode(syntax.language, read, r.c.src)
+	if !ok {
 		return nil
 	}
-	return &node
+	held := r.held(arg)
+	if len(held) == 0 && !structured(value) {
+		if plain, same := literalcore.Scalar(text); same && plain == value {
+			return nil
+		}
+		if literalcore.Text(value) != "" {
+			return nil // an expression: its text says as much
+		}
+	}
+	encoded, err := literalcore.Encode(r.resolved(value, read.Content(r.c.src), held))
+	if err != nil {
+		return nil
+	}
+	node := &SourceNode{Type: sourceNodeLiteral, Value: text, Location: literalLocation(read), Literal: encoded}
+	if len(held) > 0 && held[0].value != nil && held[0].name == read.Content(r.c.src) {
+		// The argument is one name: a reader may know it by the literal it holds.
+		node.SourceNodes = []SourceNode{{Type: sourceNodeLiteral, Name: held[0].name, Value: held[0].value.Content(r.c.src), Location: literalLocation(held[0].value)}}
+	}
+	return node
+}
+
+// structured reports a value with parts: a list, a map or a call.
+func structured(v any) bool {
+	switch v.(type) {
+	case literalcore.List, literalcore.Map, literalcore.Call:
+		return true
+	}
+	return false
+}
+
+// resolved is value with each name replaced by the literal it holds. A name
+// whose value is not known stays an expression, and a list that holds one
+// reads as its text: its elements are not known to be those.
+func (r *heldNames) resolved(value any, text string, held []heldName) any {
+	values := make(map[string]any, len(held))
+	changed := map[literalcore.Expr]bool{}
+	for _, h := range held {
+		if h.value == nil {
+			changed[literalcore.Expr(h.name)] = true
+			values[h.name] = literalcore.Expr(h.name)
+		} else if v, ok := literalcore.ReadNode(r.c.syntax.arguments.language, h.value, r.c.src); ok {
+			values[h.name] = v
+		}
+	}
+	value = literalcore.Resolve(value, func(name string) (any, bool) {
+		v, ok := values[name]
+		return v, ok
+	})
+	if len(changed) > 0 {
+		value = unsettled(value, text, changed)
+	}
+	return value
+}
+
+// unsettled is v with each list that holds a changed name, or a list that
+// does, read as the expression text.
+func unsettled(v any, text string, changed map[literalcore.Expr]bool) any {
+	var entries []literalcore.Entry
+	switch x := v.(type) {
+	case literalcore.List:
+		entries = x
+	case literalcore.Map:
+		entries = x
+	default:
+		return v
+	}
+	_, isList := v.(literalcore.List)
+	for i := range entries {
+		e := &entries[i]
+		e.Value = unsettled(e.Value, e.Text, changed)
+		if name, isExpr := e.Value.(literalcore.Expr); isList && isExpr && text != "" && (changed[name] || e.Text != "") {
+			changed[literalcore.Expr(text)] = true
+			return literalcore.Expr(text)
+		}
+	}
+	return v
 }
 
 // literalLocation is where a literal starts, as a LITERAL node places it.
@@ -110,12 +192,18 @@ type heldRead struct {
 	until uint32
 }
 
-// held is one LITERAL node per name read under arg that holds a literal
-// there, the names those literals read included, each resolved where it is
-// read. A name that holds a literal elsewhere in the file but maybe not
-// here, or two literals in two of those places, has a node with no value.
-func (r *heldNames) held(arg *sitter.Node) []SourceNode {
-	var out []SourceNode
+// heldName is a name read under an argument and the literal it holds
+// there; no value: it holds one elsewhere in the file but maybe not here.
+type heldName struct {
+	name  string
+	value *sitter.Node
+}
+
+// held are the names read under arg that hold a literal, the names those
+// literals read included, each resolved where it is read. A name that holds
+// two literals in two of those places has no value.
+func (r *heldNames) held(arg *sitter.Node) []heldName {
+	var out []heldName
 	seen := map[string]*valueWrite{}
 	place := map[string]int{}
 	call := arg // the call the argument is passed to
@@ -130,7 +218,7 @@ func (r *heldNames) held(arg *sitter.Node) []SourceNode {
 				w, holds := r.resolveUntil(name, read.node, arg, read.until)
 				if was, again := seen[name]; again {
 					if at, placed := place[name]; placed && was != w {
-						out[at] = SourceNode{Type: sourceNodeLiteral, Name: name}
+						out[at].value = nil
 					}
 					continue
 				}
@@ -140,10 +228,10 @@ func (r *heldNames) held(arg *sitter.Node) []SourceNode {
 				}
 				place[name] = len(out)
 				if w == nil {
-					out = append(out, SourceNode{Type: sourceNodeLiteral, Name: name}) // not known here
+					out = append(out, heldName{name: name}) // not known here
 					continue
 				}
-				out = append(out, SourceNode{Type: sourceNodeLiteral, Name: name, Value: w.value.Content(r.c.src), Location: literalLocation(w.value)})
+				out = append(out, heldName{name: name, value: w.value})
 				until := call.EndByte()
 				if !sameOptionalNode(r.c.scopeOf(w.value), r.c.scopeOf(arg)) {
 					until = ^uint32(0) // read from another function: at any time

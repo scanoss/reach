@@ -75,7 +75,7 @@ func entryTexts(e *Entry, site *Site, groups fillGroups) map[string]string {
 // read in lang from the literals its fragment carries.
 func (u *valueUse) variablesAt(f *Finding, literals *fragmentLiterals, lang string) *callValues {
 	call := &callValues{
-		names: literals.names(lang, fileLine{f.File, f.Line}, u.site),
+		arguments: literals.arguments(fileLine{f.File, f.Line}, u.site), lang: lang,
 		texts: u.texts, groups: u.spec.groups, read: map[string]cell{},
 	}
 	call.readUnpacked(u.card, u.site)
@@ -97,7 +97,7 @@ func expandValues(found []*Finding, frag *FragmentJSON, fr *Frag) []*Finding {
 		return found
 	}
 	lang := valueLanguages[frag.ScanMetadata.Ecosystem]
-	literals := newFragmentLiterals(frag, fr, callsRead(found))
+	literals := newFragmentLiterals(frag, fr)
 	out := make([]*Finding, 0, len(found))
 	seen := map[string]bool{}
 	for _, f := range found {
@@ -113,24 +113,6 @@ func expandValues(found []*Finding, frag *FragmentJSON, fr *Frag) []*Finding {
 		}
 	}
 	return out
-}
-
-// callsRead says which calls the findings read values at: the ones they
-// report and the other calls of the same functions.
-func callsRead(found []*Finding) func(function *FunctionJSON, line int) bool {
-	lines, functions := map[fileLine]bool{}, map[string]bool{}
-	for _, f := range found {
-		if f.values == nil {
-			continue
-		}
-		lines[fileLine{f.File, f.Line}] = true
-		if f.values.site != nil {
-			functions[f.values.site.Caller] = true
-		}
-	}
-	return func(function *FunctionJSON, line int) bool {
-		return functions[function.Key] || lines[fileLine{function.FilePath, line}]
-	}
 }
 
 func readsValues(found []*Finding) bool {
@@ -154,30 +136,4 @@ func (u *valueUse) expand(f *Finding, literals *fragmentLiterals, lang string) [
 		out = append(out, &expanded)
 	}
 	return out
-}
-
-// ReadsValueBindings reports whether a card reads values as data: only then
-// is a graph built with callgraph.WithValueBindings of use.
-func (a *Assets) ReadsValueBindings() bool {
-	if a.index != nil {
-		for _, e := range a.index.Entries {
-			if e.vals != nil {
-				return true
-			}
-		}
-	}
-	if a.cards == nil {
-		return false
-	}
-	for _, c := range a.cards.Cards {
-		if c.vals != nil {
-			return true
-		}
-	}
-	for _, e := range a.cards.Formula {
-		if e.vals != nil {
-			return true
-		}
-	}
-	return false
 }

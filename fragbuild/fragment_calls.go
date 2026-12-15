@@ -30,7 +30,7 @@ func fragmentRawSources(ctx *Context, nodes []callgraph.SourceNode) []graphfrag.
 		raw := graphfrag.GraphFragmentRawSource{
 			Type: node.Type, Name: node.Name, DeclaredType: node.DeclaredType, Value: node.Value,
 			ParameterIndex: node.ParameterIndex, SourceNodes: fragmentRawSources(ctx, node.SourceNodes),
-			MayValues: node.MayValues, MayValuesExhaustive: node.MayValuesExhaustive,
+			MayValues: node.MayValues, MayValuesExhaustive: node.MayValuesExhaustive, Literal: node.Literal,
 		}
 		if node.CallTarget != nil {
 			raw.CallTarget = node.CallTarget.String()

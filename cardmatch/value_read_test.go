@@ -4,21 +4,24 @@
 package cardmatch
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 
-	"github.com/scanoss/reach/graphfrag"
+	"github.com/scanoss/reach/internal/literalcore"
 	"github.com/scanoss/reach/literal"
 )
 
 func TestCallValuesLookup(t *testing.T) {
 	at := fileLine{"app.py", 3}
-	literals := newFragmentLiterals(&FragmentJSON{}, &Frag{}, nil)
-	literals.byLine[at] = []*callLiterals{{nodes: []graphfrag.GraphFragmentRawSource{{Type: srcLiteral, SourceNodes: []graphfrag.GraphFragmentRawSource{
-		{Type: srcLiteral, Name: "ARGS", Value: `["-y"]`, Location: &graphfrag.GraphFragmentSourceLoc{Line: 1, Col: 8}},
-	}}}}}
+	encoded, err := literalcore.Encode(literal.List{{Value: "-y", Line: 1, Col: 9}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	literals := newFragmentLiterals(&FragmentJSON{}, &Frag{})
+	literals.byLine[at] = []*callLiterals{{byText: map[string]json.RawMessage{"ARGS": encoded}}}
 	call := &callValues{
-		names:  literals.names(literal.Python, at, nil),
+		arguments: literals.arguments(at, nil), lang: literal.Python,
 		texts:  map[string]string{"A": "ARGS", "S": `"text"`, "E": "load()", "G": `"quoted"`, "BAD": "a b", "NONE": pyNone, "EMPTY": ""},
 		groups: map[string]bool{"G": true},
 		read:   map[string]cell{},

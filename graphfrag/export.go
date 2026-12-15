@@ -320,7 +320,27 @@ import (
 //
 // 1.43 adds receiver_alias to external calls for Python methods invoked
 // through a local alias of an attribute. Older fragments omit the alias.
+//
+// It is what a fragment that uses no optional feature is stamped with.
 const SchemaVersion = "graph-fragment-1.43"
+
+// NewestSchemaVersion is the newest schema a reader of this package accepts.
+// A fragment is stamped with the newest schema it uses a feature of
+// (StampedSchemaVersion), so a reader that does not know the feature rejects
+// it by version.
+//
+// 1.44 adds literal to LITERAL source nodes: the argument read as a value.
+// Only a fragment that carries one is stamped 1.44.
+const NewestSchemaVersion = "graph-fragment-1.44"
+
+// StampedSchemaVersion is the schema of a fragment: NewestSchemaVersion when
+// it carries argument literals, else SchemaVersion.
+func StampedSchemaVersion(argumentLiterals bool) string {
+	if argumentLiterals {
+		return NewestSchemaVersion
+	}
+	return SchemaVersion
+}
 
 // GraphAlgoVersion identifies the callgraph-CONSTRUCTION algorithm version. It
 // is independent of the binary version (cf_version) and the wire schema
@@ -1057,6 +1077,9 @@ type GraphFragmentRawSource struct {
 	Guard               *GraphFragmentRawGuard   `json:"guard,omitempty"`
 	ReturnValue         bool                     `json:"return_value,omitempty"`
 	CallArgument        bool                     `json:"call_argument,omitempty"`
+	// Literal is, for a LITERAL node, the argument read as a value: a string,
+	// boolean or null as itself, any other value as an object naming its kind.
+	Literal json.RawMessage `json:"literal,omitempty"`
 }
 
 // GraphFragmentRawGuard is the branch a value is returned under: the

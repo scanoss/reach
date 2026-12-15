@@ -5,6 +5,8 @@ package callgraph
 
 import (
 	sitter "github.com/smacker/go-tree-sitter"
+
+	"github.com/scanoss/reach/internal/literalcore"
 )
 
 // nodeBindingSyntax is how JavaScript and TypeScript write names and values.
@@ -67,6 +69,8 @@ var nodeBindingSyntax = &bindingSyntax{
 		"switch_body": true, "ternary_expression": true, "binary_expression": true,
 	},
 	arguments: &argumentSyntax{
+		language:  literalcore.JavaScript,
+		unpacked:  map[string]bool{"spread_element": true},
 		calls:     map[string]bool{"call_expression": true, "new_expression": true},
 		arguments: nodeArgumentNodes,
 	},
