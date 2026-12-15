@@ -43,6 +43,9 @@ const (
 	// ValueScope is a function or class body of a file with value bindings,
 	// with no name: FuncStart and FuncEnd are its lines.
 	ValueScope = "scope"
+	// ValueDiscarded is a call at Line and Col whose result is assigned to
+	// Name and never used: see discardedResults.
+	ValueDiscarded = "discarded"
 )
 
 // maxValueBindingText bounds a recorded value: a larger one is data, not configuration.
@@ -272,7 +275,123 @@ func collectValueBindings(root *sitter.Node, src []byte, functions []FunctionDec
 		}
 	}
 	walk(root, valueScope{})
-	return linkNodeAssignments(literalNames(out))
+	return append(linkNodeAssignments(literalNames(out)), discardedResults(root, src)...)
+}
+
+// discardedResults lists the calls whose result is assigned to a plain name
+// that is assigned again before anything reads it: `x = f()` as a statement
+// of a function's or the module's body (in no branch, loop, try or with),
+// followed in that body, with no statement that mentions x in between, by
+// another plain assignment of x whose value does not mention x. The result
+// is then used by nothing: it is not returned, passed, stored or awaited.
+// Any doubt keeps a call out: a name a nested function or class mentions, a
+// Python global or nonlocal name, an exported JavaScript declaration, a call
+// that is not the whole value.
+func discardedResults(root *sitter.Node, src []byte) []ValueBinding {
+	var out []ValueBinding
+	// assigned is the name and value of a plain assignment statement, nil for any other.
+	assigned := func(st *sitter.Node) (name, value *sitter.Node) {
+		switch st.Type() {
+		case "expression_statement":
+			if st.NamedChildCount() != 1 {
+				return nil, nil
+			}
+			a := st.NamedChild(0)
+			if a.Type() != "assignment" && a.Type() != nodeAssignmentExpression {
+				return nil, nil
+			}
+			if op := a.ChildByFieldName("operator"); op != nil && op.Content(src) != "=" {
+				return nil, nil
+			}
+			name, value = a.ChildByFieldName("left"), a.ChildByFieldName("right")
+		case "lexical_declaration", "variable_declaration":
+			if st.NamedChildCount() != 1 || st.NamedChild(0).Type() != nodeVariableDeclarator {
+				return nil, nil
+			}
+			name, value = st.NamedChild(0).ChildByFieldName("name"), st.NamedChild(0).ChildByFieldName("value")
+		}
+		if name == nil || value == nil || name.Type() != goNodeIdentifier {
+			return nil, nil
+		}
+		return name, value
+	}
+	var mentions func(n *sitter.Node, name string) bool
+	mentions = func(n *sitter.Node, name string) bool {
+		if n == nil {
+			return false
+		}
+		switch n.Type() {
+		case goNodeIdentifier, "shorthand_property_identifier", "shorthand_property_identifier_pattern":
+			return n.Content(src) == name
+		}
+		for i := 0; i < int(n.NamedChildCount()); i++ {
+			if mentions(n.NamedChild(i), name) {
+				return true
+			}
+		}
+		return false
+	}
+	// shared are the names of a body that code outside its own statements may read or write.
+	var shared func(n *sitter.Node, inner bool, names map[string]bool)
+	shared = func(n *sitter.Node, inner bool, names map[string]bool) {
+		switch kind := n.Type(); {
+		case kind == "global_statement" || kind == "nonlocal_statement" || kind == "export_statement":
+			inner = true
+		case inner && (kind == goNodeIdentifier || kind == "shorthand_property_identifier"):
+			names[n.Content(src)] = true
+		case valueScopeKinds[kind]:
+			inner = true
+		}
+		for i := 0; i < int(n.NamedChildCount()); i++ {
+			shared(n.NamedChild(i), inner, names)
+		}
+	}
+	body := func(block *sitter.Node) {
+		names := map[string]bool{}
+		for i := 0; i < int(block.NamedChildCount()); i++ {
+			shared(block.NamedChild(i), false, names)
+		}
+		for i := 0; i < int(block.NamedChildCount()); i++ {
+			name, value := assigned(block.NamedChild(i))
+			if name == nil || names[name.Content(src)] {
+				continue
+			}
+			if k := value.Type(); k != "call" && k != "call_expression" && k != "new_expression" {
+				continue
+			}
+			id := name.Content(src)
+			for j := i + 1; j < int(block.NamedChildCount()); j++ {
+				next := block.NamedChild(j)
+				if !mentions(next, id) {
+					continue
+				}
+				if again, v := assigned(next); again != nil && again.Content(src) == id && !mentions(v, id) {
+					out = append(out, ValueBinding{
+						Name: id, Kind: ValueDiscarded, Line: int(value.StartPoint().Row) + 1, Col: int(value.StartPoint().Column) + 1,
+					})
+				}
+				break
+			}
+		}
+	}
+	var walk func(n *sitter.Node)
+	walk = func(n *sitter.Node) {
+		switch n.Type() {
+		case "module", "program":
+			body(n)
+		default:
+			if k := n.Type(); valueScopeKinds[k] && k != "class_definition" && k != "class_declaration" && k != "class" {
+				if b := n.ChildByFieldName("body"); b != nil && (b.Type() == "block" || b.Type() == "statement_block") {
+					body(b)
+				}
+			}
+		}
+		for i := 0; i < int(n.NamedChildCount()); i++ {
+			walk(n.NamedChild(i))
+		}
+	}
+	walk(root)
+	return out
 }
 
 // valueAssigned marks, while collecting, a JavaScript assignment without a

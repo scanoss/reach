@@ -293,6 +293,21 @@ Two cards of one rule that both match a call each report what they read;
 write them as `first_of` alternatives, or with patterns that cannot both
 match, when one finding is wanted.
 
+### A result nothing uses: `ResultDiscarded`
+
+`Finding.ResultDiscarded` is true when the matched call's result is assigned
+to a plain name, as a statement of a function's or the module's body, and
+the next statement of that body that mentions the name assigns it again
+without reading it: `p = acme.Params("a")` followed by `p = acme.Params("b")`.
+Nothing can have used the first result. Any doubt leaves it false: an
+assignment in a branch, loop, `try` or `with`, a name a nested function or
+class mentions, a Python `global` or `nonlocal` name, an exported JavaScript
+declaration, a call that is awaited or is only part of the value. The engine
+drops nothing: the call ran, and whether an unused result matters is for the
+consumer to say. The fact needs a graph built with
+`callgraph.WithValueBindings(true)`; it is left out of a serialized finding
+when false.
+
 ### Load errors
 
 A hand card never silently drops its rule. These are load errors that name

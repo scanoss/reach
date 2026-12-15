@@ -920,10 +920,19 @@ type Finding struct {
 	// nil for any other finding.
 	Each *EachEntry `json:",omitempty"`
 
+	// ResultDiscarded is true when the matched call's result is assigned to
+	// a name that is assigned again before anything reads it, so nothing
+	// uses the result (callgraph.ValueDiscarded). The call still ran: whether
+	// that matters is the consumer's to say. It needs a graph built with
+	// callgraph.WithValueBindings, and any doubt leaves it false.
+	ResultDiscarded bool `json:",omitempty"`
+
 	// values is set on a finding of a card with let or each (values.go).
-	values   *valueUse
-	site     *Site             // the call a flow source was found at
-	captured map[string]string // the values its card bound, which a flow from it fills its metadata with
+	values *valueUse
+	// callLine and callCol are where the matched call starts.
+	callLine, callCol int
+	site              *Site             // the call a flow source was found at
+	captured          map[string]string // the values its card bound, which a flow from it fills its metadata with
 }
 
 func calleeOf(s *Site) string {
@@ -1019,6 +1028,7 @@ func newFinding(e *Entry, s *Site, groups Groups, h taintHit, fill string, seen 
 		}
 	}
 	f.values = e.vals.entryUse(e, s, fg)
+	f.callLine, f.callCol = s.Line, s.Col
 	if e.FocusReceiver {
 		goFocusReceiver(f, s)
 	}

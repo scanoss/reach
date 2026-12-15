@@ -302,7 +302,7 @@ func (x *valueScope) resolve(name string) (any, bool) {
 	var writes []*graphfrag.GraphFragmentValueBinding // what else writes the name in that scope
 	for i := range x.bindings {
 		b := &x.bindings[i]
-		if b.Name != name || b.Kind == "" || b.Kind == graphfragValueScope {
+		if b.Name != name || b.Kind == "" || b.Kind == graphfragValueScope || b.Kind == graphfragValueDiscarded {
 			continue
 		}
 		if b.Kind == graphfragValueOuter && start == 0 {
@@ -348,10 +348,11 @@ func (x *valueScope) resolve(name string) (any, bool) {
 	return literal.ParseAt(x.lang, last.Text, last.Line, last.Col)
 }
 
-// callgraph.ValueOuter and ValueScope as the fragment writes them.
+// callgraph.ValueOuter, ValueScope and ValueDiscarded as the fragment writes them.
 const (
-	graphfragValueOuter = "outer"
-	graphfragValueScope = "scope"
+	graphfragValueOuter     = "outer"
+	graphfragValueScope     = "scope"
+	graphfragValueDiscarded = "discarded"
 )
 
 // lookup is the cell of a variable: one let or each defined, else the bound
@@ -763,4 +764,33 @@ func (a *Assets) ReadsValueBindings() bool {
 		}
 	}
 	return false
+}
+
+// markDiscarded sets ResultDiscarded on the findings whose call the fragment
+// lists as one whose result nothing uses (callgraph.ValueDiscarded). A
+// fragment built without value bindings lists none.
+func markDiscarded(found []*Finding, frag *FragmentJSON) {
+	if len(frag.ValueBindings) == 0 {
+		return
+	}
+	type at struct {
+		file      string
+		line, col int
+	}
+	discarded := map[at]bool{}
+	for file, list := range frag.ValueBindings {
+		for i := range list {
+			if b := &list[i]; b.Kind == graphfragValueDiscarded {
+				discarded[at{file, b.Line, b.Col}] = true
+			}
+		}
+	}
+	if len(discarded) == 0 {
+		return
+	}
+	for _, f := range found {
+		if f.callLine != 0 && discarded[at{f.File, f.callLine, f.callCol}] {
+			f.ResultDiscarded = true
+		}
+	}
 }

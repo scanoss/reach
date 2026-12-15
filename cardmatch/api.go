@@ -127,7 +127,9 @@ func (a *Assets) match(frag *FragmentJSON) ([]*Finding, int) {
 	fr := newFrag(frag)
 	if fr.Node {
 		fr.flows = a.cards.flowTargets
-		return expandValues(a.matchNode(fr), frag, literal.JavaScript), len(fr.Sites)
+		found := a.matchNode(fr)
+		markDiscarded(found, frag)
+		return expandValues(found, frag, literal.JavaScript), len(fr.Sites)
 	}
 	fr.ResolveParams = true
 	a.opts.applyPolicies(fr)
@@ -149,6 +151,7 @@ func (a *Assets) match(frag *FragmentJSON) ([]*Finding, int) {
 	if len(a.cards.flows) > 0 {
 		found = append(found, a.opts.matchFlows(a.cards.flows, fr, found)...)
 	}
+	markDiscarded(found, frag)
 	if fr.Python {
 		return dropRepeats(expandValues(found, frag, literal.Python)), len(fr.Sites)
 	}

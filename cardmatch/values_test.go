@@ -576,3 +576,169 @@ func TestReadsValueBindingsOff(t *testing.T) {
 		t.Error("ReadsValueBindings() = true for a ruleset without let or each")
 	}
 }
+
+// discardedFindings are the findings of acme.launch, as "line discarded".
+func discardedFindings(t *testing.T, ecosystem, lang, cards, file, src string) []string {
+	t.Helper()
+	dir, rules := t.TempDir(), t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, file), []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(rules, "rules.cards"), []byte("format: scanoss-cards/4\n"+cards), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	parser := callgraph.NewParserForEcosystem(ecosystem, callgraph.WithValueBindings(true))
+	graph, err := callgraph.NewBuilderForEcosystem(ecosystem, parser).BuildFromDirectories([]callgraph.PackageDir{{Dir: dir}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(fragbuild.Build(fragbuild.Input{Graph: graph, Ecosystem: ecosystem, ProjectRoot: dir}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var frag cardmatch.FragmentJSON
+	if err := json.Unmarshal(raw, &frag); err != nil {
+		t.Fatal(err)
+	}
+	assets, err := cardmatch.Load("", rules, "", cardmatch.Options{MetadataKey: "x", LanguageOf: func(string) string { return lang }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found, _, err := assets.Match(&frag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, f := range found {
+		out = append(out, fmt.Sprintf("%02d %v", f.Line, f.ResultDiscarded))
+	}
+	slices.Sort(out)
+	return out
+}
+
+// A call's result is discarded only when the name it is assigned to is
+// assigned again before anything can read it.
+func TestResultDiscardedPython(t *testing.T) {
+	src := `from acme import Worker, run
+
+top = Worker(command="a")
+top = Worker(command="b")
+
+
+def overwritten():
+    w = Worker(command="a")
+    w = Worker(command="b")
+    return w
+
+
+def read_between():
+    w = Worker(command="a")
+    run(w)
+    w = Worker(command="b")
+    return w
+
+
+def branch(flag):
+    w = Worker(command="a")
+    if flag:
+        w = Worker(command="b")
+    return w
+
+
+def returned():
+    return Worker(command="a")
+
+
+def passed():
+    w = run(Worker(command="a"))
+    w = None
+    return w
+
+
+def used_by_the_next(flag):
+    w = Worker(command="a")
+    w = Worker(command=w.command)
+    return w
+
+
+def closure():
+    w = Worker(command="a")
+
+    def inner():
+        return w
+
+    w = Worker(command="b")
+    return inner
+
+
+def in_a_loop(items):
+    for item in items:
+        w = Worker(command="a")
+        w = Worker(command="b")
+    return w
+
+
+def augmented():
+    w = Worker(command="a")
+    w += 1
+    w = Worker(command="b")
+
+
+async def awaited():
+    w = await Worker(command="a")
+    w = Worker(command="b")
+    return w
+
+
+def stored(self):
+    self.w = Worker(command="a")
+    self.w = Worker(command="b")
+`
+	got := discardedFindings(t, "python", "python", acmePyCards, "app.py", src)
+	checkValues(t, got,
+		"03 true", "04 false", "08 true", "09 false", "14 false", "16 false", "21 false", "23 false", "28 false", "32 false",
+		"38 false", "39 false", "44 false", "49 false", "55 false", "56 false", "61 false", "63 false", "67 false", "68 false", "73 false", "74 false",
+	)
+}
+
+func TestResultDiscardedJavaScript(t *testing.T) {
+	src := `import { Worker, run } from "acme";
+
+export function overwritten() {
+  let w = new Worker({ command: "a" });
+  w = new Worker({ command: "b" });
+  return w;
+}
+
+export function constant() {
+  const w = new Worker({ command: "a" });
+  return w;
+}
+
+export function readBetween() {
+  let w = new Worker({ command: "a" });
+  run(w);
+  w = new Worker({ command: "b" });
+  return w;
+}
+
+export function branch(flag: boolean) {
+  let w = new Worker({ command: "a" });
+  if (flag) {
+    w = new Worker({ command: "b" });
+  }
+  return w;
+}
+
+export function passed() {
+  let w = run(new Worker({ command: "a" }));
+  w = null;
+  return w;
+}
+
+export let shared = new Worker({ command: "a" });
+shared = new Worker({ command: "b" });
+`
+	got := discardedFindings(t, "node", "javascript", acmeJSCards, "app.ts", src)
+	checkValues(t, got, "04 true", "05 false", "10 false", "15 false", "17 false", "22 false", "24 false", "30 false", "35 false", "36 false")
+}
