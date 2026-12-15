@@ -9,6 +9,8 @@ pull requests.
 
 ### Changed
 
+- vulnreach can load selected language trees while retaining unclassified card files.
+
 - cardmatch skips numeric and timestamp matching for plain YAML strings
   that cannot have those types, including dotted package versions.
 
