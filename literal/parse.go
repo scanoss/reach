@@ -119,6 +119,12 @@ func (r reader) entry(n *sitter.Node, key string, v any) Entry {
 	case r.col > 0:
 		e.Col = r.col + int(at.Column) - 1 // the text is parsed behind one "("
 	}
+	if _, isList := v.(List); isList {
+		if value := n.ChildByFieldName("value"); value != nil {
+			n = value
+		}
+		e.Text = r.text(n)
+	}
 	return e
 }
 

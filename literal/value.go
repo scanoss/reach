@@ -18,6 +18,8 @@ type (
 		Value any
 		Line  int
 		Col   int
+		// Text is the value as written when it is a list.
+		Text string
 		// KeyExpr is a computed key as written; Key is then empty.
 		KeyExpr string
 		// Spread marks another container unpacked in place (`**base`,
