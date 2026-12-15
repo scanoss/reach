@@ -13,6 +13,7 @@ import (
 
 	sitter "github.com/smacker/go-tree-sitter"
 	"github.com/smacker/go-tree-sitter/python"
+	"github.com/smacker/go-tree-sitter/typescript/typescript"
 )
 
 // valueBindingsOf collects the value bindings of src, read with grammar.
@@ -72,6 +73,40 @@ func TestWithValueBindingsPython(t *testing.T) {
 	writeTestFile(t, path, "A = ['a']\n")
 	for _, on := range []bool{false, true} {
 		analysis, err := NewPythonParser(WithValueBindings(on)).parseFile(path, "app")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := len(analysis.ValueBindings); (got == 1) != on {
+			t.Errorf("WithValueBindings(%v): %d bindings", on, got)
+		}
+	}
+}
+
+func TestValueBindingsNode(t *testing.T) {
+	for _, tc := range []struct {
+		name, src string
+		want      []string
+	}{
+		{"a literal of each kind", "const A = ['a'];\nlet B = { k: 1 };\nvar C = 'text';\nconst D = `text`;\n",
+			[]string{"A@1:11 ['a']", "B@2:9 { k: 1 }", "C@3:9 'text'", "D@4:11 `text`"}},
+		{"a literal behind a cast", "const A = ['a'] as const;\nconst B = ({ k: 1 } satisfies Options);\n",
+			[]string{"A@1:11 ['a']", "B@2:12 { k: 1 }"}},
+		{"a name that never holds a literal", "const A = load();\n", nil},
+		{"a pattern of names", "let A = ['a'];\nconst { A: B, C } = load();\nconst [A] = load();\n", []string{"A@1:9 ['a']", "A@3:8"}},
+		{"literals passed to a call", "run(['a'], { k: 1 } as Options, 'text');\n", []string{"@1:5 ['a']", "@1:12 { k: 1 }"}},
+	} {
+		got := assignments(valueBindingsOf(t, typescript.GetLanguage(), nodeBindingSyntax, tc.src))
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s:\n got  %q\n want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestWithValueBindingsNode(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "app.ts")
+	writeTestFile(t, path, "const A = ['a'];\n")
+	for _, on := range []bool{false, true} {
+		analysis, err := NewNodeParser(WithValueBindings(on)).ParseFile(path, "app")
 		if err != nil {
 			t.Fatal(err)
 		}
