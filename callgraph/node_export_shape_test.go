@@ -7,10 +7,11 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
-func writeShapeFiles(t *testing.T, files map[string]string) string {
+func writeShapeFiles(t testing.TB, files map[string]string) string {
 	t.Helper()
 	root := t.TempDir()
 	for rel, body := range files {
@@ -158,5 +159,48 @@ func TestNodeShapesSkipChainedForwardDeclarations(t *testing.T) {
 	}
 	if exports.Lines["publicToAddress"] != 4 || exports.Lines["pubToAddress"] != 3 {
 		t.Errorf("export lines = %v, want the assignments, not the forward declaration", exports.Lines)
+	}
+}
+
+func TestNodeFactoryMemberReturnOrder(t *testing.T) {
+	t.Parallel()
+	root := writeShapeFiles(t, map[string]string{"factory.js": `make();
+function make() {
+    function nested() { return {key: 0}; }
+    if (x) return;
+    if (y) return {other: 1};
+    if (z) return {key: 2};
+    return {key: 3};
+}`})
+	s := NewNodeShapes()
+	defer s.Close()
+	m := s.module(filepath.Join(root, "factory.js"))
+	call := m.root.NamedChild(0).NamedChild(0)
+	for name, want := range map[string]string{"key": "2", "other": "1", "missing": ""} {
+		value, vm := s.callMember(m, call, name, 0)
+		var got string
+		if value != nil {
+			got = value.Content(vm.src)
+		}
+		if got != want {
+			t.Errorf("make().%s = %q, want %q", name, got, want)
+		}
+	}
+	if len(m.returned) != 1 {
+		t.Errorf("cached returns for %d bodies, want one shared factory body", len(m.returned))
+	}
+}
+
+func BenchmarkNodeFactoryMember(b *testing.B) {
+	root := writeShapeFiles(b, map[string]string{"factory.js": "make();\nfunction make() {\n" +
+		strings.Repeat("tick();\n", 200) + "return {key: 2};\n}"})
+	s := NewNodeShapes()
+	defer s.Close()
+	m := s.module(filepath.Join(root, "factory.js"))
+	call := m.root.NamedChild(0).NamedChild(0)
+	for b.Loop() {
+		if v, _ := s.callMember(m, call, "key", 0); v == nil {
+			b.Fatal("missing factory member")
+		}
 	}
 }
