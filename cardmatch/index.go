@@ -920,14 +920,8 @@ type Finding struct {
 	// nil for any other finding.
 	Each *EachEntry `json:",omitempty"`
 
-	// A finding of a card with let or each (values.go): the card's values,
-	// the metadata template they fill, the text of every variable the card
-	// bound, and for a DSL card the card and the call.
-	vals     *valueSpec
-	valTmpl  *OMap
-	bound    map[string]string
-	valCard  *Card
-	valSite  *Site
+	// values is set on a finding of a card with let or each (values.go).
+	values   *valueUse
 	site     *Site             // the call a flow source was found at
 	captured map[string]string // the values its card bound, which a flow from it fills its metadata with
 }
@@ -981,10 +975,7 @@ func newFinding(e *Entry, s *Site, groups Groups, h taintHit, fill string, seen 
 		v := h.Value
 		val = &v
 	}
-	key := findingKey(e.RuleID, s, val)
-	if e.vals != nil {
-		key += fmt.Sprintf("\x00%p", e) // each card of a rule reads its own values
-	}
+	key := e.vals.seenKey(findingKey(e.RuleID, s, val), e)
 	if seen[key] {
 		return nil
 	}
@@ -1027,9 +1018,7 @@ func newFinding(e *Entry, s *Site, groups Groups, h taintHit, fill string, seen 
 			}
 		}
 	}
-	if e.vals != nil {
-		f.vals, f.valTmpl, f.bound = e.vals, e.Metadata.M, entryBound(e, s, fg)
-	}
+	f.values = e.vals.entryUse(e, s, fg)
 	if e.FocusReceiver {
 		goFocusReceiver(f, s)
 	}
@@ -1037,25 +1026,6 @@ func newFinding(e *Entry, s *Site, groups Groups, h taintHit, fill string, seen 
 		f.Col = s.GoAddrCol
 	}
 	return f
-}
-
-// entryBound is the text of every variable entry e bound at site s: its
-// regex groups and its metavariables' arguments as written.
-func entryBound(e *Entry, s *Site, groups fillGroups) map[string]string {
-	out := make(map[string]string, len(groups)+len(e.Args))
-	for i := range e.Args {
-		if a := &e.Args[i]; a.Name != nil && a.Kind == strMetavar {
-			if t := argText(a.param(s.Params)); t != nil {
-				out[strings.TrimPrefix(*a.Name, "$")] = *t
-			}
-		}
-	}
-	for k, v := range groups {
-		if v != nil {
-			out[strings.TrimPrefix(k, "$")] = *v
-		}
-	}
-	return out
 }
 
 // goFocusReceiver reports a Go finding whose focus-metavariable is the

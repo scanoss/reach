@@ -1617,10 +1617,7 @@ func matchCards(cards []*Card, fr *Frag) []*Finding { //nolint:funlen,gocognit,g
 		if at, ok := env[atKey]; ok && at != "" {
 			pos = fr.CastList[atoi(at)] // a cast card reports the cast
 		}
-		key := findingKey(c.Rule, pos, nil)
-		if c.vals != nil {
-			key += fmt.Sprintf("\x00%p", c) // each card of a rule reads its own values
-		}
+		key := c.vals.seenKey(findingKey(c.Rule, pos, nil), c)
 		if seen[key] {
 			return
 		}
@@ -1634,12 +1631,8 @@ func matchCards(cards []*Card, fr *Frag) []*Finding { //nolint:funlen,gocognit,g
 			RuleID: c.Rule, File: pos.File, Line: pos.Line, LineOK: pos.LineOK, Col: pos.Col, ColOK: pos.ColOK, Taint: c.Taint,
 			How: how, Value: val, Resolution: s.Resolution, SiteKind: s.Kind, Callee: calleeOf(s),
 			Metadata: fillCard(c.Metadata, env), Approx: append([]string{}, c.Lossy...), Card: &file, Caller: s.Caller, EndCol: pos.EndCol, EndLine: pos.EndLine,
-			Constants: boundConstants(env),
+			Constants: boundConstants(env), values: c.vals.cardUse(c, s, env),
 		})
-		if c.vals != nil {
-			last := findings[len(findings)-1]
-			last.vals, last.valTmpl, last.bound, last.valCard, last.valSite = c.vals, c.Metadata, capturedValues(env), c, s
-		}
 		if how == "card" {
 			last := findings[len(findings)-1]
 			last.site, last.captured = s, capturedValues(env) // a call card: a flow card's possible source

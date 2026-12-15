@@ -642,7 +642,7 @@ func splatCells(c *Card, s *Site, x *valueScope) {
 func expandValues(found []*Finding, frag *FragmentJSON, lang string) []*Finding {
 	some := false
 	for _, f := range found {
-		some = some || f.vals != nil
+		some = some || f.values != nil
 	}
 	if !some {
 		return found
@@ -650,23 +650,24 @@ func expandValues(found []*Finding, frag *FragmentJSON, lang string) []*Finding 
 	out := make([]*Finding, 0, len(found))
 	seen := map[string]bool{}
 	for _, f := range found {
-		if f.vals == nil {
+		if f.values == nil {
 			out = append(out, f)
 			continue
 		}
 		x := &valueScope{
-			spec: f.vals, lang: lang, bindings: frag.ValueBindings[f.File], line: f.Line,
-			bound: f.bound, cells: map[string]cell{},
+			spec: f.values.spec, lang: lang, bindings: frag.ValueBindings[f.File], line: f.Line,
+			bound: f.values.bound, cells: map[string]cell{},
 		}
 		for i := range x.bindings {
 			if b := &x.bindings[i]; b.Kind == graphfragValueScope && b.FuncStart <= f.Line && f.Line <= b.FuncEnd && b.FuncStart >= x.callerStart {
 				x.callerStart, x.callerEnd = b.FuncStart, b.FuncEnd
 			}
 		}
-		splatCells(f.valCard, f.valSite, x)
-		for _, row := range f.vals.rows(x) {
+		splatCells(f.values.card, f.values.site, x)
+		for _, row := range f.values.spec.rows(x) {
 			g := *f
-			g.Metadata = f.vals.fill(f.valTmpl, f.Metadata, x, row)
+			g.values = nil
+			g.Metadata = f.values.spec.fill(f.values.tmpl, f.Metadata, x, row)
 			if g.Each = row.entry; row.entry != nil {
 				// An entry is reported where it is written.
 				g.Line, g.LineOK, g.Col, g.ColOK, g.EndCol, g.EndLine = row.line, true, row.col, row.col > 0, 0, 0
@@ -678,4 +679,88 @@ func expandValues(found []*Finding, frag *FragmentJSON, lang string) []*Finding 
 		}
 	}
 	return out
+}
+
+// The hooks of the shared matcher. Each is a no-op on a card without let or
+// each (a nil valueSpec), so the matcher calls them with no condition.
+
+// valueUse is what a finding keeps for expandValues: the card's values, the
+// metadata template they fill, the text of every variable the card bound and,
+// for a DSL card, the card and the call.
+type valueUse struct {
+	spec  *valueSpec
+	tmpl  *OMap
+	bound map[string]string
+	card  *Card
+	site  *Site
+}
+
+// seenKey is a finding's key among those of one fragment: each card of a
+// rule that reads values reports what it read, so its key is its own.
+func (vs *valueSpec) seenKey(key string, owner any) string {
+	if vs == nil {
+		return key
+	}
+	return fmt.Sprintf("%s\x00%p", key, owner)
+}
+
+// cardUse is the valueUse of DSL card c matched at s with env.
+func (vs *valueSpec) cardUse(c *Card, s *Site, env Env) *valueUse {
+	if vs == nil {
+		return nil
+	}
+	return &valueUse{spec: vs, tmpl: c.Metadata, bound: capturedValues(env), card: c, site: s}
+}
+
+// entryUse is the valueUse of index entry e (a site or formula card) matched
+// at s with the regex groups it captured.
+func (vs *valueSpec) entryUse(e *Entry, s *Site, groups fillGroups) *valueUse {
+	if vs == nil {
+		return nil
+	}
+	return &valueUse{spec: vs, tmpl: e.Metadata.M, bound: entryBound(e, s, groups)}
+}
+
+// entryBound is the text of every variable entry e bound at site s: its
+// regex groups and its metavariables' arguments as written.
+func entryBound(e *Entry, s *Site, groups fillGroups) map[string]string {
+	out := make(map[string]string, len(groups)+len(e.Args))
+	for i := range e.Args {
+		if a := &e.Args[i]; a.Name != nil && a.Kind == strMetavar {
+			if t := argText(a.param(s.Params)); t != nil {
+				out[strings.TrimPrefix(*a.Name, "$")] = *t
+			}
+		}
+	}
+	for k, v := range groups {
+		if v != nil {
+			out[strings.TrimPrefix(k, "$")] = *v
+		}
+	}
+	return out
+}
+
+// ReadsValueBindings reports whether a card reads values as data (let,
+// each): only then is a graph parsed with callgraph.WithValueBindings of use.
+func (a *Assets) ReadsValueBindings() bool {
+	if a.index != nil {
+		for i := range a.index.Entries {
+			if a.index.Entries[i].vals != nil {
+				return true
+			}
+		}
+	}
+	if a.cards != nil {
+		for _, c := range a.cards.Cards {
+			if c.vals != nil {
+				return true
+			}
+		}
+		for _, e := range a.cards.Formula {
+			if e.vals != nil {
+				return true
+			}
+		}
+	}
+	return false
 }
