@@ -89,8 +89,9 @@ var valueLanguages = map[string]string{
 	ecosystemNode:   literal.JavaScript,
 }
 
-// expandValues replaces each finding of a card that reads values by one
-// with its metadata filled from them. Two that come out the same are one.
+// expandValues replaces each finding of a card that reads values by the
+// findings of its rows, their metadata filled from the values. Two that
+// report the same entry with the same metadata are one.
 func expandValues(found []*Finding, frag *FragmentJSON) []*Finding {
 	if !readsValues(found) {
 		return found
@@ -122,13 +123,18 @@ func readsValues(found []*Finding) bool {
 	return false
 }
 
-// expand is the findings of f once its card's values are read.
+// expand is the findings of f once its card's values are read: one per row.
 func (u *valueUse) expand(f *Finding, frag *FragmentJSON, lang string) []*Finding {
-	vars := u.spec.evaluate(nil, u.variablesAt(f, frag, lang))
-	expanded := *f
-	expanded.values = nil
-	expanded.Metadata = u.spec.fill(u.template, f.Metadata, vars, u.texts)
-	return []*Finding{&expanded}
+	rows := u.spec.rows(u.variablesAt(f, frag, lang))
+	out := make([]*Finding, 0, len(rows))
+	for _, row := range rows {
+		expanded := *f
+		expanded.values = nil
+		expanded.Metadata = u.spec.fill(u.template, f.Metadata, row.vars, u.texts)
+		row.report(&expanded)
+		out = append(out, &expanded)
+	}
+	return out
 }
 
 // ReadsValueBindings reports whether a card reads values as data: only then

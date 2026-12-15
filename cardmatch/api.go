@@ -201,8 +201,8 @@ func dropRepeats(found []*Finding) []*Finding {
 	return out
 }
 
-// repeatKey is what makes two findings the same one: rule, position, value
-// and metadata.
+// repeatKey is what makes two findings the same one: rule, position, value,
+// metadata and, for an entry of a card's for_each, the entry.
 func repeatKey(f *Finding) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s\x00%s\x00%d:%v\x00%d:%v\x00", f.RuleID, f.File, f.Line, f.LineOK, f.Col, f.ColOK)
@@ -212,6 +212,9 @@ func repeatKey(f *Finding) string {
 	b.WriteString("\x00" + jsonValue(f.Metadata))
 	if f.Flow != nil {
 		b.WriteString("\x00" + f.Caller) // a cross-file flow per outermost function
+	}
+	if f.ForEach != nil {
+		fmt.Fprintf(&b, "\x00%d\x00%s", f.ForEach.Index, f.ForEach.Key)
 	}
 	return b.String()
 }
