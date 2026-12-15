@@ -287,28 +287,29 @@ func (f *FragmentJSON) schemaMinor() int {
 
 // Site is one call site (match.load_sites + the fields match2.Frag adds).
 type Site struct {
-	ReceiverAlias string
-	ID            int // position in Frag.Sites (Python object identity)
-	File          string
-	Line          int
-	LineOK        bool // false: the external call had no line (Python None)
-	Caller        string
-	CallerPackage string
-	Class         string // "" = None
-	Method        string // "" = None
-	Arity         int
-	Raw           string
-	Resolution    string
-	Params        map[int]*Param
-	ParamIdx      []int // sorted(site["params"])
-	ParamOrder    []int // iteration order of the Python dict (first appearance of each index)
-	Kind          string
-	Col           int
-	ColOK         bool
-	EndCol        int // 0 = unknown
-	EndLine       int // line EndCol is on when the call spans lines; 0 = Line
-	ReceiverVar   string
-	AssignedVar   string
+	resolvedTarget string
+	ReceiverAlias  string
+	ID             int // position in Frag.Sites (Python object identity)
+	File           string
+	Line           int
+	LineOK         bool // false: the external call had no line (Python None)
+	Caller         string
+	CallerPackage  string
+	Class          string // "" = None
+	Method         string // "" = None
+	Arity          int
+	Raw            string
+	Resolution     string
+	Params         map[int]*Param
+	ParamIdx       []int // sorted(site["params"])
+	ParamOrder     []int // iteration order of the Python dict (first appearance of each index)
+	Kind           string
+	Col            int
+	ColOK          bool
+	EndCol         int // 0 = unknown
+	EndLine        int // line EndCol is on when the call spans lines; 0 = Line
+	ReceiverVar    string
+	AssignedVar    string
 	// DeclaredType is the receiver's declared type on an internal edge the call
 	// graph expanded from it (interface_dispatch, name_only); "" otherwise.
 	DeclaredType string
@@ -923,7 +924,7 @@ func loadSites(frag *FragmentJSON, names map[string]map[string]string) ([]*Site,
 		e := &frag.ExternalCalls[i]
 		s := &Site{
 			Caller: e.CallerKey, Method: e.MethodName, Arity: e.Arity, Raw: e.Raw, Resolution: e.Resolution,
-			Kind: "external", ReceiverVar: e.ReceiverVar, ReceiverAlias: e.ReceiverAlias, AssignedVar: e.AssignedVar,
+			Kind: "external", resolvedTarget: e.TargetKey, ReceiverVar: e.ReceiverVar, ReceiverAlias: e.ReceiverAlias, AssignedVar: e.AssignedVar,
 		}
 		if c := byKey[e.CallerKey]; c != nil {
 			s.File, s.CallerPackage = c.FilePath, c.Package
