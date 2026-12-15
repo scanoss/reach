@@ -537,6 +537,10 @@ type Frag struct {
 	// until a card asks for one (flowData builds it with newCrossFlow).
 	crossFlow    *crossFlowData
 	newCrossFlow func() *crossFlowData
+	// anchors are the fragment's call anchors once a reader asked for them
+	// (callAnchors).
+	anchors     []graphfrag.GraphFragmentCallAnchor
+	anchorsRead bool
 	// flows is how the flows_to target of each flow follows its value.
 	flows map[*OMap]flowSpec
 	// ResolveParams makes a taint or resolves pattern also read the values the
