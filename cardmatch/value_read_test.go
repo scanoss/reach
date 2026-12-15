@@ -21,7 +21,7 @@ func TestCallValuesLookup(t *testing.T) {
 	literals := newFragmentLiterals(&FragmentJSON{}, &Frag{})
 	literals.byLine[at] = []*callLiterals{{byText: map[string]json.RawMessage{"ARGS": encoded}}}
 	call := &callValues{
-		arguments: literals.arguments(at, nil), lang: literal.Python,
+		arguments: literals.arguments(at, nil, literal.Python), lang: literal.Python,
 		texts:  map[string]string{"A": "ARGS", "S": `"text"`, "E": "load()", "G": `"quoted"`, "BAD": "a b", "NONE": pyNone, "EMPTY": ""},
 		groups: map[string]bool{"G": true},
 		read:   map[string]cell{},

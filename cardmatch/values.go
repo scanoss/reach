@@ -75,7 +75,7 @@ func entryTexts(e *Entry, site *Site, groups fillGroups) map[string]string {
 // read in lang from the literals its fragment carries.
 func (u *valueUse) variablesAt(f *Finding, literals *fragmentLiterals, lang string) *callValues {
 	call := &callValues{
-		arguments: literals.arguments(fileLine{f.File, f.Line}, u.site), lang: lang,
+		arguments: literals.arguments(fileLine{f.File, f.Line}, u.site, lang), lang: lang,
 		texts: u.texts, groups: u.spec.groups, read: map[string]cell{},
 	}
 	call.readUnpacked(u.card, u.site)

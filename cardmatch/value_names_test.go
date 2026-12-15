@@ -32,7 +32,7 @@ func TestCallArgumentsValue(t *testing.T) {
 	}
 	literals := newFragmentLiterals(frag, &Frag{})
 	site := &Site{Caller: "f", Col: 1, EndCol: 9, ColOK: true}
-	arguments := literals.arguments(fileLine{"a.py", 1}, site)
+	arguments := literals.arguments(fileLine{"a.py", 1}, site, "")
 	for text, want := range map[string]any{
 		"A":       "own", // the call's own argument wins
 		"B":       "b",   // written at another call of the function
@@ -43,7 +43,7 @@ func TestCallArgumentsValue(t *testing.T) {
 			t.Errorf("value(%s) = %#v, %v; want %#v", text, got, ok, want)
 		}
 	}
-	if _, ok := literals.arguments(fileLine{"a.py", 1}, nil).value("B"); ok {
+	if _, ok := literals.arguments(fileLine{"a.py", 1}, nil, "").value("B"); ok {
 		t.Error("with no site, an argument of another call was read")
 	}
 }

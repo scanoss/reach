@@ -585,3 +585,40 @@ def changed():
 		`acme.launch@18 {"kind":"launch","opts_expr":"opts"}`,
 	)
 }
+
+// A variable a pattern binds to a part of an argument reads as that part,
+// a name in it included.
+func TestExtractFromPartOfArgument(t *testing.T) {
+	cards := `rules:
+  acme.link:
+    severity: INFO
+    message: m
+    x: {kind: link, url: $URL, url_expr: $URL.expr, via: $VIA}
+cards:
+- rule: acme.link
+  site:
+    callee: {bind: import, modules: ['acme'], path: connect}
+    method: "connect"
+    min_arity: 1
+    max_arity: null
+    taint: false
+    arg_pattern: "{..., link: $T, ...}, ..."
+  extract: {URL: T.url, VIA: T.type}
+`
+	src := `import { connect } from "acme";
+
+const SHARED = { type: "http", url: "https://h.acme.com/b" };
+
+export async function run(url: string) {
+  const a = await connect({ link: { type: 'sse', url: 'https://h.acme.com/a' } });
+  const b = await connect({ link: { type: 'sse', url } });
+  const c = await connect({ name: "c", link: SHARED });
+  return [a, b, c];
+}
+`
+	checkValues(t, valueFindings(t, "node", "javascript", cards, map[string]string{"app.ts": src}),
+		`acme.link@06 {"kind":"link","url":"https://h.acme.com/a","via":"sse"}`,
+		`acme.link@07 {"kind":"link","url_expr":"url","via":"sse"}`,
+		`acme.link@08 {"kind":"link","url":"https://h.acme.com/b","via":"http"}`,
+	)
+}

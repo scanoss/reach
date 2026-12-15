@@ -22,13 +22,15 @@ type callLiterals struct {
 	parts map[string]any
 }
 
-// part is the value written as text inside an argument of the call.
-func (c *callLiterals) part(text string) (any, bool) {
+// part is the value of an argument of the call, or of a part of one, that a
+// pattern binds as text; key gives that text for a value as written.
+func (c *callLiterals) part(text string, key func(string) string) (any, bool) {
 	if c.parts == nil {
 		c.parts = map[string]any{}
-		for _, raw := range c.byText {
+		for written, raw := range c.byText {
 			if v, err := literalcore.Decode(raw); err == nil {
-				c.addParts(v, 0)
+				c.addPart(key(written), v)
+				c.addParts(v, 0, key)
 			}
 		}
 	}
@@ -36,7 +38,13 @@ func (c *callLiterals) part(text string) (any, bool) {
 	return v, ok
 }
 
-func (c *callLiterals) addParts(v any, depth int) {
+func (c *callLiterals) addPart(text string, v any) {
+	if _, taken := c.parts[text]; text != "" && !taken {
+		c.parts[text] = v
+	}
+}
+
+func (c *callLiterals) addParts(v any, depth int, key func(string) string) {
 	var entries []literalcore.Entry
 	switch x := v.(type) {
 	case literalcore.List:
@@ -55,10 +63,10 @@ func (c *callLiterals) addParts(v any, depth int) {
 		if call, isCall := e.Value.(literalcore.Call); isCall {
 			text = call.Text
 		}
-		if _, taken := c.parts[text]; text != "" && !taken && !e.Spread {
-			c.parts[text] = e.Value
+		if text != "" && !e.Spread {
+			c.addPart(key(text), e.Value)
 		}
-		c.addParts(e.Value, depth+1)
+		c.addParts(e.Value, depth+1, key)
 	}
 }
 
@@ -116,12 +124,17 @@ func newFragmentLiterals(frag *FragmentJSON, fr *Frag) *fragmentLiterals {
 // another call of its function a card bound a variable at (`with`).
 type callArguments struct {
 	own, others []*callLiterals
+	// key is the text a pattern binds for a value as written.
+	key func(string) string
 }
 
 // arguments are the calls at one line of a file; site, when known, tells
 // which of them the call is and which function it is in.
-func (x *fragmentLiterals) arguments(at fileLine, site *Site) *callArguments {
-	c := &callArguments{own: pickCalls(x.byLine[at], site)}
+func (x *fragmentLiterals) arguments(at fileLine, site *Site, lang string) *callArguments {
+	c := &callArguments{own: pickCalls(x.byLine[at], site), key: partKeys[lang]}
+	if c.key == nil {
+		c.key = func(text string) string { return text }
+	}
 	if site != nil {
 		for _, other := range x.byFunction[site.Caller] {
 			if !slices.Contains(c.own, other) {
@@ -152,7 +165,7 @@ func (c *callArguments) value(text string) (any, bool) {
 		}
 	}
 	for _, call := range c.own {
-		if v, ok := call.part(text); ok {
+		if v, ok := call.part(text, c.key); ok {
 			return v, true
 		}
 	}
