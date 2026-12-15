@@ -105,30 +105,34 @@ func scalarEq(a, b any) bool {
 
 // PyYAML's implicit resolvers (resolver.py), applied to plain scalars only.
 var (
-	yBool  = regexp.MustCompile(`^(?:yes|Yes|YES|no|No|NO|true|True|TRUE|false|False|FALSE|on|On|ON|off|Off|OFF)$`)
 	yFloat = regexp.MustCompile(`^(?:[-+]?(?:[0-9][0-9_]*)\.[0-9_]*(?:[eE][-+][0-9]+)?|\.[0-9][0-9_]*(?:[eE][-+][0-9]+)?|[-+]?[0-9][0-9_]*(?::[0-5]?[0-9])+\.[0-9_]*|[-+]?\.(?:inf|Inf|INF)|\.(?:nan|NaN|NAN))$`)
 	yInt   = regexp.MustCompile(`^(?:[-+]?0b[0-1_]+|[-+]?0[0-7_]+|[-+]?(?:0|[1-9][0-9_]*)|[-+]?0x[0-9a-fA-F_]+|[-+]?[1-9][0-9_]*(?::[0-5]?[0-9])+)$`)
-	yNull  = regexp.MustCompile(`^(?:~|null|Null|NULL|)$`)
 	yTime  = regexp.MustCompile(`^(?:[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]|[0-9][0-9][0-9][0-9]-[0-9][0-9]?-[0-9][0-9]?(?:[Tt]|[ \t]+)[0-9][0-9]?:[0-9][0-9]:[0-9][0-9](?:\.[0-9]*)?(?:[ \t]*(?:Z|[-+][0-9][0-9]?(?::[0-9][0-9])?))?)$`)
 )
 
 func resolvePlain(s string) any {
-	if s == "" {
+	switch s {
+	case "", "~", "null", "Null", "NULL":
 		return nil
+	case "yes", "Yes", "YES", "true", "True", "TRUE", "on", "On", "ON":
+		return true
+	case "no", "No", "NO", "false", "False", "FALSE", "off", "Off", "OFF":
+		return false
+	}
+	// Only numbers and timestamps remain. Package versions with multiple
+	// dots cannot match either, even when they start with a digit.
+	c := s[0]
+	if (c < '0' || c > '9') && c != '+' && c != '-' && c != '.' {
+		return s
+	}
+	if strings.Count(s, ".") > 1 {
+		return s
 	}
 	switch {
-	case yBool.MatchString(s):
-		switch strings.ToLower(s) {
-		case "yes", "true", "on":
-			return true
-		}
-		return false
 	case yInt.MatchString(s):
 		return constructInt(s)
 	case yFloat.MatchString(s):
 		return constructFloat(s)
-	case yNull.MatchString(s):
-		return nil
 	case yTime.MatchString(s):
 		// PyYAML builds a date/datetime; no card or rule metadata has one. Kept as text, flagged.
 		panic(fmt.Sprintf("yaml timestamp scalar %q is not supported", s))
