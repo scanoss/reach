@@ -77,7 +77,7 @@ const jsLanguage = "javascript"
 
 // formulaCardKeys are the keys a formula hand card takes besides its kind:
 // the DSL card refinements (with, not_in, lossy, ...) do not apply to it.
-var formulaCardKeys = setOf("rule", "metadata", "note")
+var formulaCardKeys = setOf("rule", "metadata", "note", keyExtract)
 
 // languageFamily is the family of the rules of a cards/<lang>/ directory.
 func languageFamily(lang string) string {
@@ -121,7 +121,7 @@ func formulaKind(c *OMap) (string, formulaCard, bool) {
 // addFormula loads the formula hand card c of kind key for rule, whose
 // formula is f. A card the compiler would skip is an error naming the card
 // and the reason: a hand card never silently matches nothing.
-func (set *CardSet) addFormula(c *OMap, key string, kind formulaCard, f any, path, rule string, info ruleInfo) error {
+func (set *CardSet) addFormula(c *OMap, key string, kind formulaCard, f any, path, rule string, info ruleInfo, vals *valueSpec) error {
 	allowed := setOf(key)
 	for k := range formulaCardKeys {
 		allowed[k] = true
@@ -161,6 +161,9 @@ func (set *CardSet) addFormula(c *OMap, key string, kind formulaCard, f any, pat
 	ix, err := (&compiledRules{Entries: sinks}).index()
 	if err != nil {
 		return fmt.Errorf("%s: %s card %s: %w", path, key, rule, err)
+	}
+	for _, e := range ix.Entries {
+		e.vals = vals
 	}
 	set.Formula = append(set.Formula, ix.Entries...)
 	set.RuleIDs[rule] = true

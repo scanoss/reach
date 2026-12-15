@@ -83,6 +83,8 @@ func expandFirstOf(c *OMap, path string) ([]*OMap, error) {
 			switch {
 			case ks == "rule" || ks == "note":
 				continue
+			case ks == keyExtract:
+				return nil, fmt.Errorf("%s: card %s: first_of alternative %d: %s belongs at the top of the card", path, rule, i, ks)
 			case targets[ks]:
 				return nil, fmt.Errorf("%s: card %s: first_of alternative %d: %s picks the call; it belongs in the card's %s", path, rule, i, ks, kind)
 			case shared.Has(ks):
