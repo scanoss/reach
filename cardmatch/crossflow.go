@@ -634,13 +634,14 @@ const (
 	srcAwait     = "AWAIT"
 	srcLocal     = "LOCAL"
 	srcFlow      = "FLOW"
+	srcLiteral   = "LITERAL"
 )
 
 // flowOnly reports whether a source node of kind t is one only a
 // cross-file flow reads: a value walk skips it as if it were absent.
 func flowOnly(t string) bool {
 	switch t {
-	case srcCall, srcReceiver, srcOperation, srcMember, srcAwait, srcLocal, srcFlow:
+	case srcCall, srcReceiver, srcOperation, srcMember, srcAwait, srcLocal, srcFlow, srcLiteral:
 		return true
 	}
 	return false

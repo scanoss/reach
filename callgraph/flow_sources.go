@@ -38,13 +38,15 @@ const (
 	sourceNodeAwait     = "AWAIT"
 	sourceNodeLocal     = "LOCAL"
 	sourceNodeFlow      = "FLOW"
+	// sourceNodeLiteral is a literal an argument holds (WithValueBindings).
+	sourceNodeLiteral = "LITERAL"
 )
 
 // FlowOnly reports whether a source node of kind t is one only a cross-file
 // flow reads: a value walk skips it as if it were absent.
 func FlowOnly(t string) bool {
 	switch t {
-	case sourceNodeCall, sourceNodeReceiver, sourceNodeOperation, sourceNodeMember, sourceNodeAwait, sourceNodeLocal, sourceNodeFlow:
+	case sourceNodeCall, sourceNodeReceiver, sourceNodeOperation, sourceNodeMember, sourceNodeAwait, sourceNodeLocal, sourceNodeFlow, sourceNodeLiteral:
 		return true
 	}
 	return false

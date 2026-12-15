@@ -67,19 +67,22 @@ type NodeParser struct {
 	// flowReturns records the value flow trees of calls and returns
 	// (WithFlowReturns, node_flow_sources.go).
 	flowReturns bool
-	flowCache   *nodeFlowScopes
-	flowB       *flowBuild
+	// valueBindings gives call arguments their LITERAL nodes (WithValueBindings).
+	valueBindings bool
+	flowCache     *nodeFlowScopes
+	flowB         *flowBuild
 }
 
 // NewNodeParser creates a parser for JavaScript, TypeScript, and TSX source files.
 func NewNodeParser(opts ...ParserOption) *NodeParser {
 	cfg := newParserConfig(opts)
 	return &NodeParser{
-		javascript:   newTreeSitterParser(javascript.GetLanguage()),
-		typescript:   newTreeSitterParser(typescript.GetLanguage()),
-		tsx:          newTreeSitterParser(tsx.GetLanguage()),
-		includeTests: cfg.includeTests,
-		flowReturns:  cfg.flowReturns,
+		javascript:    newTreeSitterParser(javascript.GetLanguage()),
+		typescript:    newTreeSitterParser(typescript.GetLanguage()),
+		tsx:           newTreeSitterParser(tsx.GetLanguage()),
+		includeTests:  cfg.includeTests,
+		flowReturns:   cfg.flowReturns,
+		valueBindings: cfg.valueBindings,
 	}
 }
 
@@ -91,7 +94,7 @@ func newTreeSitterParser(language *sitter.Language) *sitter.Parser {
 
 // CloneParser returns an independent parser for parallel directory parsing.
 func (p *NodeParser) CloneParser() Parser {
-	return NewNodeParser(WithIncludeTests(p.includeTests), WithFlowReturns(p.flowReturns))
+	return NewNodeParser(WithIncludeTests(p.includeTests), WithFlowReturns(p.flowReturns), WithValueBindings(p.valueBindings))
 }
 
 // SubPackagePath constructs a child module path.
@@ -294,6 +297,9 @@ func (p *NodeParser) ParseFile(filePath, packagePath string) (*FileAnalysis, err
 	}
 	analysis.EntryRefs = nodeEntryRefs(root, src, filePath, modulePath, bindings)
 	analysis.NodeObjectLiterals = collectNodeObjectLiterals(root, src, analysis.Functions, modulePath)
+	if p.valueBindings {
+		attachLiteralArguments(root, src, nodeBindingSyntax, analysis.Functions, p.values.disabled)
+	}
 	analysis.nodePropertyReads = p.takeNodePropertyReads()
 	analysis.nodeReExports = collectNodeReExports(root, src, filePath, packagePath, bindings)
 	return analysis, nil
