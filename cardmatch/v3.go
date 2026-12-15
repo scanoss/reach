@@ -22,7 +22,7 @@ const CardsFormatV3 = "scanoss-cards/3"
 
 var (
 	v3FileKeys = setOf("format", "rules", "cards")
-	siteKeys   = setOf("rule", "site", "lossy", "note")
+	siteKeys   = setOf("rule", "site", "lossy", "note", keyExtract)
 	// consumerKeys are NodeConsumer's fields.
 	consumerKeys = setOf("via", "callee_regex", "method_regex", "arg_pattern", "use", "constraints", "producers")
 )
@@ -132,7 +132,8 @@ func (s *settings) loadV3(files []cardFile) (*Index, *CardSet, error) { //nolint
 		set.casts = set.casts || f.v4
 	}
 	var entries []*OMap
-	var entryAlts []*altTag // parallel to entries: nil but for first_of alternatives
+	var entryAlts []*altTag    // parallel to entries: nil but for first_of alternatives
+	var entryVals []*valueSpec // parallel to entries: what their cards read as data
 	one := func(f cardFile, c *OMap) error {
 		rule := asOr[string](c.GetOr("rule"))
 		if f.v4 {
@@ -154,8 +155,13 @@ func (s *settings) loadV3(files []cardFile) (*Index, *CardSet, error) { //nolint
 		if unk := consumerUnknown(site); len(unk) > 0 {
 			return fmt.Errorf("%s: bad site card %s: unknown keys in a consumer %v", f.path, rule, unk)
 		}
+		vals, err := loadValueSpec(c)
+		if err != nil {
+			return fmt.Errorf("%s: bad site card %s: %w", f.path, rule, err)
+		}
 		entries = append(entries, siteIndexEntry(mustMap(site, f.path), rule, info.Meta, listOf(c.GetOr("lossy"))))
 		entryAlts = append(entryAlts, nil)
+		entryVals = append(entryVals, vals)
 		return nil
 	}
 	// alternatives loads the cards of a first_of card, all or none.
@@ -178,7 +184,7 @@ func (s *settings) loadV3(files []cardFile) (*Index, *CardSet, error) { //nolint
 			if done {
 				return
 			}
-			set.Cards, entries, entryAlts = set.Cards[:baseCards], entries[:baseEntries], entryAlts[:baseEntries]
+			set.Cards, entries, entryAlts, entryVals = set.Cards[:baseCards], entries[:baseEntries], entryAlts[:baseEntries], entryVals[:baseEntries]
 			for r, was := range had {
 				if !was {
 					delete(set.RuleIDs, r)
@@ -248,6 +254,7 @@ func (s *settings) loadV3(files []cardFile) (*Index, *CardSet, error) { //nolint
 	}
 	for i, t := range entryAlts {
 		index.Entries[i].alt = t
+		index.Entries[i].vals = entryVals[i]
 	}
 	return index, set, nil
 }
