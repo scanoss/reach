@@ -4,11 +4,12 @@
 package literal
 
 import (
-	"strconv"
 	"strings"
 
 	sitter "github.com/smacker/go-tree-sitter"
 	"github.com/smacker/go-tree-sitter/typescript/typescript"
+
+	"github.com/scanoss/reach/internal/jsstring"
 )
 
 // JavaScript names the reader of JavaScript expressions; TypeScript reads as JavaScript.
@@ -34,14 +35,9 @@ func (r reader) jsLiteral(n *sitter.Node) (any, bool) {
 			return nil, false
 		}
 		return r.javascript(operand), true
-	case "string":
-		return asValue(jsString(r.text(n)))
-	case "template_string":
-		if hasSubstitution(n) {
-			return nil, false
-		}
-		text := r.text(n)
-		return text[1 : len(text)-1], true
+	case "string", "template_string":
+		// A template with a substitution does not decode: its value is known only at run time.
+		return asValue(jsstring.Decode(r.text(n)))
 	case "number":
 		return Number(r.text(n)), true
 	case "unary_expression":
@@ -81,15 +77,6 @@ func castOperand(n *sitter.Node) *sitter.Node {
 		}
 	}
 	return nil
-}
-
-func hasSubstitution(n *sitter.Node) bool {
-	for i := 0; i < int(n.NamedChildCount()); i++ {
-		if n.NamedChild(i).Type() == "template_substitution" {
-			return true
-		}
-	}
-	return false
 }
 
 func (r reader) jsArray(n *sitter.Node) List {
@@ -141,7 +128,7 @@ func (r reader) jsKey(n *sitter.Node) (string, bool) {
 	case "property_identifier", "number":
 		return r.text(n), true
 	case "string":
-		return jsString(r.text(n))
+		return jsstring.Decode(r.text(n))
 	default:
 		return "", false
 	}
@@ -161,17 +148,4 @@ func (r reader) jsCall(n *sitter.Node) (Call, bool) {
 		call.Args = append(call.Args, r.entry(c, "", r.javascript(c)))
 	}
 	return call, true
-}
-
-// jsString is the value of a quoted string as written.
-func jsString(quoted string) (string, bool) {
-	if len(quoted) < 2 {
-		return "", false
-	}
-	body := quoted[1 : len(quoted)-1]
-	if quoted[0] == '\'' {
-		body = strings.ReplaceAll(strings.ReplaceAll(body, `\'`, `'`), `"`, `\"`)
-	}
-	s, err := strconv.Unquote(`"` + body + `"`)
-	return s, err == nil
 }
