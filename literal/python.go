@@ -6,6 +6,8 @@ package literal
 import (
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf16"
 
 	sitter "github.com/smacker/go-tree-sitter"
 	"github.com/smacker/go-tree-sitter/python"
@@ -136,7 +138,7 @@ func (r reader) pyString(n *sitter.Node) (string, bool) {
 	if n.Type() != "string" {
 		return "", false
 	}
-	raw := false
+	var form pyStringForm
 	var b strings.Builder
 	for i := 0; i < int(n.ChildCount()); i++ {
 		c := n.Child(i)
@@ -147,11 +149,17 @@ func (r reader) pyString(n *sitter.Node) (string, bool) {
 			if strings.Contains(prefix, "b") {
 				return "", false
 			}
-			raw = strings.Contains(prefix, "r")
+			form = pyStringForm{raw: strings.Contains(prefix, "r"), format: strings.Contains(prefix, "f")}
 		case "interpolation":
 			return "", false
-		case "string_content", "escape_sequence":
-			part, ok := r.pyStringPart(c, raw)
+		case "string_end":
+			// A raw string whose whole body is an escaped quote (r'\'') ends in
+			// string_end with no content: refuse rather than read "".
+			if strings.Contains(r.text(c), `\`) {
+				return "", false
+			}
+		case "string_content":
+			part, ok := pyDecode(r.text(c), form)
 			if !ok {
 				return "", false
 			}
@@ -161,17 +169,97 @@ func (r reader) pyString(n *sitter.Node) (string, bool) {
 	return b.String(), true
 }
 
-// pyStringPart is a piece of a string literal's body, its escapes read
-// unless the string is raw.
-func (r reader) pyStringPart(c *sitter.Node, raw bool) (string, bool) {
-	escaped := c.Type() == "escape_sequence" || (c.NamedChildCount() != 0 && !raw)
-	if !escaped {
-		return r.text(c), true
-	}
-	return pyUnescape(r.text(c))
+// pyStringForm is what a string's prefix changes in how its body reads.
+type pyStringForm struct {
+	raw    bool // r: a backslash is itself
+	format bool // f: {{ and }} are one brace
 }
 
-func pyUnescape(s string) (string, bool) {
-	out, err := strconv.Unquote(`"` + strings.ReplaceAll(s, `"`, `\"`) + `"`)
-	return out, err == nil
+// pyDecode is the value of a str literal's body. A named escape (\N{...}) and
+// a lone surrogate do not read: Go has no table for the one and cannot hold
+// the other.
+func pyDecode(body string, form pyStringForm) (string, bool) {
+	var b strings.Builder
+	for i := 0; i < len(body); i++ {
+		c := body[i]
+		switch {
+		case form.format && (c == '{' || c == '}') && i+1 < len(body) && body[i+1] == c:
+			b.WriteByte(c)
+			i++
+		case c == '\r':
+			// Source newlines read as \n, as Python reads its files.
+			b.WriteByte('\n')
+			if i+1 < len(body) && body[i+1] == '\n' {
+				i++
+			}
+		case c != '\\' || form.raw || i+1 == len(body):
+			b.WriteByte(c)
+		case form.format && (body[i+1] == '{' || body[i+1] == '}'):
+			// A backslash before a brace stays; the brace pairs on its own.
+			b.WriteByte(c)
+		default:
+			n, ok := pyEscape(&b, body[i+1:])
+			if !ok {
+				return "", false
+			}
+			i += n
+		}
+	}
+	return b.String(), true
+}
+
+var pySimpleEscapes = map[byte]byte{
+	'\\': '\\', '\'': '\'', '"': '"', 'a': '\a', 'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t', 'v': '\v',
+}
+
+// pyEscape writes the escape rest starts with, rest being what follows the
+// backslash, and returns how many bytes of rest it read.
+func pyEscape(b *strings.Builder, rest string) (int, bool) {
+	c := rest[0]
+	if v, ok := pySimpleEscapes[c]; ok {
+		b.WriteByte(v)
+		return 1, true
+	}
+	switch {
+	case c == '\n':
+		return 1, true
+	case c == '\r':
+		if strings.HasPrefix(rest, "\r\n") {
+			return 2, true
+		}
+		return 1, true
+	case c >= '0' && c <= '7':
+		n := 1
+		for n < 3 && n < len(rest) && rest[n] >= '0' && rest[n] <= '7' {
+			n++
+		}
+		v, _ := strconv.ParseUint(rest[:n], 8, 32)
+		b.WriteRune(rune(v))
+		return n, true
+	case c == 'x':
+		return pyHexEscape(b, rest, 2)
+	case c == 'u':
+		return pyHexEscape(b, rest, 4)
+	case c == 'U':
+		return pyHexEscape(b, rest, 8)
+	case c == 'N':
+		return 0, false
+	}
+	// An escape Python does not know keeps its backslash.
+	b.WriteByte('\\')
+	b.WriteByte(c)
+	return 1, true
+}
+
+// pyHexEscape reads x, u or U followed by exactly digits hex digits.
+func pyHexEscape(b *strings.Builder, rest string, digits int) (int, bool) {
+	if len(rest) < 1+digits {
+		return 0, false
+	}
+	v, err := strconv.ParseUint(rest[1:1+digits], 16, 32)
+	if err != nil || v > unicode.MaxRune || utf16.IsSurrogate(rune(v)) {
+		return 0, false
+	}
+	b.WriteRune(rune(v))
+	return 1 + digits, true
 }

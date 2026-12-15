@@ -59,6 +59,45 @@ func TestParsePython(t *testing.T) {
 	}
 }
 
+// Strings decode as Python does: an unknown escape keeps its backslash, and a
+// named escape or a lone surrogate is not read.
+func TestParsePythonStrings(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		want any
+	}{
+		{`'a\d\n'`, "a\\d\n"},
+		{`'it\'s'`, "it's"},
+		{`"it\"s"`, `it"s`},
+		{`'\0\1\101\777'`, "\x00\x01Aǿ"},
+		{`'\8'`, `\8`},
+		{`'\x41B\U0001F600'`, "AB\U0001F600"},
+		{"'''a\nb\\t'''", "a\nb\t"},
+		{"'a\\\nb'", "ab"},
+		{"'''a\r\nb'''", "a\nb"},
+		{`r'\d\''`, `\d\'`},
+		{`f"{{x}}"`, "{x}"},
+		{`rf'{{\d}}'`, `{\d}`},
+		{`'\N{EM DASH}'`, Expr(`'\N{EM DASH}'`)},
+		{`'\ud800'`, Expr(`'\ud800'`)},
+		{`f"{x}"`, Expr(`f"{x}"`)},
+		{`b'x'`, Expr(`b'x'`)},
+		{`f'a\{{b'`, `a\{b`},
+		{`f'\}}'`, `\}`},
+		{`f'\x7b\x7b'`, "{{"},
+		{`'\400'`, "\u0100"},
+		{"'a\\\rb'", "ab"},
+		{`'\x4'`, Expr(`'\x4'`)},
+		{`'\U00110000'`, Expr(`'\U00110000'`)},
+		{`r'\''`, Expr(`r'\''`)},
+	} {
+		got, ok := ParseAt(Python, tc.text, 1, 0)
+		if got = shape(got); !ok || !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("ParseAt(%q) = %#v, %v; want %#v", tc.text, got, ok, tc.want)
+		}
+	}
+}
+
 // Entries keep their order and where they are written.
 func TestParseAtPositions(t *testing.T) {
 	v, ok := ParseAt(Python, "{\n  'b': [1,\n    x],\n  'a': 2.5,\n}", 10, 5)
