@@ -243,6 +243,8 @@ type Entry struct {
 	jsArgs       []*jspat.Node     // ArgPattern parsed (prepareNode)
 	// alt places a first_of alternative in its card, nil for any other entry.
 	alt *altTag
+	// vals is what the entry's card reads as data, nil when nothing.
+	vals *valueSpec
 }
 
 // Index is the compiled card index: the entries the matcher tests call sites against.
@@ -914,6 +916,9 @@ type Finding struct {
 	// has none: the cut, not a source, starts it.
 	Source *FlowSource
 
+	// values is set on a finding whose card reads values, until
+	// expandValues reads them (values.go).
+	values   *valueUse
 	site     *Site             // the call a flow source was found at
 	captured map[string]string // the values its card bound, which a flow from it fills its metadata with
 }
@@ -967,7 +972,7 @@ func newFinding(e *Entry, s *Site, groups Groups, h taintHit, fill string, seen 
 		v := h.Value
 		val = &v
 	}
-	key := findingKey(e.RuleID, s, val)
+	key := e.vals.seenKey(findingKey(e.RuleID, s, val), e)
 	if seen[key] {
 		return nil
 	}
@@ -1010,6 +1015,7 @@ func newFinding(e *Entry, s *Site, groups Groups, h taintHit, fill string, seen 
 			}
 		}
 	}
+	f.values = e.vals.entryUse(e, s, fg)
 	if e.FocusReceiver {
 		goFocusReceiver(f, s)
 	}
