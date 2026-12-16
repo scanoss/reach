@@ -7,6 +7,12 @@ pull requests.
 
 ## [Unreleased]
 
+### Added
+
+- Cards can read the values they bind as data with `extract` and `for_each`,
+  and fill typed metadata (`$VAR`, `$VAR.expr`). A reader without the keys
+  refuses such a card as an unknown key, and skips it under `SkipBadCards`.
+
 ### Changed
 
 - Node call graphs reuse cached return expressions when resolving factory
