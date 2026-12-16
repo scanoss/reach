@@ -38,6 +38,7 @@ pull requests.
 
 ### Fixed
 
+- Rust call frames and file metadata retain the Cargo package PURL when the library has a different name.
 - Resolve dispatch through factories with a single proven return type in Go,
   Python and Rust. Rebuild cached graphs for `graph-algo-go-23`,
   `graph-algo-py-50` and `graph-algo-rs-17`.

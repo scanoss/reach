@@ -1653,19 +1653,26 @@ func buildExportNode(frame *CallFrame, root ComponentKey, ecosystem string) Expo
 	return node
 }
 
+func componentPackageURL(key ComponentKey) string {
+	if versioned := purl.WithVersion(key.Purl, key.Version); versioned != "" {
+		return versioned
+	}
+	return key.Purl
+}
+
 func exportDependencyInfo(frame *CallFrame, ecosystem string) *ExportDependencyInfo {
 	module := moduleFromFrame(frame)
 	packageURL := purl.Dependency(ecosystem, frame.Module, frame.Component.Version)
 	switch {
+	case strings.HasPrefix(frame.Component.Purl, "pkg:cargo/"):
+		// Rust library identifiers can differ from the registry package name.
+		packageURL = componentPackageURL(frame.Component)
 	case frame.Module == "" && strings.HasPrefix(frame.Component.Purl, "pkg:"):
 		packageURL = frame.Component.Purl
 	case strings.HasPrefix(frame.Module, "pkg:") && strings.HasPrefix(frame.Component.Purl, "pkg:"):
 		// A module that is already a purl (an ecosystem with no module name of
 		// its own, such as nuget) would be prefixed and escaped a second time.
-		packageURL = frame.Component.Purl
-		if versioned := purl.WithVersion(frame.Component.Purl, frame.Component.Version); versioned != "" {
-			packageURL = versioned
-		}
+		packageURL = componentPackageURL(frame.Component)
 	}
 	return &ExportDependencyInfo{
 		Module:  module,
@@ -2034,12 +2041,9 @@ func BuildDependencyInfo(meta ScanMeta, frag Fragment, key ComponentKey) *Export
 	// absent one does: composing a purl from it would prefix and escape it a
 	// second time, and the file-level dependency_info would then contradict
 	// the chain frames of the same response.
-	if (packageURL == "" || strings.HasPrefix(frag.Module, "pkg:")) && strings.HasPrefix(key.Purl, "pkg:") {
-		if versioned := purl.WithVersion(key.Purl, key.Version); versioned != "" {
-			packageURL = versioned
-		} else {
-			packageURL = key.Purl
-		}
+	if strings.HasPrefix(key.Purl, "pkg:cargo/") ||
+		((packageURL == "" || strings.HasPrefix(frag.Module, "pkg:")) && strings.HasPrefix(key.Purl, "pkg:")) {
+		packageURL = componentPackageURL(key)
 	}
 	return &ExportDependencyInfo{
 		Module:  frag.Module,
