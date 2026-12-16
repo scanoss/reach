@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/big"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -125,7 +126,7 @@ func (a *Assets) match(frag *FragmentJSON) ([]*Finding, int) {
 	fr := newFrag(frag)
 	if fr.Node {
 		fr.flows = a.cards.flowTargets
-		return a.matchNode(fr), len(fr.Sites)
+		return expandValues(a.matchNode(fr), frag, fr), len(fr.Sites)
 	}
 	fr.ResolveParams = true
 	a.opts.applyPolicies(fr)
@@ -148,9 +149,9 @@ func (a *Assets) match(frag *FragmentJSON) ([]*Finding, int) {
 		found = append(found, a.opts.matchFlows(a.cards.flows, fr, found)...)
 	}
 	if fr.Python {
-		found = dropRepeats(found)
+		return dropRepeats(expandValues(found, frag, fr)), len(fr.Sites)
 	}
-	return found, len(fr.Sites)
+	return expandValues(found, frag, fr), len(fr.Sites)
 }
 
 // matchNode is Match for a node fragment: the compiled node entries of the
@@ -192,21 +193,27 @@ func dropRepeats(found []*Finding) []*Finding {
 	seen := make(map[string]bool, len(found))
 	out := found[:0]
 	for _, f := range found {
-		var b strings.Builder
-		fmt.Fprintf(&b, "%s\x00%s\x00%d:%v\x00%d:%v\x00", f.RuleID, f.File, f.Line, f.LineOK, f.Col, f.ColOK)
-		if f.Value != nil {
-			b.WriteString("v" + *f.Value)
-		}
-		b.WriteString("\x00" + jsonValue(f.Metadata))
-		if f.Flow != nil {
-			b.WriteString("\x00" + f.Caller) // a cross-file flow per outermost function
-		}
-		if key := b.String(); !seen[key] {
+		if key := repeatKey(f); !seen[key] {
 			seen[key] = true
 			out = append(out, f)
 		}
 	}
 	return out
+}
+
+// repeatKey is what makes two findings the same one: rule, position, value
+// and metadata.
+func repeatKey(f *Finding) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%s\x00%s\x00%d:%v\x00%d:%v\x00", f.RuleID, f.File, f.Line, f.LineOK, f.Col, f.ColOK)
+	if f.Value != nil {
+		b.WriteString("v" + *f.Value)
+	}
+	b.WriteString("\x00" + jsonValue(f.Metadata))
+	if f.Flow != nil {
+		b.WriteString("\x00" + f.Caller) // a cross-file flow per outermost function
+	}
+	return b.String()
 }
 
 // MetadataFields returns a finding's filled rule metadata (Options.MetadataKey) as a map.
@@ -263,6 +270,17 @@ func jsonValue(v any) string {
 				k = pyStr(x.Keys[i])
 			}
 			parts[i] = jstr(k) + ": " + jsonValue(x.Vals[i])
+		}
+		return "{" + strings.Join(parts, ", ") + "}"
+	case map[string]any: // a value a card read as data (values.go)
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		parts := make([]string, 0, len(x))
+		for _, k := range keys {
+			parts = append(parts, jstr(k)+": "+jsonValue(x[k]))
 		}
 		return "{" + strings.Join(parts, ", ") + "}"
 	case []any:
