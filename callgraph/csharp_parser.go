@@ -468,6 +468,18 @@ func (p *CSharpParser) parseFunction(node *sitter.Node, src []byte, filePath, na
 		Visibility:   csharpVisibility(node, src, ownerType),
 		Annotations:  csharpAttributeNames(attributes),
 	}
+	if list := node.ChildByFieldName("parameters"); list != nil {
+		for i := int(list.NamedChildCount()) - 1; i >= 0; i-- {
+			param := list.NamedChild(i)
+			if param.Type() != "parameter" {
+				continue
+			}
+			if csharpChildByType(param, "equals_value_clause") == nil && csharpChildByType(param, "=") == nil {
+				break
+			}
+			decl.csharpOptional++
+		}
+	}
 	if mark, ok := csharpAttributeEntryMark(attributes, namespace, analysis, csharpAnyAttribute); ok {
 		markEntry(decl, mark)
 	}

@@ -45,3 +45,33 @@ func declaredCSharpOwnerAlternative(graph *CallGraph, alternatives []string) (st
 	}
 	return chosen, chosen != ""
 }
+
+// An omitted suffix of default arguments can bind a call only when no
+// exact declaration exists and a single declaration accepts that arity.
+func resolveCSharpOptionalCalls(graph *CallGraph) {
+	targets := make(map[string]FunctionID)
+	for _, fn := range graph.Functions {
+		for n := 1; n <= fn.csharpOptional; n++ {
+			id := fn.ID
+			id.Name = csharpMethodWithArity(BaseFunctionName(id.Name), len(fn.Parameters)-n)
+			key := id.String()
+			if _, exists := targets[key]; exists {
+				targets[key] = FunctionID{}
+			} else {
+				targets[key] = fn.ID
+			}
+		}
+	}
+	if len(targets) == 0 {
+		return
+	}
+	for _, fn := range graph.Functions {
+		for i := range fn.Calls {
+			call := &fn.Calls[i]
+			key := call.Callee.String()
+			if target := targets[key]; target.Name != "" && graph.Functions[key] == nil {
+				call.Callee = target
+			}
+		}
+	}
+}

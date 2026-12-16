@@ -110,3 +110,49 @@ func TestCSharpBaseListedUnderEnclosingNamespaces(t *testing.T) {
 		t.Errorf("supertypes = %q, want %q", got, want)
 	}
 }
+
+func TestCSharpConditionalSignaturesKeepOwner(t *testing.T) {
+	src := "namespace Tools { public class Box { public void Run() { Write0(new int[1]); }\n"
+	for _, name := range []string{"Write0", "Write1", "Write2", "Write3", "Write4"} {
+		src += strings.ReplaceAll(`
+#if FAST
+public void Write(Span<int> data)
+#else
+public void Write(int[] data)
+#endif
+{ Store(data); }
+`, "Write", name)
+	}
+	src += "} }"
+	a := parseOneCSharp(t, src)
+	if a.PackagePath != "Tools" || len(a.Functions) != 6 || a.Functions[0].ID.Type != "Box" {
+		t.Fatalf("namespace %s, functions %d", a.PackagePath, len(a.Functions))
+	}
+	if calls := csharpCallsOf(t, a, "Write0"); len(calls) != 1 || calls[0].Raw != "Store" || calls[0].Line != 8 {
+		t.Fatal("lost shared body")
+	}
+}
+
+func TestCSharpOptionalParameters(t *testing.T) {
+	g := buildCSharpGraph(t, map[string]string{"a.cs": `namespace Demo;
+class Box {
+ void Run() { Save(1); Save(); Print(1); Send(1); }
+ void Save(int n, int size = 1, bool force = false) {}
+ void Print(int n) {}
+ void Print(int n, int size = 1) {}
+ void Send(int n, int size = 1) {}
+ void Send(int n, int size = 1, int mode = 2) {}
+}`})
+	for _, want := range []string{"Save#3", "Save#0", "Print#1", "Send#1"} {
+		if !hasCall(t, g, "Demo.(Box).Run#0", "Demo.(Box)."+want) {
+			t.Errorf("want %s in %v", want, callsOf(t, g, "Demo.(Box).Run#0"))
+		}
+	}
+}
+
+func TestCSharpConditionalBodiesStayIntact(t *testing.T) {
+	src := []byte("#if FAST\nvoid Read() { Fast(); }\n#else\nvoid Read() { Slow(); }\n#endif\n")
+	if _, changed := csharpRewriteSource(src); changed {
+		t.Fatal("rewrote complete methods with independent bodies")
+	}
+}
