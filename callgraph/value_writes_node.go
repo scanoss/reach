@@ -57,6 +57,7 @@ var nodeBindingSyntax = &bindingSyntax{
 		"function_declaration": true, "function_expression": true, "function": true, "arrow_function": true, "method_definition": true,
 		"generator_function": true, "generator_function_declaration": true, "class_declaration": true, "class": true,
 	},
+	evalNames:       true,
 	scopeName:       "name",
 	scopeParameters: []string{"parameters", "parameter"},
 	loops:           map[string]bool{"for_statement": true, "while_statement": true, "for_in_statement": true, "do_statement": true},
