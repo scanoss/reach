@@ -30,7 +30,7 @@ func (fr *Frag) loadC(frag *FragmentJSON) {
 	fr.CIncludes = cIncludesOf(frag.Imports)
 	if fr.CPP = frag.ScanMetadata.Ecosystem == ecosystemCPP; fr.CPP {
 		fr.CUsings = cppUsingsOf(frag.Imports)
-		fr.CAnchorKinds = cppAnchorKinds(frag)
+		fr.CAnchorKinds = fr.cppAnchorKinds(frag)
 	}
 	fr.CStrings = frag.Strings
 	fr.CFuncs = make(map[string]*FunctionJSON, len(frag.Functions))
