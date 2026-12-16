@@ -46,7 +46,7 @@ func TestParsePython(t *testing.T) {
 		{`f"x{y}"`, Expr(`f"x{y}"`)},
 		{`{"math": {"command": "python", "args": [ARG, 1, -2.5, True, None]}, **rest}`,
 			map[string]any{"math": map[string]any{"command": "python", "args": []any{Name("ARG"), Number("1"), Number("-2.5"), true, nil}}, "...": Name("rest")}},
-		{`Spec("a", mode=[1])`, Call{Text: `Spec("a", mode=[1])`, Args: List{{Value: "a", Line: 1}}, Kwargs: Map{{Key: "mode", Value: List{{Value: Number("1"), Line: 1}}, Line: 1}}}},
+		{`Spec("a", mode=[1])`, Call{Text: `Spec("a", mode=[1])`, Args: List{{Value: "a", Line: 1}}, Kwargs: Map{{Key: "mode", Value: List{{Value: Number("1"), Line: 1}}, Line: 1, Text: "[1]"}}}},
 		{`Spec(*parts)`, Expr(`Spec(*parts)`)},
 		{"{\n  'url': os.environ['U'],  # comment\n}", map[string]any{"url": Expr("os.environ['U']")}},
 		{`dict(command="uvx", args=["x"])`, map[string]any{"command": "uvx", "args": []any{"x"}}},
@@ -102,7 +102,7 @@ func TestParsePythonStrings(t *testing.T) {
 func TestParseAtPositions(t *testing.T) {
 	v, ok := ParseAt(Python, "{\n  'b': [1,\n    x],\n  'a': 2.5,\n}", 10, 5)
 	want := Map{
-		{Key: "b", Line: 11, Col: 3, Value: List{{Value: Number("1"), Line: 11, Col: 9}, {Value: Name("x"), Line: 12, Col: 5}}},
+		{Key: "b", Line: 11, Col: 3, Text: "[1,\n    x]", Value: List{{Value: Number("1"), Line: 11, Col: 9}, {Value: Name("x"), Line: 12, Col: 5}}},
 		{Key: "a", Line: 13, Col: 3, Value: Number("2.5")},
 	}
 	if !ok || !reflect.DeepEqual(v, want) {
