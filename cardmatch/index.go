@@ -916,6 +916,10 @@ type Finding struct {
 	// has none: the cut, not a source, starts it.
 	Source *FlowSource
 
+	// ForEach is the entry a finding of a card with for_each reports; nil
+	// for any other finding.
+	ForEach *ForEachEntry `json:",omitempty"`
+
 	// values is set on a finding whose card reads values, until
 	// expandValues reads them (values.go).
 	values   *valueUse

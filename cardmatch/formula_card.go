@@ -77,7 +77,7 @@ const jsLanguage = "javascript"
 
 // formulaCardKeys are the keys a formula hand card takes besides its kind:
 // the DSL card refinements (with, not_in, lossy, ...) do not apply to it.
-var formulaCardKeys = setOf("rule", "metadata", "note", keyExtract)
+var formulaCardKeys = setOf("rule", "metadata", "note", keyExtract, keyForEach)
 
 // languageFamily is the family of the rules of a cards/<lang>/ directory.
 func languageFamily(lang string) string {
