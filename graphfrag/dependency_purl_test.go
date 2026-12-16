@@ -53,3 +53,16 @@ func TestBuildDependencyInfoAgreesWithTheChainFrames(t *testing.T) {
 		}
 	}
 }
+
+func TestCargoLibraryNameDoesNotReplacePackageIdentity(t *testing.T) {
+	for _, module := range []string{"acme_hashlib", "custom_lib"} {
+		key := ComponentKey{Purl: "pkg:cargo/acme-hashlib", Version: "2.3.1"}
+		frame := exportDependencyInfo(&CallFrame{Component: key, Module: module}, "rust")
+		file := BuildDependencyInfo(ScanMeta{Ecosystem: "rust"}, Fragment{Module: module}, key)
+		for _, info := range []*ExportDependencyInfo{frame, file} {
+			if info.PURL != "pkg:cargo/acme-hashlib@2.3.1" || info.Module != module {
+				t.Errorf("module %s: %+v", module, info)
+			}
+		}
+	}
+}
