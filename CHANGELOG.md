@@ -15,7 +15,8 @@ pull requests.
   `graph-fragment-1.43`. Older fragments omit this field.
 - Under `callgraph.WithArgumentLiterals`, Python and Node call anchors carry
   `LITERAL` source nodes: the list or map an argument is and the literal each
-  name in it holds. Off by default; fragments built without it are unchanged.
+  name in it holds. Such a fragment is stamped `graph-fragment-1.44`; off by
+  default, and fragments built without it are unchanged and stay `1.43`.
 - vulnreach can load selected language trees while retaining unclassified card files.
 
 - cardmatch skips numeric and timestamp matching for plain YAML strings
