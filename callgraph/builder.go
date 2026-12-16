@@ -349,6 +349,7 @@ func (b *Builder) BuildFromDirectories(packages, typeOnlyPackages []PackageDir) 
 	}
 	if b.ecosystem == ecosystemCSharp {
 		reanchorGuessedCSharpOwners(graph)
+		resolveCSharpOptionalCalls(graph)
 		keepDeclaredCSharpBaseCalls(graph)
 	}
 	if b.ecosystem == ecosystemJava {
@@ -1585,6 +1586,7 @@ func (b *Builder) mergeCSharpOverloadCollision(graph *CallGraph, key string, exi
 		return b.rekeyCSharpPartial(graph, candidate)
 	}
 	merged := *existing
+	merged.csharpOptional = 0 // The merged body cannot identify a unique optional overload.
 	merged.Calls = appendUnseenCalls(existing.Calls, candidate.Calls)
 	if len(merged.ReturnSources) == 0 {
 		merged.ReturnSources = candidate.ReturnSources

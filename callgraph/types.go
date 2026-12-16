@@ -210,10 +210,11 @@ type InferredReturn struct {
 
 // FunctionDecl represents a function or method declaration with its location and outgoing calls.
 type FunctionDecl struct {
-	ID        FunctionID
-	FilePath  string
-	StartLine int
-	EndLine   int
+	csharpOptional int // Number of trailing parameters with defaults.
+	ID             FunctionID
+	FilePath       string
+	StartLine      int
+	EndLine        int
 	// StartCol and EndCol are the 1-based columns of the span's first
 	// character on StartLine and one past its last on EndLine, read from the
 	// parser's node. Zero means the parser is not column-aware or the span is

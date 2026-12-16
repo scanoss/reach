@@ -3,6 +3,41 @@
 
 package callgraph
 
+import (
+	"bytes"
+	"regexp"
+)
+
+// Alternative signatures sharing one body confuse the grammar enough to
+// lose the enclosing type. Keep the fallback header and every source offset.
+// Match only two single-line headers of the same method before a shared block.
+var csharpMethodHeader = regexp.MustCompile(`^[\w.<>\[\],? \t]+[ \t]+(\w+)[ \t]*\([^(){};\n]*\)$`)
+
+func csharpKeepSharedBody(src []byte) bool {
+	if !bytes.HasPrefix(src, []byte("#if ")) && !bytes.HasPrefix(src, []byte("#if\t")) {
+		return false
+	}
+	lines := bytes.SplitN(src, []byte("\n"), 6)
+	if len(lines) != 6 || string(bytes.TrimSpace(lines[2])) != "#else" ||
+		string(bytes.TrimSpace(lines[4])) != "#endif" || !bytes.HasPrefix(bytes.TrimLeft(lines[5], " \t\r\n"), []byte("{")) {
+		return false
+	}
+	first := csharpMethodHeader.FindSubmatch(bytes.TrimSpace(lines[1]))
+	second := csharpMethodHeader.FindSubmatch(bytes.TrimSpace(lines[3]))
+	if first == nil || second == nil || !bytes.Equal(first[1], second[1]) ||
+		bytes.Count(first[0], []byte(",")) != bytes.Count(second[0], []byte(",")) {
+		return false
+	}
+	for _, line := range [][]byte{lines[0], lines[1], lines[2], lines[4]} {
+		for i, b := range line {
+			if b != '\r' {
+				line[i] = ' '
+			}
+		}
+	}
+	return true
+}
+
 // Two string forms are newer than the grammar, and each loses the structure
 // of the whole file: the file parses as a flat error, its types gone and the
 // calls of some of its methods with them. Both are rewritten before parsing,
@@ -23,10 +58,10 @@ package callgraph
 // does not read; the dereference and the cast become blanks, which leaves the
 // operand, and no call is written inside either.
 
-// csharpRewriteSource returns src with those two forms blanked, and whether
+// csharpRewriteSource returns src with unsupported forms rewritten, and whether
 // it rewrote any.
 func csharpRewriteSource(src []byte) ([]byte, bool) {
-	if !csharpHasRawString(src) && !csharpHasVerbatimInterpolation(src) && !csharpHasPointerCast(src) {
+	if !csharpHasRawString(src) && !csharpHasVerbatimInterpolation(src) && !csharpHasPointerCast(src) && !bytes.Contains(src, []byte("#if")) {
 		return src, false
 	}
 	out := make([]byte, len(src))
@@ -34,6 +69,8 @@ func csharpRewriteSource(src []byte) ([]byte, bool) {
 	rewrote := false
 	for i := 0; i < len(out); {
 		switch {
+		case out[i] == '#' && csharpKeepSharedBody(out[i:]):
+			rewrote = true
 		case csharpSkipsComment(out, &i):
 			continue
 		case out[i] == '"' && csharpQuoteRun(out, i) >= 3:

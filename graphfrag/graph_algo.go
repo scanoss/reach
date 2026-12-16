@@ -995,7 +995,10 @@ const rubyGraphAlgoPrefix = "graph-algo-rb-"
 // is the only candidate declaring it. A constructor written without an
 // initializer calls its base class's declared parameterless constructor. A
 // stored cs-3 graph can lack these edges and must be mined again.
-const GraphAlgoVersionCSharp = csharpGraphAlgoPrefix + "4"
+//
+// graph-algo-cs-5: preserve owners across conditional method headers and
+// resolve calls that omit a unique declaration's trailing default arguments.
+const GraphAlgoVersionCSharp = csharpGraphAlgoPrefix + "5"
 
 // csharpGraphAlgoPrefix starts every C# graph algorithm id: a fragment stamped
 // with one is a C# graph.

@@ -15,6 +15,11 @@ pull requests.
 
 ### Changed
 
+- C# graphs preserve the declaring type when two conditional method headers
+  share a body and resolve calls that omit trailing optional arguments when
+  there is one matching declaration and no exact arity match. Rebuild stored
+  C# graphs for `graph-algo-cs-5`.
+
 - Node call graphs reuse cached return expressions when resolving factory
   members, reducing repeated traversal in large projects.
 - Python external calls can carry an optional `receiver_alias` in
