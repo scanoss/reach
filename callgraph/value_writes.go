@@ -17,6 +17,17 @@ const (
 	// writeAssign is `x = v` where a declaration is its own statement: it
 	// writes the x in scope there.
 	writeAssign
+	// writePass passes the name's value to a call, alone or inside a
+	// literal: the callee may change a list or a map.
+	writePass
+	// writeUse gives the value to other code some other way: a receiver, a
+	// value stored elsewhere, an operand.
+	writeUse
+	// writeRebind is any other use that is no read known to leave the name
+	// alone: it may give the name another value.
+	writeRebind
+	// writeRebindAll is one for every variable of that name (`global x`).
+	writeRebindAll
 )
 
 // valueWrite is one write of a plain name.
@@ -59,6 +70,7 @@ type bindingSyntax struct {
 	branches map[string]bool
 	// interpolations are the children that make a string no literal.
 	interpolations map[string]bool
+	uses           *useSyntax
 }
 
 // Where a pattern node holds the names it binds, when not in a field.
@@ -73,12 +85,22 @@ type writeCollector struct {
 	src    []byte
 	syntax *bindingSyntax
 	writes []valueWrite
+	// named are the nodes that name something, in source order.
+	named []*sitter.Node
+	// bound are where the names the writes declare or assign start.
+	bound map[uint32]bool
+	// feeds are the names read by the value a plain name is given.
+	feeds []valueFeed
+	// rebinds are where the file may rebind any name it has bound so far
+	// (`from m import *`).
+	rebinds []uint32
 }
 
 // collectValueWrites lists every write of a plain name under root.
 func collectValueWrites(root *sitter.Node, src []byte, syntax *bindingSyntax) *writeCollector {
-	c := &writeCollector{src: src, syntax: syntax}
+	c := &writeCollector{src: src, syntax: syntax, bound: map[uint32]bool{}}
 	c.walk(root)
+	c.collectUses()
 	return c
 }
 
@@ -88,6 +110,7 @@ func (c *writeCollector) walk(n *sitter.Node) {
 	} else if read := c.syntax.reads[n.Type()]; read != nil {
 		read(c, n)
 	}
+	c.noteName(n)
 	for i := 0; i < int(n.NamedChildCount()); i++ {
 		c.walk(n.NamedChild(i))
 	}
@@ -180,6 +203,7 @@ func (c *writeCollector) literal(value *sitter.Node) *sitter.Node {
 
 // write is a write of the name at node name, made by node at.
 func (c *writeCollector) write(kind writeKind, name, at *sitter.Node) valueWrite {
+	c.bound[name.StartByte()] = true
 	return valueWrite{kind: kind, name: name.Content(c.src), node: at, start: at.StartByte(), end: at.EndByte()}
 }
 
