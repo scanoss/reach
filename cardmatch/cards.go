@@ -63,7 +63,7 @@ var (
 		"stored", "assigned_type", "cast", "bind_method", "not", "when", "min_count", strAny, "inside", "not_inside", "flows_to",
 		"element")
 	valueKeys   = setOf("var", "bind", "regex", strTaint, "resolves", strLiteral, "literal_in", "string_var", "init_search", "string", "number", "const", "member", strType, "from", "via", keyDeep, "not", strAny)
-	cardKeys    = setOf("rule", "match", strConstant, "declaration", "store", keyRustCard, ecosystemC, ecosystemCPP, jsLanguage, "not_in", "caller_type", "with", "without", "optional", "metadata", "lossy", "note", keyExtract)
+	cardKeys    = setOf("rule", "match", strConstant, "declaration", "store", keyRustCard, ecosystemC, ecosystemCPP, jsLanguage, "not_in", "caller_type", "with", "without", "optional", "metadata", "lossy", "note", keyExtract, keyForEach)
 	declKeys    = setOf(strType, "init")
 	flowsToKeys = setOf("arg", "to")
 	storeKeys   = setOf("attribute", "operator", "receiver", "value")
