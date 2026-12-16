@@ -71,7 +71,7 @@ func (w *compactJSONWriter) write(in Input, extras CompactExtrasFunc) error {
 	if _, err := w.w.WriteString("{"); err != nil {
 		return err
 	}
-	if err := w.writeField("schema_version", graphfrag.SchemaVersion); err != nil {
+	if err := w.writeField("schema_version", schemaVersion(in.Graph)); err != nil {
 		return err
 	}
 	meta := NewScanMetadata(in.Ecosystem, in.RootModule, in.Graph != nil)
