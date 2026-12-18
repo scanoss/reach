@@ -560,8 +560,8 @@ func (d cDialect) cConjunction(items []any) ([]*CPattern, error) { //nolint:goco
 			return nil, skipCPatternRegex.err()
 		case p.Str == nil && len(p.StrRegex) > 0:
 			return nil, skipCPatternRegex.err()
-		case p.Str != nil && (len(p.Inside)+len(p.NotInside)+len(p.Not) > 0 || p.Focus != ""):
-			return nil, skipCString.err() // a literal's function and enclosing call are not facts
+		case p.Str != nil && (!onlyIncludes(p.Inside) || len(p.NotInside)+len(p.Not) > 0 || p.Focus != ""):
+			return nil, skipCString.err() // a literal's function and enclosing call are not facts; its file's includes are
 		}
 	}
 	return out, nil
@@ -930,4 +930,14 @@ func cIncludeContext(text string) (CContext, error) {
 		return CContext{}, skipCContext.err()
 	}
 	return CContext{Place: CBefore, Include: inc}, nil
+}
+
+// onlyIncludes reports whether every context is an #include directive.
+func onlyIncludes(ctxs []CContext) bool {
+	for i := range ctxs {
+		if ctxs[i].Include == nil {
+			return false
+		}
+	}
+	return true
 }

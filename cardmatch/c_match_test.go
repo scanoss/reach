@@ -378,8 +378,28 @@ func TestCMatchStringLiterals(t *testing.T) {
 		`const char *h = "ACMEKEM768:other";`,
 	}
 	frag := cSrcFrag(src)
+	cSrcStrings(frag, src)
+	found, _ := cMatchRules(t, map[string]string{
+		"q": "patterns:\n- pattern: '\"$ALGO\"'\n- metavariable-regex: {metavariable: $ALGO, regex: '^(?<v>ACME-(?<bits>128|256))$'}\n" +
+			"- pattern-regex: '\"(?:ACME-128|ACME-256)\"'",
+		"u": "patterns:\n- pattern: '\"$ALGO\"'\n- metavariable-regex: {metavariable: $ALGO, regex: '(?<v>ACMEKEM(?<bits>768))'}\n" +
+			"- pattern-regex: 'ACMEKEM(?:768|1024)'",
+		"plain": "patterns:\n- pattern: '\"$ALGO\"'\n- metavariable-regex: {metavariable: $ALGO, regex: '^ACME-512$'}",
+	}, frag)
+	want := []string{"plain@2:53-63", "q@1:46-56", "q@2:25-35", "q@2:41-51", "u@3:18-28"}
+	if got := cFound(found); !slices.Equal(got, want) {
+		t.Errorf("found\n got %v\nwant %v", got, want)
+	}
+}
+
+// cSrcStrings records the string literals of src (a wide L prefix included)
+// in frag, outside directive lines, as the fragment builder does.
+func cSrcStrings(frag *FragmentJSON, src []string) {
 	frag.Strings = map[string][]graphfrag.GraphFragmentString{}
 	for i, l := range src {
+		if strings.HasPrefix(strings.TrimLeft(l, " "), "#") {
+			continue
+		}
 		for col := 0; col < len(l); {
 			j := strings.IndexByte(l[col:], '"')
 			if j < 0 {
@@ -396,17 +416,31 @@ func TestCMatchStringLiterals(t *testing.T) {
 			col = end
 		}
 	}
-	found, _ := cMatchRules(t, map[string]string{
-		"q": "patterns:\n- pattern: '\"$ALGO\"'\n- metavariable-regex: {metavariable: $ALGO, regex: '^(?<v>ACME-(?<bits>128|256))$'}\n" +
-			"- pattern-regex: '\"(?:ACME-128|ACME-256)\"'",
-		"u": "patterns:\n- pattern: '\"$ALGO\"'\n- metavariable-regex: {metavariable: $ALGO, regex: '(?<v>ACMEKEM(?<bits>768))'}\n" +
-			"- pattern-regex: 'ACMEKEM(?:768|1024)'",
-		"plain": "patterns:\n- pattern: '\"$ALGO\"'\n- metavariable-regex: {metavariable: $ALGO, regex: '^ACME-512$'}",
-	}, frag)
-	want := []string{"plain@2:53-63", "q@1:46-56", "q@2:25-35", "q@2:41-51", "u@3:18-28"}
-	if got := cFound(found); !slices.Equal(got, want) {
-		t.Errorf("found\n got %v\nwant %v", got, want)
+}
+
+// A string literal positive holds under #include contexts, a fact of its
+// file: only a literal after a fitting directive matches. A call context is
+// still not a fact of a literal, so that rule compiles to nothing.
+func TestCMatchStringLiteralIncludeContexts(t *testing.T) {
+	src := []string{
+		`static const char *early = "ACME-128";`,
+		"#include <acme/seal.h>",
+		`static const char *late = "ACME-128";`,
 	}
+	frag := cSrcFrag(src)
+	cSrcStrings(frag, src)
+	str := "\n- pattern: '\"$A\"'\n- metavariable-regex: {metavariable: $A, regex: '^ACME-128$'}"
+	inside := func(directive string) string {
+		return "patterns:\n- pattern-inside: |\n    " + directive + "\n    ..." + str
+	}
+	checkCFound(t, map[string]string{
+		"plain":  "patterns:" + str,
+		"system": inside("#include <acme/seal.h>"),
+		"other":  inside("#include <acme/open.h>"),
+		"any":    inside(`#include "$H"`) + "\n- metavariable-regex: {metavariable: $H, regex: '^<acme/seal\\.h>$'}",
+		"anyno":  inside(`#include "$H"`) + "\n- metavariable-regex: {metavariable: $H, regex: '^<acme/open\\.h>$'}",
+		"call":   "patterns:\n- pattern-inside: acme_seal(...)" + str,
+	}, frag, "plain@1:28-38", "plain@3:27-37", "system@3:27-37", "any@3:27-37")
 }
 
 // foldSpace folds whitespace as strings.Fields reads it, ASCII or not.
