@@ -443,6 +443,44 @@ func TestCMatchStringLiteralIncludeContexts(t *testing.T) {
 	}, frag, "plain@1:28-38", "plain@3:27-37", "system@3:27-37", "any@3:27-37")
 }
 
+// A pattern-not-inside written as the Rust cards write it, `patterns:` with
+// one context and its metavariable-regexes, drops a site after a fitting
+// #include; the regexes constrain that context only. String literals take it
+// too, as a fact of their file.
+func TestCMatchNotInsideIncludeWithRegex(t *testing.T) {
+	notOther := func(rx string) string {
+		return "\n- pattern-not-inside:\n    patterns:\n    - pattern: |\n        #include \"$O\"\n        ...\n" +
+			"    - metavariable-regex: {metavariable: $O, regex: '" + rx + "'}"
+	}
+	str := "\n- pattern: '\"$A\"'\n- metavariable-regex: {metavariable: $A, regex: '^ACME-128$'}"
+	call := "\n- pattern: acme_seal(...)"
+	rules := map[string]string{
+		"str":       "patterns:" + str + notOther("^<other/"),
+		"strmiss":   "patterns:" + str + notOther("^<none/"),
+		"strfixed":  "patterns:" + str + "\n- pattern-not-inside: |\n    #include <other/lib.h>\n    ...",
+		"call":      "patterns:" + call + notOther("^<other/"),
+		"twopats":   "patterns:" + str + "\n- pattern-not-inside:\n    patterns:\n    - pattern: |\n        #include \"$O\"\n        ...\n    - pattern: acme_seal(...)",
+		"callinstr": "patterns:" + str + "\n- pattern-not-inside: acme_seal(...)",
+	}
+	withOther := []string{
+		"#include <other/lib.h>",
+		`static const char *a = "ACME-128";`,
+		"void f(void) { acme_seal(k); }",
+	}
+	frag := cSrcFrag(withOther, cSrcCall{line: 3, text: "acme_seal(k)"})
+	cSrcStrings(frag, withOther)
+	checkCFound(t, rules, frag, "strmiss@2:24-34")
+
+	plain := []string{
+		"#include <acme/seal.h>",
+		`static const char *a = "ACME-128";`,
+		"void f(void) { acme_seal(k); }",
+	}
+	frag = cSrcFrag(plain, cSrcCall{line: 3, text: "acme_seal(k)"})
+	cSrcStrings(frag, plain)
+	checkCFound(t, rules, frag, "str@2:24-34", "strmiss@2:24-34", "strfixed@2:24-34", "call@3:16-28")
+}
+
 // foldSpace folds whitespace as strings.Fields reads it, ASCII or not.
 func TestFoldSpace(t *testing.T) {
 	for _, text := range []string{

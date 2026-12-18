@@ -560,7 +560,7 @@ func (d cDialect) cConjunction(items []any) ([]*CPattern, error) { //nolint:goco
 			return nil, skipCPatternRegex.err()
 		case p.Str == nil && len(p.StrRegex) > 0:
 			return nil, skipCPatternRegex.err()
-		case p.Str != nil && (!onlyIncludes(p.Inside) || len(p.NotInside)+len(p.Not) > 0 || p.Focus != ""):
+		case p.Str != nil && (!onlyIncludes(p.Inside) || !onlyIncludes(p.NotInside) || len(p.Not) > 0 || p.Focus != ""):
 			return nil, skipCString.err() // a literal's function and enclosing call are not facts; its file's includes are
 		}
 	}
@@ -601,7 +601,7 @@ func cProduct(a, b []*CPattern) ([]*CPattern, error) {
 // is a call read under the positive's bindings; a pattern-not-inside a context.
 func (p *CPattern) addNegative(d cDialect, key string, val any) error {
 	if key == keyPatternNotInside {
-		c, err := d.cContextOf(val)
+		c, err := d.cNotInsideOf(val)
 		if err != nil {
 			return err
 		}
@@ -940,4 +940,48 @@ func onlyIncludes(ctxs []CContext) bool {
 		}
 	}
 	return true
+}
+
+// cNotInsideOf reads a pattern-not-inside: a context text, or, as the Rust
+// cards write it, `patterns:` holding one context pattern and the
+// metavariable-regexes that constrain it, which then hold for that context only.
+func (d cDialect) cNotInsideOf(val any) (CContext, error) {
+	node, isMap := val.(*OMap)
+	if !isMap {
+		return d.cContextOf(val)
+	}
+	items, ok := node.GetOr(keyPatterns).([]any)
+	if node.Len() != 1 || !ok {
+		return CContext{}, skipCContext.err()
+	}
+	var c CContext
+	var wheres []CWhere
+	seen := false
+	for _, it := range items {
+		m, isItem := it.(*OMap)
+		if !isItem || m.Len() != 1 {
+			return CContext{}, skipCContext.err()
+		}
+		switch {
+		case m.Has(keyPattern) && !seen:
+			ctx, err := d.cContextOf(m.GetOr(keyPattern))
+			if err != nil {
+				return CContext{}, err
+			}
+			c, seen = ctx, true
+		case m.Has(keyMetavarRegex):
+			w, err := cWhereOf(m.GetOr(keyMetavarRegex))
+			if err != nil {
+				return CContext{}, err
+			}
+			wheres = append(wheres, w)
+		default:
+			return CContext{}, skipCContext.err()
+		}
+	}
+	if !seen {
+		return CContext{}, skipCContext.err()
+	}
+	c.Where = append(c.Where, wheres...)
+	return c, nil
 }

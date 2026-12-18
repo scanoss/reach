@@ -554,7 +554,7 @@ func (m *cMatcher) matchStrings(e *Entry, p *CPattern) {
 			// Only #include contexts reach here (compile): a file fact a literal has.
 			m.contexts(p.Inside, rd, span, env, func(env cEnv) bool {
 				env, ok := cWhere(p.Where, env)
-				if !ok {
+				if !ok || m.excluded(p, rd, whole, span, env) {
 					return false
 				}
 				m.strRegexes(e, p.StrRegex, rd, span, env)
