@@ -121,6 +121,25 @@ func TestScanHonoursTheSkipMatcher(t *testing.T) {
 	}
 }
 
+func TestASniffMissTriesTheNextPattern(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "a.conf", "Groups = X25519\n")
+	write(t, dir, "b.conf", "ssl_min_protocol_version = 'TLSv1.2'\n")
+	write(t, dir, "c.conf", "nothing here\n")
+	patterns := []Pattern{
+		{Glob: "**/*.conf", Format: FormatPostgreSQL, Sniff: "ssl_min_protocol_version"},
+		{Glob: "**/*.conf", Format: FormatOpenSSL, Sniff: "Groups"},
+	}
+	entries, _, err := Scan(dir, Options{Patterns: patterns})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "a.conf:1:10 Groups=X25519\nb.conf:1:29 ssl_min_protocol_version=TLSv1.2\n"
+	if show(entries) != want {
+		t.Errorf("entries:\n%s", show(entries))
+	}
+}
+
 var testPatterns = []Pattern{
 	{Glob: "**/openssl*.cnf", Format: FormatOpenSSL},
 	{Glob: "**/postgresql.conf", Format: FormatPostgreSQL},

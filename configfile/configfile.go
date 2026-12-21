@@ -66,7 +66,8 @@ const (
 
 // Pattern maps the files a glob matches to a format. The first pattern that
 // matches a file decides; an empty Format leaves the file out. With Sniff set,
-// a matched text file up to SniffBytes is read only when it contains Sniff.
+// the pattern decides only for a text file up to SniffBytes that contains
+// Sniff; otherwise the next matching pattern is tried.
 type Pattern struct {
 	Glob   string // slash glob on the relative path; ** matches any directories
 	Format string
@@ -108,15 +109,18 @@ func Scan(root string, opts Options) ([]Entry, []Warning, error) {
 	var out []Entry
 	var warnings []Warning
 	visit := func(p, rel string, size int64) {
-		format, sniff := opts.formatOf(rel)
-		if format == "" {
-			return
+		format, data, reason := opts.choose(p, rel, size, maxBytes)
+		if format != "" && reason == "" {
+			var entries []Entry
+			var err error
+			if entries, err = Parse(format, rel, data); err != nil {
+				reason = err.Error()
+			}
+			out = append(out, entries...)
 		}
-		entries, reason := readFile(p, rel, format, sniff, size, maxBytes)
 		if reason != "" {
 			warnings = append(warnings, Warning{File: rel, Reason: reason})
 		}
-		out = append(out, entries...)
 	}
 	if !info.IsDir() {
 		visit(root, filepath.ToSlash(filepath.Base(root)), info.Size())
@@ -155,16 +159,53 @@ func Scan(root string, opts Options) ([]Entry, []Warning, error) {
 	return out, warnings, err
 }
 
-func (o Options) formatOf(rel string) (format, sniff string) {
-	for _, p := range o.Patterns {
-		if MatchGlob(p.Glob, rel) {
-			return p.Format, p.Sniff
+// choose returns the format of the first pattern that decides for rel, with
+// the file's bytes, or why the file could not be read.
+func (o Options) choose(p, rel string, size, maxBytes int64) (string, []byte, string) {
+	var data []byte
+	read := false
+	load := func() string {
+		if read {
+			return ""
+		}
+		read = true
+		if size > maxBytes {
+			return fmt.Sprintf("larger than %d bytes", maxBytes)
+		}
+		var err error
+		if data, err = readAtMost(p, maxBytes); err != nil {
+			return err.Error()
+		}
+		return ""
+	}
+	for _, pat := range o.Patterns {
+		if !MatchGlob(pat.Glob, rel) {
+			continue
+		}
+		if pat.Format == "" {
+			return "", nil, ""
+		}
+		if pat.Sniff == "" {
+			reason := load()
+			return pat.Format, data, reason
+		}
+		if size > SniffBytes {
+			continue
+		}
+		if reason := load(); reason != "" {
+			return "", nil, reason
+		}
+		if looksLikeText(data) && bytes.Contains(data, []byte(pat.Sniff)) {
+			return pat.Format, data, ""
 		}
 	}
 	if o.FormatOf != nil {
-		return o.FormatOf(rel), ""
+		if format := o.FormatOf(rel); format != "" {
+			reason := load()
+			return format, data, reason
+		}
 	}
-	return "", ""
+	return "", nil, ""
 }
 
 // MatchGlob reports whether the slash path rel matches glob, where ** matches
@@ -200,29 +241,6 @@ func relPath(root, p string) string {
 		return filepath.ToSlash(p)
 	}
 	return filepath.ToSlash(rel)
-}
-
-// readFile returns the entries of one file, or why it was skipped.
-func readFile(p, rel, format, sniff string, size, maxBytes int64) ([]Entry, string) {
-	if sniff != "" {
-		if size > SniffBytes {
-			return nil, ""
-		}
-	} else if size > maxBytes {
-		return nil, fmt.Sprintf("larger than %d bytes", maxBytes)
-	}
-	data, err := readAtMost(p, maxBytes)
-	if err != nil {
-		return nil, err.Error()
-	}
-	if sniff != "" && (!looksLikeText(data) || !bytes.Contains(data, []byte(sniff))) {
-		return nil, ""
-	}
-	entries, err := Parse(format, rel, data)
-	if err != nil {
-		return nil, err.Error()
-	}
-	return entries, ""
 }
 
 func readAtMost(p string, maxBytes int64) ([]byte, error) {
