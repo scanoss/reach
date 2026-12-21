@@ -43,6 +43,30 @@ nginx.conf:10:13 http/include=/etc/nginx/conf.d/*.conf
 	}
 }
 
+func TestUTF8BOMIsSkippedInEveryTextFormat(t *testing.T) {
+	bom := "\xef\xbb\xbf"
+	for format, src := range map[string]string{
+		FormatNginx:      "ssl_protocols TLSv1.3;\n",
+		FormatApache:     "SSLProtocol TLSv1.3\n",
+		FormatOpenSSL:    "MinProtocol = TLSv1.3\n",
+		FormatPostgreSQL: "ssl_min_protocol_version = 'TLSv1.3'\n",
+		FormatProperties: "tls.protocol=TLSv1.3\n",
+		FormatJSON:       `{"tls": "TLSv1.3"}`,
+	} {
+		plain := mustParse(t, format, "f", []byte(src))
+		got := mustParse(t, format, "f", []byte(bom+src))
+		if len(got) == 0 || len(got) != len(plain) {
+			t.Fatalf("%s: %d entries with a BOM, %d without", format, len(got), len(plain))
+		}
+		for i := range got {
+			p, g := plain[i], got[i]
+			if strings.Join(g.Path, "/") != strings.Join(p.Path, "/") || g.Value != p.Value || g.Line != p.Line || g.Offset != p.Offset+3 {
+				t.Errorf("%s: with BOM %+v, without %+v", format, g, p)
+			}
+		}
+	}
+}
+
 func TestApacheSections(t *testing.T) {
 	got := mustParse(t, FormatApache, "ssl.conf", []byte(`SSLProtocol all -SSLv3
 <VirtualHost *:443>

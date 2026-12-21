@@ -3,7 +3,10 @@
 
 package configfile
 
-import "strings"
+import (
+	"bytes"
+	"strings"
+)
 
 // parseNginx reads nginx.conf syntax: `name args;` directives and `name args {
 // ... }` blocks, `#` comments, quoted arguments. The Path holds the enclosing
@@ -11,6 +14,18 @@ import "strings"
 // Sibling blocks of the same name are told apart by line and offset.
 func parseNginx(data []byte) []Entry {
 	lines := newLineIndex(data)
+	bom := 0
+	if bytes.HasPrefix(data, []byte("\xef\xbb\xbf")) {
+		bom = 3
+	}
+	// Offsets count the BOM, as the file does; columns do not, as in the other formats.
+	position := func(off int) (int, int) {
+		l, c := lines.position(off)
+		if l == 1 {
+			c -= bom
+		}
+		return l, c
+	}
 	var out []Entry
 	var stack, words []string
 	first := -1 // offset of the first argument of the current directive
@@ -27,14 +42,14 @@ func parseNginx(data []byte) []Entry {
 			if at < 0 {
 				at = len(data)
 			}
-			e.Line, e.Column = lines.position(at)
-			e.KeyLine, e.KeyColumn = lines.position(name)
+			e.Line, e.Column = position(at)
+			e.KeyLine, e.KeyColumn = position(name)
 			e.Offset = int64(at)
 			out = append(out, e)
 		}
 		words, first, name = words[:0], -1, -1
 	}
-	for i := 0; i < len(data); {
+	for i := bom; i < len(data); {
 		c := data[i]
 		switch {
 		case c == '#':
