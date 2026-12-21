@@ -547,11 +547,19 @@ func (m *cMatcher) matchStrings(e *Entry, p *CPattern) {
 			case p.Str.Text != content:
 				continue
 			}
-			env, ok := cWhere(p.Where, env)
-			if !ok {
+			if !cWhereBound(p.Where, env) {
 				continue
 			}
-			m.strRegexes(e, p.StrRegex, rd, rd.span(whole), env)
+			span := rd.span(whole)
+			// Only #include contexts reach here (compile): a file fact a literal has.
+			m.contexts(p.Inside, rd, span, env, func(env cEnv) bool {
+				env, ok := cWhere(p.Where, env)
+				if !ok || m.excluded(p, rd, whole, span, env) {
+					return false
+				}
+				m.strRegexes(e, p.StrRegex, rd, span, env)
+				return true
+			})
 		}
 	}
 }
