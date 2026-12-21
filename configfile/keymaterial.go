@@ -4,20 +4,29 @@
 package configfile
 
 import (
+	"bytes"
 	"crypto"
+	"crypto/ecdsa"
+	_ "crypto/md5" // registers the hash legacy self-signatures use
+	"crypto/rsa"
+	_ "crypto/sha1" // registers the hash legacy self-signatures use
 	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
 	"encoding/hex"
 	"encoding/pem"
+	"errors"
 	"math/big"
 	"strconv"
 	"strings"
 	"time"
 )
 
-const pemBegin = "-----BEGIN "
+const (
+	pemBegin = "-----BEGIN "
+	pemEnd   = "-----END "
+)
 
 // Sections of certificate and key entries.
 const (
@@ -26,29 +35,53 @@ const (
 	SectionPEMBlock    = "pemBlock"
 )
 
-// parsePEM reads every PEM block of data, wherever it starts. A private key
-// yields its algorithm, size and encryption only: never key material.
+// oidPBES2 is read only to reach the cipher inside PKCS#5's structure.
+var oidPBES2 = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 5, 13}
+
+// parsePEM reads every PEM block of data, wherever it starts, in one pass: a
+// BEGIN with no END before the next BEGIN is dropped. Entries carry raw OIDs,
+// never algorithm names, and a private key never yields key material.
 func parsePEM(data []byte) []Entry {
 	var out []Entry
-	text := string(data)
-	block := 0
-	for at := 0; ; {
-		i := strings.Index(text[at:], pemBegin)
-		if i < 0 {
-			break
-		}
-		start := at + i
-		p, rest := pem.Decode(data[start:])
-		if p == nil {
-			at = start + len(pemBegin)
+	lines := newLineIndex(data)
+	block, open := 0, -1
+	nb, ne := bytes.Index(data, []byte(pemBegin)), bytes.Index(data, []byte(pemEnd))
+	for nb >= 0 || ne >= 0 {
+		if nb >= 0 && (ne < 0 || nb < ne) {
+			open = nb
+			nb = indexFrom(data, nb+len(pemBegin), pemBegin)
 			continue
 		}
-		pos := Entry{Line: 1 + strings.Count(text[:start], "\n"), Offset: int64(start), Block: strconv.Itoa(block), Format: FormatPEM}
-		out = append(out, describeBlock(p, pos)...)
-		block++
-		at = len(data) - len(rest)
+		end := len(data)
+		if nl := bytes.IndexByte(data[ne:], '\n'); nl >= 0 {
+			end = ne + nl + 1
+		}
+		if open >= 0 {
+			// Blocks are disjoint, so decoding each one keeps the pass linear.
+			if p, _ := pem.Decode(data[open:end]); p != nil {
+				line, _ := lines.position(open)
+				pos := Entry{Line: line, Offset: int64(open), Block: strconv.Itoa(block), Format: FormatPEM}
+				out = append(out, describeBlock(p, pos)...)
+				block++
+			}
+			open = -1
+		}
+		ne = indexFrom(data, end, pemEnd)
+		if nb >= 0 && nb < end {
+			nb = indexFrom(data, end, pemBegin)
+		}
 	}
 	return out
+}
+
+func indexFrom(data []byte, from int, sep string) int {
+	if from >= len(data) {
+		return -1
+	}
+	if i := bytes.Index(data[from:], []byte(sep)); i >= 0 {
+		return from + i
+	}
+	return -1
 }
 
 // parseDERFile reads a file holding one DER certificate.
@@ -111,43 +144,77 @@ func certificateEntries(der []byte, pos Entry) []Entry {
 		e("issuer", dn(t.Issuer.FullBytes)),
 		e("notBefore", t.Validity.NotBefore.UTC().Format(time.RFC3339)),
 		e("notAfter", t.Validity.NotAfter.UTC().Format(time.RFC3339)),
-		e("signatureAlgorithm", oidName(c.SigAlg.Algorithm)),
 		e("signatureAlgorithmOID", c.SigAlg.Algorithm.String()),
-	}
-	alg, params, paramsOID := publicKeyInfo(t.SubjectKey)
-	out = append(out,
 		e("publicKeyFingerprintSHA256", sha256Hex(t.SubjectKey.Raw)),
-		e("publicKeyAlgorithm", alg),
-		e("publicKeyAlgorithmOID", t.SubjectKey.Algorithm.Algorithm.String()))
-	if params != "" {
-		out = append(out, e("publicKeyParameters", params))
+		e("publicKeyAlgorithmOID", t.SubjectKey.Algorithm.Algorithm.String()),
 	}
-	if paramsOID != "" {
-		out = append(out, e("publicKeyParametersOID", paramsOID))
+	if oid := parametersOID(t.SubjectKey.Algorithm); oid != "" {
+		out = append(out, e("publicKeyParametersOID", oid))
+	}
+	out = append(out, e("subjectPublicKeyInfo", hex.EncodeToString(t.SubjectKey.Raw)))
+	if s := selfSigned(der); s != "" {
+		out = append(out, e("selfSigned", s))
 	}
 	return out
 }
 
-// publicKeyInfo returns a public key's algorithm name, its size or curve, and
-// the curve's OID.
-func publicKeyInfo(k spki) (alg, params, paramsOID string) {
-	alg = oidName(k.Algorithm.Algorithm)
+// parametersOID returns an AlgorithmIdentifier's parameters when they are a
+// single OID (a named curve, for one), else "".
+func parametersOID(a pkix.AlgorithmIdentifier) string {
+	var oid asn1.ObjectIdentifier
+	if rest, err := asn1.Unmarshal(a.Parameters.FullBytes, &oid); err != nil || len(rest) > 0 {
+		return ""
+	}
+	return oid.String()
+}
+
+// selfSigned says whether the certificate's signature verifies with its own
+// public key: "true", "false", or "" when Go cannot tell.
+func selfSigned(der []byte) string {
+	c, err := x509.ParseCertificate(der)
+	if err != nil {
+		return ""
+	}
+	err = c.CheckSignature(c.SignatureAlgorithm, c.RawTBSCertificate, c.Signature)
+	var insecure x509.InsecureAlgorithmError
+	if errors.As(err, &insecure) {
+		err = checkLegacySignature(c)
+	}
 	switch {
-	case k.Algorithm.Algorithm.Equal(oidRSA):
-		var pub struct {
-			N *big.Int
-			E int
+	case err == nil:
+		return "true"
+	case errors.Is(err, x509.ErrUnsupportedAlgorithm):
+		return ""
+	}
+	return "false"
+}
+
+// checkLegacySignature verifies the SHA-1 and MD5 signatures CheckSignature
+// refuses: old self-signed certificates still use them.
+func checkLegacySignature(c *x509.Certificate) error {
+	var h crypto.Hash
+	switch c.SignatureAlgorithm {
+	case x509.SHA1WithRSA, x509.ECDSAWithSHA1:
+		h = crypto.SHA1
+	case x509.MD5WithRSA:
+		h = crypto.MD5
+	default:
+		return x509.ErrUnsupportedAlgorithm
+	}
+	d := h.New()
+	d.Write(c.RawTBSCertificate)
+	sum := d.Sum(nil)
+	switch pub := c.PublicKey.(type) {
+	case *rsa.PublicKey:
+		if c.SignatureAlgorithm != x509.ECDSAWithSHA1 {
+			return rsa.VerifyPKCS1v15(pub, h, sum, c.Signature)
 		}
-		if _, err := asn1.Unmarshal(k.PublicKey.Bytes, &pub); err == nil && pub.N != nil {
-			params = strconv.Itoa(pub.N.BitLen())
-		}
-	case k.Algorithm.Algorithm.Equal(oidECPublicKey):
-		var curve asn1.ObjectIdentifier
-		if _, err := asn1.Unmarshal(k.Algorithm.Parameters.FullBytes, &curve); err == nil {
-			params, paramsOID = oidName(curve), curve.String()
+	case *ecdsa.PublicKey:
+		if c.SignatureAlgorithm == x509.ECDSAWithSHA1 && ecdsa.VerifyASN1(pub, sum, c.Signature) {
+			return nil
 		}
 	}
-	return alg, params, paramsOID
+	return errors.New("signature does not verify")
 }
 
 func dn(raw []byte) string {
@@ -160,20 +227,24 @@ func dn(raw []byte) string {
 	return n.String()
 }
 
-// privateKeyEntries describes a private key: its algorithm and size or curve,
-// and how it is encrypted. Key material is never read into an entry.
+// privateKeyEntries describes a private key by its structure: PEM type, OIDs,
+// encryption, and the public half. Key material is never read into an entry.
 func privateKeyEntries(p *pem.Block, pos Entry) []Entry {
-	out := privateKeyAttributes(p, pos)
-	if fp := publicKeyFingerprintOf(p); fp != "" {
-		out = append(out, at(pos, SectionPrivateKey, "publicKeyFingerprintSHA256", fp))
+	e := func(key, value string) Entry { return at(pos, SectionPrivateKey, key, value) }
+	out := append([]Entry{e("pemType", p.Type)}, privateKeyAttributes(p, e)...)
+	if pub := publicKeyInfoOf(p); pub != nil {
+		out = append(out, e("publicKeyFingerprintSHA256", sha256Hex(pub)), e("subjectPublicKeyInfo", hex.EncodeToString(pub)))
 	}
 	return out
 }
 
-// publicKeyFingerprintOf hashes the public half of an unencrypted private key,
+// publicKeyInfoOf returns the public half of an unencrypted private key,
 // encoded as a certificate encodes it, so a key and its certificate share the
-// value. Only the public key is hashed: nothing derived from the secret leaves.
-func publicKeyFingerprintOf(p *pem.Block) string {
+// fingerprint. Nothing derived from the secret leaves.
+func publicKeyInfoOf(p *pem.Block) []byte {
+	if p.Headers["Proc-Type"] != "" {
+		return nil
+	}
 	var key any
 	var err error
 	switch p.Type {
@@ -184,20 +255,20 @@ func publicKeyFingerprintOf(p *pem.Block) string {
 	case "EC PRIVATE KEY":
 		key, err = x509.ParseECPrivateKey(p.Bytes)
 	default:
-		return ""
+		return nil
 	}
-	if err != nil || p.Headers["Proc-Type"] != "" {
-		return ""
-	}
-	signer, ok := key.(crypto.Signer)
-	if !ok {
-		return ""
-	}
-	der, err := x509.MarshalPKIXPublicKey(signer.Public())
 	if err != nil {
-		return ""
+		return nil
 	}
-	return sha256Hex(der)
+	k, ok := key.(interface{ Public() crypto.PublicKey })
+	if !ok {
+		return nil
+	}
+	der, err := x509.MarshalPKIXPublicKey(k.Public())
+	if err != nil {
+		return nil
+	}
+	return der
 }
 
 func sha256Hex(b []byte) string {
@@ -205,101 +276,68 @@ func sha256Hex(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func privateKeyAttributes(p *pem.Block, pos Entry) []Entry {
-	e := func(key, value string) Entry { return at(pos, SectionPrivateKey, key, value) }
-	encrypted := func(cipherOID string) []Entry {
-		out := []Entry{e("encrypted", "true")}
-		if cipherOID != "" {
-			out = append(out, e("encryptionAlgorithm", oidNameOr(cipherOID)), e("encryptionAlgorithmOID", cipherOID))
-		}
-		return out
-	}
-	switch p.Type {
-	case "ENCRYPTED PRIVATE KEY":
-		return encrypted(pbes2Cipher(p.Bytes))
-	case "OPENSSH PRIVATE KEY":
-		return []Entry{e("format", "openssh")}
-	case "DSA PRIVATE KEY":
-		return []Entry{e("algorithm", "DSA"), e("algorithmOID", oidDSA.String())}
+func privateKeyAttributes(p *pem.Block, e func(key, value string) Entry) []Entry {
+	if p.Type == "ENCRYPTED PRIVATE KEY" {
+		return encryptedPKCS8(p.Bytes, e)
 	}
 	if p.Headers["Proc-Type"] == "4,ENCRYPTED" {
-		alg := strings.TrimSuffix(p.Type, " PRIVATE KEY")
-		cipher, _, _ := strings.Cut(p.Headers["DEK-Info"], ",")
-		return append([]Entry{e("algorithm", alg)}, append(encrypted(""), e("encryptionAlgorithm", cipher))...)
-	}
-	switch p.Type {
-	case "RSA PRIVATE KEY":
-		var k struct {
-			Version int
-			N       *big.Int
-		}
-		out := []Entry{e("algorithm", "RSA"), e("algorithmOID", oidRSA.String())}
-		if _, err := asn1.Unmarshal(p.Bytes, &k); err == nil && k.N != nil {
-			out = append(out, e("parameters", strconv.Itoa(k.N.BitLen())))
+		out := []Entry{e("encrypted", "true")}
+		if cipher, _, _ := strings.Cut(p.Headers["DEK-Info"], ","); cipher != "" {
+			out = append(out, e("dekInfoCipher", cipher))
 		}
 		return out
+	}
+	switch p.Type {
 	case "EC PRIVATE KEY":
-		return ecKeyEntries(p.Bytes, e)
-	}
-	// PKCS#8: the algorithm identifier is read even when Go cannot parse the key.
-	var k struct {
-		Version   int
-		Algorithm pkix.AlgorithmIdentifier
-		Key       []byte
-	}
-	if _, err := asn1.Unmarshal(p.Bytes, &k); err != nil {
-		return []Entry{e("error", "not a PKCS#8 private key")}
-	}
-	oid := k.Algorithm.Algorithm
-	out := []Entry{e("algorithm", oidName(oid)), e("algorithmOID", oid.String())}
-	switch {
-	case oid.Equal(oidRSA):
-		if key, err := x509.ParsePKCS8PrivateKey(p.Bytes); err == nil {
-			if size := rsaSize(key); size != "" {
-				out = append(out, e("parameters", size))
-			}
+		var k struct {
+			Version    int
+			PrivateKey []byte
+			Curve      asn1.ObjectIdentifier `asn1:"optional,explicit,tag:0"`
 		}
-	case oid.Equal(oidECPublicKey):
-		var curve asn1.ObjectIdentifier
-		if _, err := asn1.Unmarshal(k.Algorithm.Parameters.FullBytes, &curve); err == nil {
-			out = append(out, e("parameters", oidName(curve)), e("parametersOID", curve.String()))
+		if _, err := asn1.Unmarshal(p.Bytes, &k); err == nil && len(k.Curve) > 0 {
+			return []Entry{e("parametersOID", k.Curve.String())}
 		}
+		return nil
+	case "PRIVATE KEY":
+		// The algorithm identifier is read even when Go cannot parse the key.
+		var k struct {
+			Version   int
+			Algorithm pkix.AlgorithmIdentifier
+			Key       []byte
+		}
+		if _, err := asn1.Unmarshal(p.Bytes, &k); err != nil {
+			return []Entry{e("error", "not a PKCS#8 private key")}
+		}
+		out := []Entry{e("algorithmOID", k.Algorithm.Algorithm.String())}
+		if oid := parametersOID(k.Algorithm); oid != "" {
+			out = append(out, e("parametersOID", oid))
+		}
+		return out
 	}
-	return out
+	return nil
 }
 
-func ecKeyEntries(der []byte, e func(key, value string) Entry) []Entry {
-	var k struct {
-		Version    int
-		PrivateKey []byte
-		Curve      asn1.ObjectIdentifier `asn1:"optional,explicit,tag:0"`
-	}
-	out := []Entry{e("algorithm", "ECDSA"), e("algorithmOID", oidECPublicKey.String())}
-	if _, err := asn1.Unmarshal(der, &k); err == nil && len(k.Curve) > 0 {
-		out = append(out, e("parameters", oidName(k.Curve)), e("parametersOID", k.Curve.String()))
-	}
-	return out
-}
-
-// pbes2Cipher returns the cipher OID of an encrypted PKCS#8 key, or the
-// encryption scheme's OID when it is not PBES2.
-func pbes2Cipher(der []byte) string {
+// encryptedPKCS8 returns the encryption scheme's OID of an encrypted PKCS#8
+// key and, under PBES2, its cipher's OID.
+func encryptedPKCS8(der []byte, e func(key, value string) Entry) []Entry {
+	out := []Entry{e("encrypted", "true")}
 	var k struct {
 		Algorithm pkix.AlgorithmIdentifier
 		Data      []byte
 	}
 	if _, err := asn1.Unmarshal(der, &k); err != nil {
-		return ""
+		return out
 	}
+	out = append(out, e("encryptionSchemeOID", k.Algorithm.Algorithm.String()))
 	if !k.Algorithm.Algorithm.Equal(oidPBES2) {
-		return k.Algorithm.Algorithm.String()
+		return out
 	}
 	var params struct {
 		KDF    pkix.AlgorithmIdentifier
 		Cipher pkix.AlgorithmIdentifier
 	}
-	if _, err := asn1.Unmarshal(k.Algorithm.Parameters.FullBytes, &params); err != nil {
-		return k.Algorithm.Algorithm.String()
+	if _, err := asn1.Unmarshal(k.Algorithm.Parameters.FullBytes, &params); err == nil {
+		out = append(out, e("encryptionCipherOID", params.Cipher.Algorithm.String()))
 	}
-	return params.Cipher.Algorithm.String()
+	return out
 }
