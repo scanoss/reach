@@ -7,11 +7,24 @@ pull requests.
 
 ## [Unreleased]
 
+## [0.83.0] - 2026-12-21
+
 ### Added
 
 - C and C++ string-literal patterns accept `#include` contexts in `pattern-inside`
   and `pattern-not-inside`, and a `pattern-not-inside` may hold `patterns:` with
   its own `metavariable-regex`, as Rust cards write it. Older readers skip such a card.
+
+## [0.82.1] - 2026-12-16
+
+### Fixed
+
+- Rust call frames and file metadata retain the Cargo package PURL when the library has a different name.
+
+## [0.82.0] - 2026-12-16
+
+### Added
+
 - Cards can read the values they bind as data with `extract` and `for_each`,
   and fill typed metadata (`$VAR`, `$VAR.expr`). A reader without the keys
   refuses such a card as an unknown key, and skips it under `SkipBadCards`.
@@ -22,15 +35,19 @@ pull requests.
   share a body and resolve calls that omit trailing optional arguments when
   there is one matching declaration and no exact arity match. Rebuild stored
   C# graphs for `graph-algo-cs-5`.
+- Under `callgraph.WithArgumentLiterals`, Python and Node call anchors carry
+  `LITERAL` source nodes: the list or map an argument is and the literal each
+  name in it holds. Such a fragment is stamped `graph-fragment-1.44`; off by
+  default, and fragments built without it are unchanged and stay `1.43`.
+
+## [0.81.0] and earlier
+
+### Changed
 
 - Node call graphs reuse cached return expressions when resolving factory
   members, reducing repeated traversal in large projects.
 - Python external calls can carry an optional `receiver_alias` in
   `graph-fragment-1.43`. Older fragments omit this field.
-- Under `callgraph.WithArgumentLiterals`, Python and Node call anchors carry
-  `LITERAL` source nodes: the list or map an argument is and the literal each
-  name in it holds. Such a fragment is stamped `graph-fragment-1.44`; off by
-  default, and fragments built without it are unchanged and stay `1.43`.
 - vulnreach can load selected language trees while retaining unclassified card files.
 
 - cardmatch skips numeric and timestamp matching for plain YAML strings
@@ -41,7 +58,6 @@ pull requests.
 
 ### Fixed
 
-- Rust call frames and file metadata retain the Cargo package PURL when the library has a different name.
 - Resolve dispatch through factories with a single proven return type in Go,
   Python and Rust. Rebuild cached graphs for `graph-algo-go-23`,
   `graph-algo-py-50` and `graph-algo-rs-17`.
