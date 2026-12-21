@@ -1,0 +1,259 @@
+// Copyright (C) 2026 SCANOSS.COM
+// SPDX-License-Identifier: MIT
+
+package configfile
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/asn1"
+	"encoding/base64"
+	"encoding/pem"
+	"math/big"
+	"strings"
+	"testing"
+	"time"
+)
+
+func selfSigned(t *testing.T, key any, pub any) []byte {
+	t.Helper()
+	tmpl := &x509.Certificate{
+		SerialNumber: big.NewInt(0x2a),
+		Subject:      pkix.Name{CommonName: "svc.example"},
+		NotBefore:    time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
+		NotAfter:     time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC),
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, pub, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return der
+}
+
+// handmade builds a certificate Go cannot parse: any signature and key
+// algorithm, any curve. Its signature is not valid; nothing here verifies it.
+func handmade(t *testing.T, sigOID, keyOID asn1.ObjectIdentifier, curve asn1.ObjectIdentifier) []byte {
+	t.Helper()
+	alg := pkix.AlgorithmIdentifier{Algorithm: keyOID}
+	if curve != nil {
+		b, err := asn1.Marshal(curve)
+		if err != nil {
+			t.Fatal(err)
+		}
+		alg.Parameters = asn1.RawValue{FullBytes: b}
+	}
+	name, err := asn1.Marshal(pkix.Name{CommonName: "pq.example"}.ToRDNSequence())
+	if err != nil {
+		t.Fatal(err)
+	}
+	tbs := struct {
+		Version  int `asn1:"optional,explicit,default:0,tag:0"`
+		Serial   *big.Int
+		SigAlg   pkix.AlgorithmIdentifier
+		Issuer   asn1.RawValue
+		Validity struct{ NotBefore, NotAfter time.Time }
+		Subject  asn1.RawValue
+		Key      spki
+	}{2, big.NewInt(7), pkix.AlgorithmIdentifier{Algorithm: sigOID}, asn1.RawValue{FullBytes: name},
+		struct{ NotBefore, NotAfter time.Time }{time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)},
+		asn1.RawValue{FullBytes: name}, spki{Algorithm: alg, PublicKey: asn1.BitString{Bytes: []byte{4, 1, 2}, BitLength: 24}}}
+	tbsDER, err := asn1.Marshal(tbs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := asn1.Marshal(struct {
+		TBS    asn1.RawValue
+		SigAlg pkix.AlgorithmIdentifier
+		Sig    asn1.BitString
+	}{asn1.RawValue{FullBytes: tbsDER}, pkix.AlgorithmIdentifier{Algorithm: sigOID}, asn1.BitString{Bytes: []byte{1}, BitLength: 8}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return der
+}
+
+func pemOf(typ string, der []byte) string {
+	return string(pem.EncodeToMemory(&pem.Block{Type: typ, Bytes: der}))
+}
+
+// fields keeps the section, key and value of entries.
+func fields(entries []Entry) map[string]string {
+	m := map[string]string{}
+	for _, e := range entries {
+		m[strings.Join(e.Path, ".")] = e.Value
+	}
+	return m
+}
+
+func TestCertificatesYieldAlgorithmsWithOIDs(t *testing.T) {
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name string
+		der  []byte
+		want map[string]string
+	}{
+		{"rsa", selfSigned(t, rsaKey, &rsaKey.PublicKey), map[string]string{
+			"certificate.signatureAlgorithm": "SHA256-RSA", "certificate.signatureAlgorithmOID": "1.2.840.113549.1.1.11",
+			"certificate.publicKeyAlgorithm": "RSA", "certificate.publicKeyParameters": "2048",
+			"certificate.subject": "CN=svc.example", "certificate.notAfter": "2027-01-01T00:00:00Z", "certificate.serialNumber": "2a",
+		}},
+		{"brainpool, unknown to Go", handmade(t, asn1.ObjectIdentifier{1, 2, 840, 10045, 4, 3, 2}, oidECPublicKey, asn1.ObjectIdentifier{1, 3, 36, 3, 3, 2, 8, 1, 1, 7}), map[string]string{
+			"certificate.signatureAlgorithm": "ECDSA-SHA256", "certificate.publicKeyAlgorithm": "ECDSA",
+			"certificate.publicKeyParameters": "brainpoolP256r1", "certificate.publicKeyParametersOID": "1.3.36.3.3.2.8.1.1.7",
+		}},
+		{"ML-DSA-65", handmade(t, asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 18}, asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 18}, nil), map[string]string{
+			"certificate.signatureAlgorithm": "ML-DSA-65", "certificate.publicKeyAlgorithm": "ML-DSA-65",
+			"certificate.publicKeyAlgorithmOID": "2.16.840.1.101.3.4.3.18",
+		}},
+		{"OID with no name", handmade(t, asn1.ObjectIdentifier{1, 2, 3, 4}, asn1.ObjectIdentifier{1, 2, 3, 5}, nil), map[string]string{
+			"certificate.signatureAlgorithm": "1.2.3.4", "certificate.publicKeyAlgorithm": "1.2.3.5",
+		}},
+	}
+	for _, c := range cases {
+		got := fields(Parse(FormatPEM, "c.pem", []byte(pemOf("CERTIFICATE", c.der))))
+		for k, v := range c.want {
+			if got[k] != v {
+				t.Errorf("%s: %s = %q, want %q", c.name, k, got[k], v)
+			}
+		}
+		if len(got["certificate.fingerprintSHA256"]) != 64 {
+			t.Errorf("%s: fingerprint %q", c.name, got["certificate.fingerprintSHA256"])
+		}
+	}
+}
+
+func TestPEMBlocksAnywhereAndDERByContent(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der := selfSigned(t, key, &key.PublicKey)
+	bundle := "notes\n" + pemOf("CERTIFICATE", der) + "trailing text " + pemOf("CERTIFICATE REQUEST", []byte{1})
+	got := Parse(FormatPEM, "bundle.pem", []byte(bundle))
+	var blocks []string
+	for _, e := range got {
+		if e.Path[1] == "fingerprintSHA256" || e.Path[1] == "type" {
+			blocks = append(blocks, e.Path[0]+"@"+itoa(e.Line)+"#"+e.Block)
+		}
+	}
+	if strings.Join(blocks, " ") != "certificate@2#0 pemBlock@"+itoa(2+strings.Count(pemOf("CERTIFICATE", der), "\n"))+"#1" {
+		t.Errorf("blocks %v", blocks)
+	}
+	// DER content in a file named .crt is read by content, not by name.
+	if f := fields(Parse(FormatPEM, "der-as.crt", der)); f["certificate.publicKeyParameters"] != "P-256" {
+		t.Errorf("DER .crt: %v", f)
+	}
+}
+
+func TestPrivateKeysWithoutKeyMaterial(t *testing.T) {
+	rsaKey, err := rsa.GenerateKey(rand.Reader, 3072)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ecKey, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkcs8, _ := x509.MarshalPKCS8PrivateKey(rsaKey)
+	sec1, _ := x509.MarshalECPrivateKey(ecKey)
+	mlkem, _ := asn1.Marshal(struct {
+		Version int
+		Alg     pkix.AlgorithmIdentifier
+		Key     []byte
+	}{0, pkix.AlgorithmIdentifier{Algorithm: asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 4, 2}}, []byte("seed-bytes")})
+	params, _ := asn1.Marshal(struct{ KDF, Cipher pkix.AlgorithmIdentifier }{
+		pkix.AlgorithmIdentifier{Algorithm: asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 5, 12}},
+		pkix.AlgorithmIdentifier{Algorithm: asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 1, 42}},
+	})
+	encrypted, _ := asn1.Marshal(struct {
+		Alg  pkix.AlgorithmIdentifier
+		Data []byte
+	}{pkix.AlgorithmIdentifier{Algorithm: oidPBES2, Parameters: asn1.RawValue{FullBytes: params}}, []byte("ciphertext")})
+	legacy := string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Headers: map[string]string{"Proc-Type": "4,ENCRYPTED", "DEK-Info": "DES-EDE3-CBC,0011223344556677"}, Bytes: []byte{1, 2, 3}}))
+
+	cases := []struct {
+		name, pem string
+		want      map[string]string
+	}{
+		{"PKCS#8 RSA", pemOf("PRIVATE KEY", pkcs8), map[string]string{"privateKey.algorithm": "RSA", "privateKey.parameters": "3072"}},
+		{"SEC1 EC", pemOf("EC PRIVATE KEY", sec1), map[string]string{"privateKey.algorithm": "ECDSA", "privateKey.parameters": "P-384"}},
+		{"PKCS#8 ML-KEM, unknown to Go", pemOf("PRIVATE KEY", mlkem), map[string]string{"privateKey.algorithm": "ML-KEM-768", "privateKey.algorithmOID": "2.16.840.1.101.3.4.4.2"}},
+		{"PBES2", pemOf("ENCRYPTED PRIVATE KEY", encrypted), map[string]string{"privateKey.encrypted": "true", "privateKey.encryptionAlgorithm": "AES-256-CBC"}},
+		{"legacy encrypted", legacy, map[string]string{"privateKey.algorithm": "RSA", "privateKey.encrypted": "true", "privateKey.encryptionAlgorithm": "DES-EDE3-CBC"}},
+	}
+	for _, c := range cases {
+		entries := Parse(FormatPEM, "k.key", []byte(c.pem))
+		got := fields(entries)
+		for k, v := range c.want {
+			if got[k] != v {
+				t.Errorf("%s: %s = %q, want %q", c.name, k, got[k], v)
+			}
+		}
+		body := strings.Join(strings.Split(strings.TrimSpace(c.pem), "\n")[1:], "")
+		for _, e := range entries {
+			for _, chunk := range []string{body[:16], base64.StdEncoding.EncodeToString([]byte("seed-bytes"))} {
+				if strings.Contains(e.Value, chunk) {
+					t.Errorf("%s: key material in %s = %q", c.name, strings.Join(e.Path, "."), e.Value)
+				}
+			}
+		}
+	}
+}
+
+func TestScanFindsPEMInTextFilesButNotInSource(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert := pemOf("CERTIFICATE", selfSigned(t, key, &key.PublicKey))
+	dir := t.TempDir()
+	write(t, dir, "certs/ca-bundle", cert)
+	write(t, dir, "certs/chain.txt", "chain:\n"+cert)
+	write(t, dir, "internal/tls_test.go", "const k = `"+cert+"`")
+	// The caller leaves source out with an earlier pattern of no format.
+	entries, _, err := Scan(dir, Options{Patterns: []Pattern{
+		{Glob: "**/*.go", Format: ""},
+		{Glob: "**", Format: FormatPEM, Sniff: "-----BEGIN "},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]bool{}
+	for _, e := range entries {
+		files[e.File] = true
+	}
+	if !files["certs/ca-bundle"] || !files["certs/chain.txt"] || files["internal/tls_test.go"] {
+		t.Errorf("files %v", files)
+	}
+}
+
+func TestKeyAndItsCertificateShareThePublicKeyFingerprint(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkcs8, _ := x509.MarshalPKCS8PrivateKey(key)
+	sec1, _ := x509.MarshalECPrivateKey(key)
+	pkcs1 := x509.MarshalPKCS1PrivateKey(other)
+	fp := func(section, typ string, der []byte) string {
+		return fields(Parse(FormatPEM, "x.pem", []byte(pemOf(typ, der))))[section+".publicKeyFingerprintSHA256"]
+	}
+	cert := fp("certificate", "CERTIFICATE", selfSigned(t, key, &key.PublicKey))
+	if cert == "" || fp("privateKey", "PRIVATE KEY", pkcs8) != cert || fp("privateKey", "EC PRIVATE KEY", sec1) != cert {
+		t.Errorf("certificate %q, PKCS#8 %q, SEC1 %q: want all equal", cert, fp("privateKey", "PRIVATE KEY", pkcs8), fp("privateKey", "EC PRIVATE KEY", sec1))
+	}
+	if o := fp("privateKey", "RSA PRIVATE KEY", pkcs1); o == "" || o == cert {
+		t.Errorf("another key's fingerprint %q", o)
+	}
+}

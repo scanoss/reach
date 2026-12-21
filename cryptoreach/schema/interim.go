@@ -15,7 +15,7 @@ import (
 )
 
 // InterimFormatVersion is the current version of the interim report schema.
-const InterimFormatVersion = "1.11"
+const InterimFormatVersion = "1.12"
 
 // InterimReport is the standardized output format for all scanners.
 // This format provides a unified representation of cryptographic findings
@@ -113,11 +113,20 @@ type Finding struct {
 
 // CryptographicAsset represents a single detected cryptographic element.
 type CryptographicAsset struct {
-	// StartLine is the first line number where the asset was detected
-	StartLine int `json:"start_line"`
+	// StartLine is the first line number where the asset was detected. It is
+	// omitted only for an asset read from a binary file (origin file, v1.12+).
+	StartLine int `json:"start_line,omitempty"`
 
-	// EndLine is the last line number where the asset was detected
-	EndLine int `json:"end_line"`
+	// EndLine is the last line number where the asset was detected.
+	EndLine int `json:"end_line,omitempty"`
+
+	// Origin says what the asset was read from: code (omitted), file,
+	// embedded or binary (v1.12+).
+	Origin string `json:"origin,omitempty"`
+
+	// ConfigEntry is the configuration entry an asset of origin file was
+	// read from (v1.12+).
+	ConfigEntry *ConfigEntry `json:"config_entry,omitempty"`
 
 	// StartCol is the 1-based column of the match start (inclusive). 0 = unknown.
 	// Populated from the scanner's Start.Col field; non-Java/non-column-aware
@@ -207,6 +216,23 @@ type CryptographicAsset struct {
 	// quantum computer, or the authorities that track them, already rule it
 	// out. It is independent of PQC: MD5 is not_applicable to PQC and broken.
 	Classical *ClassicalAssessment `json:"classical,omitempty"`
+}
+
+// Origins of an asset.
+const (
+	OriginCode     = "code"
+	OriginFile     = "file"
+	OriginEmbedded = "embedded"
+	OriginBinary   = "binary"
+)
+
+// ConfigEntry locates an asset inside the file it was read from.
+type ConfigEntry struct {
+	Format   string   `json:"format"`
+	Document int      `json:"document,omitempty"`
+	Block    string   `json:"block,omitempty"`
+	Path     []string `json:"path"`
+	Offset   int64    `json:"offset"`
 }
 
 // ServedReachability is a reachability verdict decided by a server for one
