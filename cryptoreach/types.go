@@ -5,6 +5,7 @@ package cryptoreach
 
 import (
 	"encoding/json"
+	"github.com/scanoss/reach/cryptoreach/schema"
 
 	"github.com/scanoss/reach/cryptoreach/pqc"
 )
@@ -175,16 +176,19 @@ type CryptoRuleDTO struct {
 // own report, so only a block served from the stored report (findings-only
 // /component) carries them; the annotation-rendered path leaves them empty.
 type CryptographicAssetDTO struct {
-	FindingID           string          `json:"finding_id"`
-	OID                 string          `json:"oid,omitempty"`
-	Match               string          `json:"match"`
-	Source              string          `json:"source"`
-	PURL                string          `json:"purl,omitempty"`
-	StartLine           int             `json:"start_line"`
-	EndLine             int             `json:"end_line"`
-	Metadata            json.RawMessage `json:"metadata"`
-	ParameterConditions json.RawMessage `json:"parameter_conditions,omitempty"`
-	Rules               []CryptoRuleDTO `json:"rules,omitempty"`
+	FindingID string `json:"finding_id"`
+	OID       string `json:"oid,omitempty"`
+	Match     string `json:"match"`
+	Source    string `json:"source"`
+	PURL      string `json:"purl,omitempty"`
+	StartLine int    `json:"start_line,omitempty"` // absent only for a binary file
+	EndLine   int    `json:"end_line,omitempty"`
+	// Origin and ConfigEntry say a finding comes from a file, not code.
+	Origin              string              `json:"origin,omitempty"`
+	ConfigEntry         *schema.ConfigEntry `json:"config_entry,omitempty"`
+	Metadata            json.RawMessage     `json:"metadata"`
+	ParameterConditions json.RawMessage     `json:"parameter_conditions,omitempty"`
+	Rules               []CryptoRuleDTO     `json:"rules,omitempty"`
 	// PQC is the finding's one post-quantum block: as mined when current,
 	// recomputed when an older dataset produced it or none did.
 	PQC *pqc.Classification `json:"pqc,omitempty"`
