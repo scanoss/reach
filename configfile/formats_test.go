@@ -84,12 +84,12 @@ java.security:6:21 security.provider.1=SUN
 java.security:7:21 key with spaces=café
 `
 
-// showJSON renders shape, key position and value position of entries.
+// showJSON renders value type, key position and value position of entries.
 func showJSON(entries []Entry) string {
 	var b strings.Builder
 	for _, e := range entries {
 		b.WriteString(itoa(e.KeyLine) + ":" + itoa(e.KeyColumn) + " " + itoa(e.Line) + ":" + itoa(e.Column) + " " +
-			strings.Join(e.Path, "/") + " " + e.Shape + "=" + e.Value + "\n")
+			strings.Join(e.Path, "/") + " " + e.ValueType + "=" + e.Value + "\n")
 	}
 	return b.String()
 }
@@ -121,7 +121,7 @@ func TestJSONCPaths(t *testing.T) {
 		t.Fatalf("got\n%s\nwant\n%s", g, want)
 	}
 	for _, e := range got {
-		if e.Shape == ShapeString && !strings.HasPrefix(src[e.Offset:], e.Value) {
+		if e.ValueType == ValueTypeString && !strings.HasPrefix(src[e.Offset:], e.Value) {
 			t.Errorf("offset %d of %v points at %q", e.Offset, e.Path, src[e.Offset:e.Offset+5])
 		}
 	}
@@ -129,10 +129,10 @@ func TestJSONCPaths(t *testing.T) {
 
 // What a consumer needs to tell apart, each from a case that used to merge.
 func TestJSONTellsApartWhatAFlatPathCannot(t *testing.T) {
-	shapes := func(src string) string {
+	valueTypes := func(src string) string {
 		var b []string
 		for _, e := range mustParse(t, FormatJSON, "x.json", []byte(src)) {
-			b = append(b, strings.Join(e.Path, "/")+":"+e.Shape+"="+e.Value)
+			b = append(b, strings.Join(e.Path, "/")+":"+e.ValueType+"="+e.Value)
 		}
 		return strings.Join(b, " ")
 	}
@@ -148,7 +148,7 @@ func TestJSONTellsApartWhatAFlatPathCannot(t *testing.T) {
 		// A duplicated key is two objects, each before what it holds.
 		`{"d": {"a": 1}, "d": {"b": 2}}`: ":object= d:object= d/a:number=1 d:object= d/b:number=2",
 	} {
-		if got := shapes(src); got != want {
+		if got := valueTypes(src); got != want {
 			t.Errorf("%s:\n got  %s\n want %s", src, got, want)
 		}
 	}

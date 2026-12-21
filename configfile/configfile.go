@@ -49,19 +49,19 @@ type Entry struct {
 	Document  int      // index of the document in a multi-document file; 0 otherwise
 	Block     string   // object inside the file: PEM block index; "" for settings
 	Path      []string // sections, nested blocks and key, outermost first
-	Shape     string   // what Value is in a typed format; "" in an untyped one
+	ValueType string   // what Value is in a typed format; "" in an untyped one
 	Value     string   // raw value, never interpreted; "" for an object or array
 }
 
-// Shapes of a value in a typed format (JSON). A Path element under an array
+// Types of a value in a typed format (JSON). A Path element under an array
 // is its index; under an object, its key.
 const (
-	ShapeObject = "object"
-	ShapeArray  = "array"
-	ShapeString = "string"
-	ShapeNumber = "number"
-	ShapeBool   = "bool"
-	ShapeNull   = "null"
+	ValueTypeObject = "object"
+	ValueTypeArray  = "array"
+	ValueTypeString = "string"
+	ValueTypeNumber = "number"
+	ValueTypeBool   = "bool"
+	ValueTypeNull   = "null"
 )
 
 // Pattern maps the files a glob matches to a format. The first pattern that

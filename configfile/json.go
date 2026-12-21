@@ -45,8 +45,8 @@ func (w *jsonWalker) start() int {
 	return i
 }
 
-func (w *jsonWalker) emit(path []string, keyAt, at int, shape, value string) {
-	e := Entry{Offset: int64(at), Path: append([]string{}, path...), Shape: shape, Value: value}
+func (w *jsonWalker) emit(path []string, keyAt, at int, valueType, value string) {
+	e := Entry{Offset: int64(at), Path: append([]string{}, path...), ValueType: valueType, Value: value}
 	e.Line, e.Column = w.lines.position(at)
 	if keyAt >= 0 {
 		e.KeyLine, e.KeyColumn = w.lines.position(keyAt)
@@ -65,9 +65,9 @@ func (w *jsonWalker) value(path []string, keyAt int) error {
 	switch t := tok.(type) {
 	case json.Delim:
 		if t == '{' {
-			w.emit(path, keyAt, at, ShapeObject, "")
+			w.emit(path, keyAt, at, ValueTypeObject, "")
 		} else {
-			w.emit(path, keyAt, at, ShapeArray, "")
+			w.emit(path, keyAt, at, ValueTypeArray, "")
 		}
 		for n := 0; w.dec.More(); n++ {
 			if t == '{' {
@@ -87,13 +87,13 @@ func (w *jsonWalker) value(path []string, keyAt int) error {
 		_, err := w.dec.Token()
 		return err
 	case string:
-		w.emit(path, keyAt, at+1, ShapeString, t)
+		w.emit(path, keyAt, at+1, ValueTypeString, t)
 	case json.Number:
-		w.emit(path, keyAt, at, ShapeNumber, t.String())
+		w.emit(path, keyAt, at, ValueTypeNumber, t.String())
 	case bool:
-		w.emit(path, keyAt, at, ShapeBool, strconv.FormatBool(t))
+		w.emit(path, keyAt, at, ValueTypeBool, strconv.FormatBool(t))
 	case nil:
-		w.emit(path, keyAt, at, ShapeNull, "null")
+		w.emit(path, keyAt, at, ValueTypeNull, "null")
 	}
 	return nil
 }
