@@ -279,7 +279,10 @@ func Parse(format, rel string, data []byte) ([]Entry, error) {
 	case FormatPostgreSQL:
 		out = parsePostgreSQL(data)
 	case FormatNginx:
-		out = parseNginx(data)
+		out, err = parseNginx(data)
+		if err != nil {
+			return nil, err
+		}
 	case FormatApache:
 		out = parseApache(data)
 	case FormatProperties:

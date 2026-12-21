@@ -5,14 +5,19 @@ package configfile
 
 import (
 	"bytes"
+	"errors"
+	"fmt"
+	"regexp"
 	"strings"
 )
 
 // parseNginx reads nginx.conf syntax: `name args;` directives and `name args {
 // ... }` blocks, `#` comments, quoted arguments. The Path holds the enclosing
 // block names, then the directive; Value is its arguments joined by a space.
-// Sibling blocks of the same name are told apart by line and offset.
-func parseNginx(data []byte) []Entry {
+// Sibling blocks of the same name are told apart by line and offset. Text
+// nginx would refuse (a stray brace, a missing ';', a name no directive has)
+// is an error: prose or JSON holding nginx words is not a config.
+func parseNginx(data []byte) ([]Entry, error) {
 	lines := newLineIndex(data)
 	bom := 0
 	if bytes.HasPrefix(data, []byte("\xef\xbb\xbf")) {
@@ -30,9 +35,16 @@ func parseNginx(data []byte) []Entry {
 	var stack, words []string
 	first := -1 // offset of the first argument of the current directive
 	name := -1  // offset of the directive's name
+	var bad error
 	flush := func(block bool) {
 		if len(words) == 0 {
+			if block {
+				bad = fmt.Errorf("nginx: unexpected { at offset %d", first)
+			}
 			return
+		}
+		if !dataBlock(stack) && !directiveName.MatchString(words[0]) {
+			bad = fmt.Errorf("nginx: %q is not a directive name", words[0])
 		}
 		if block {
 			stack = append(stack, words[0])
@@ -61,14 +73,30 @@ func parseNginx(data []byte) []Entry {
 		case c == ';':
 			flush(false)
 			i++
-		case c == '{':
+		case c == '{' && !templated(data, i):
 			flush(true)
 			i++
-		case c == '}':
-			flush(false)
-			if len(stack) > 0 {
-				stack = stack[:len(stack)-1]
+			if n := len(stack); n > 0 && codeBlock(stack[n-1]) {
+				// Code is not nginx syntax: skip to the brace that closes it.
+				depth := 1
+				for ; i < len(data) && depth > 0; i++ {
+					switch data[i] {
+					case '{':
+						depth++
+					case '}':
+						depth--
+					}
+				}
+				if depth > 0 {
+					return nil, errors.New("nginx: file ends inside a code block")
+				}
+				stack = stack[:n-1]
 			}
+		case c == '}':
+			if len(words) > 0 || len(stack) == 0 {
+				return nil, fmt.Errorf("nginx: unexpected } at offset %d", i)
+			}
+			stack = stack[:len(stack)-1]
 			i++
 		default:
 			start := i
@@ -82,11 +110,34 @@ func parseNginx(data []byte) []Entry {
 					w.WriteByte(data[i])
 					i++
 				}
+				if i >= len(data) {
+					return nil, errors.New("nginx: unterminated quote")
+				}
 				i++
 			} else {
-				for i < len(data) && !strings.ContainsRune(" \t\r\n;{}#", rune(data[i])) {
-					w.WriteByte(data[i])
-					i++
+				for i < len(data) && !strings.ContainsRune(" \t\r\n;{}#", rune(data[i])) || templated(data, i) {
+					// ${var} and {{ placeholder }} are part of the word.
+					end := byte(0)
+					switch {
+					case data[i] == '$' && i+1 < len(data) && data[i+1] == '{':
+						end = '}'
+					case templated(data, i):
+						end = '}'
+					}
+					if end == 0 {
+						w.WriteByte(data[i])
+						i++
+						continue
+					}
+					j := bytes.IndexByte(data[i:], end)
+					if templated(data, i) {
+						j = bytes.Index(data[i:], []byte("}}")) + 1
+					}
+					if j <= 0 {
+						return nil, errors.New("nginx: unterminated placeholder")
+					}
+					w.Write(data[i : i+j+1])
+					i += j + 1
 				}
 			}
 			if len(words) == 0 {
@@ -100,8 +151,40 @@ func parseNginx(data []byte) []Entry {
 			}
 			words = append(words, w.String())
 		}
+		if bad != nil {
+			return nil, bad
+		}
 	}
-	return out
+	if len(words) > 0 || len(stack) > 0 {
+		return nil, errors.New("nginx: file ends inside a directive or block")
+	}
+	return out, nil
+}
+
+// templated reports whether a {{ placeholder }} starts at i.
+func templated(data []byte, i int) bool {
+	return i+1 < len(data) && data[i] == '{' && data[i+1] == '{'
+}
+
+// directiveName is the shape of every nginx directive name.
+var directiveName = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+
+// dataBlock reports whether the innermost block holds data, not directives:
+// map keys, MIME types, addresses.
+func dataBlock(stack []string) bool {
+	if len(stack) == 0 {
+		return false
+	}
+	switch stack[len(stack)-1] {
+	case "map", "types", "geo", "split_clients", "charset_map", "match":
+		return true
+	}
+	return false
+}
+
+// codeBlock reports whether a block holds Lua code.
+func codeBlock(name string) bool {
+	return strings.HasSuffix(name, "_by_lua_block")
 }
 
 // lineIndex turns byte offsets into 1-based lines and columns.

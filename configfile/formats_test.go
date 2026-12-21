@@ -239,3 +239,26 @@ func TestFormatOfDecidesWhenNoPatternMatches(t *testing.T) {
 	}
 	check(t, entries, "conf/app.cfg:1:10 Groups=X25519\n")
 }
+
+func TestNginxRefusesWhatNginxWould(t *testing.T) {
+	for name, body := range map[string]string{
+		"json":      `{"ssl_protocols": "TLSv1"}`,
+		"prose":     "Set these in nginx:\n    ssl_ciphers RC4-SHA;\n",
+		"truncated": "server {\n  ssl_protocols TLSv1.2;\n",
+		"stray":     "ssl_protocols TLSv1.2;\n}\n",
+		"no semi":   "server { ssl_protocols TLSv1.2 }\n",
+	} {
+		if entries, err := Parse(FormatNginx, "x.conf", []byte(body)); err == nil {
+			t.Errorf("%s: read %d entries, want an error", name, len(entries))
+		}
+	}
+	ok := "server {\n  server_name ${HOST} {{ .Name }};\n  content_by_lua_block { local t = {a = 1} }\n" +
+		"  map $x $y { default 0; ~^A 1; }\n  ssl_protocols TLSv1.3;\n}\n"
+	entries, err := Parse(FormatNginx, "x.conf", []byte(ok))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := entries[len(entries)-1]; strings.Join(last.Path, ".") != "server.ssl_protocols" || last.Value != "TLSv1.3" {
+		t.Errorf("last entry %v %q", last.Path, last.Value)
+	}
+}
