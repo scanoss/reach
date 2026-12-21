@@ -69,10 +69,12 @@ func splitLines(data []byte, join bool) []line {
 	return out
 }
 
-// setting is an entry whose value starts at 1-based column col of l.text.
-func setting(l line, col int, value string, path ...string) Entry {
+// setting is an entry whose key starts at 1-based column keyCol of l.text and
+// whose value starts at column col.
+func setting(l line, keyCol, col int, value string, path ...string) Entry {
 	no, c, off := l.locate(col - 1)
-	return Entry{Line: no, Column: c, Offset: off, Path: path, Value: value}
+	keyNo, kc, _ := l.locate(keyCol - 1)
+	return Entry{Line: no, Column: c, Offset: off, KeyLine: keyNo, KeyColumn: kc, Path: path, Value: value}
 }
 
 // parseOpenSSL reads OpenSSL's config(5) syntax: [sections], name = value,
@@ -115,9 +117,9 @@ func parseOpenSSL(data []byte) []Entry {
 		value, col := valueAt(body, len(body)-len(rest))
 		value, col = unquote(value, col)
 		if section == "" {
-			out = append(out, setting(l, col, value, key))
+			out = append(out, setting(l, lead+1, col, value, key))
 		} else {
-			out = append(out, setting(l, col, value, section, key))
+			out = append(out, setting(l, lead+1, col, value, section, key))
 		}
 	}
 	return out
@@ -147,7 +149,7 @@ func parsePostgreSQL(data []byte) []Entry {
 		if len(value) >= 2 && value[0] == '\'' && value[len(value)-1] == '\'' {
 			value, col = strings.ReplaceAll(value[1:len(value)-1], "''", "'"), col+1
 		}
-		out = append(out, setting(l, col, value, t[:end]))
+		out = append(out, setting(l, start+1, col, value, t[:end]))
 	}
 	return out
 }
@@ -178,7 +180,7 @@ func parseApache(data []byte) []Entry {
 		name, _, _ := strings.Cut(t, " ")
 		name, _, _ = strings.Cut(name, "\t")
 		value, col := valueAt(l.text, lead+len(name))
-		out = append(out, setting(l, col, value, append(append([]string{}, stack...), name)...))
+		out = append(out, setting(l, lead+1, col, value, append(append([]string{}, stack...), name)...))
 	}
 	return out
 }

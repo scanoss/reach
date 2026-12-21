@@ -44,7 +44,7 @@ func parseProperties(data []byte) []Entry {
 		for rest < len(t) && (t[rest] == ' ' || t[rest] == '\t' || t[rest] == '\f') {
 			rest++
 		}
-		out = append(out, setting(l, lead+rest+1, unescapeProperty(t[rest:]), unescapeProperty(t[:end])))
+		out = append(out, setting(l, lead+1, lead+rest+1, unescapeProperty(t[rest:]), unescapeProperty(t[:end])))
 	}
 	return out
 }

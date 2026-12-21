@@ -34,7 +34,7 @@ func show(entries []Entry) string {
 func itoa(n int) string { return strconv.Itoa(n) }
 
 func TestOpenSSLSyntax(t *testing.T) {
-	got := show(Parse(FormatOpenSSL, "openssl.cnf", []byte("\xef\xbb\xbf"+`openssl_conf = init  # root
+	got := show(mustParse(t, FormatOpenSSL, "openssl.cnf", []byte("\xef\xbb\xbf"+`openssl_conf = init  # root
 .include /etc/ssl/openssl.cnf.d
 [ init ]
 ssl_conf = ssl_sect
@@ -57,7 +57,7 @@ openssl.cnf:9:11 ssl_sect/Options=a\#b
 }
 
 func TestPostgreSQLSyntax(t *testing.T) {
-	got := show(Parse(FormatPostgreSQL, "postgresql.conf", []byte(`ssl = on
+	got := show(mustParse(t, FormatPostgreSQL, "postgresql.conf", []byte(`ssl = on
 ssl_groups = 'X25519MLKEM768:X25519'	# PG 18
 ssl_min_protocol_version 'TLSv1.2'
 password_encryption = 'it''s#x'
@@ -125,4 +125,13 @@ var testPatterns = []Pattern{
 	{Glob: "**/openssl*.cnf", Format: FormatOpenSSL},
 	{Glob: "**/postgresql.conf", Format: FormatPostgreSQL},
 	{Glob: "**/*.pem", Format: FormatPEM},
+}
+
+func mustParse(t *testing.T, format, rel string, data []byte) []Entry {
+	t.Helper()
+	out, err := Parse(format, rel, data)
+	if err != nil {
+		t.Fatalf("Parse %s: %v", rel, err)
+	}
+	return out
 }

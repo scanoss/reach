@@ -28,7 +28,7 @@ http {
     include /etc/nginx/conf.d/*.conf;
 }
 `
-	got := Parse(FormatNginx, "nginx.conf", []byte(src))
+	got := mustParse(t, FormatNginx, "nginx.conf", []byte(src))
 	check(t, got, `nginx.conf:3:19 http/ssl_protocols=TLSv1.2 TLSv1.3
 nginx.conf:5:16 http/server/listen=443 ssl
 nginx.conf:6:22 http/server/ssl_ciphers=ECDHE-RSA-AES128-GCM-SHA256:HIGH:!aNULL
@@ -44,7 +44,7 @@ nginx.conf:10:13 http/include=/etc/nginx/conf.d/*.conf
 }
 
 func TestApacheSections(t *testing.T) {
-	got := Parse(FormatApache, "ssl.conf", []byte(`SSLProtocol all -SSLv3
+	got := mustParse(t, FormatApache, "ssl.conf", []byte(`SSLProtocol all -SSLv3
 <VirtualHost *:443>
   SSLCipherSuite HIGH:!aNULL
   <IfModule mod_ssl.c>
@@ -62,7 +62,7 @@ ssl.conf:9:3 SSLHonorCipherOrder=on
 }
 
 func TestPropertiesSyntax(t *testing.T) {
-	got := Parse(FormatProperties, "java.security", []byte(propsSrc))
+	got := mustParse(t, FormatProperties, "java.security", []byte(propsSrc))
 	check(t, got, propsWant)
 	if e := got[0]; propsSrc[e.Offset:e.Offset+5] != "SSLv3" {
 		t.Errorf("offset %d", e.Offset)
@@ -84,33 +84,103 @@ java.security:6:21 security.provider.1=SUN
 java.security:7:21 key with spaces=café
 `
 
+// showJSON renders shape, key position and value position of entries.
+func showJSON(entries []Entry) string {
+	var b strings.Builder
+	for _, e := range entries {
+		b.WriteString(itoa(e.KeyLine) + ":" + itoa(e.KeyColumn) + " " + itoa(e.Line) + ":" + itoa(e.Column) + " " +
+			strings.Join(e.Path, "/") + " " + e.Shape + "=" + e.Value + "\n")
+	}
+	return b.String()
+}
+
 func TestJSONCPaths(t *testing.T) {
 	src := "{\n" +
 		"  // MCP servers\n" +
 		"  \"mcpServers\": {\n" +
 		"    \"my.server\": {\"command\": \"npx\", \"args\": [\"-y\", \"pkg\",], \"env\": {}},\n" +
-		"    /* block */ \"other\": {\"url\": \"https://h\", \"port\": 8443, \"on\": true, \"x\": null},\n" +
+		"    /* block */ \"other\":\n      {\"url\": \"https://h\", \"port\": 8443, \"on\": true, \"x\": null},\n" +
 		"  },\n" +
 		"}\n"
-	got := Parse(FormatJSON, ".mcp.json", []byte(src))
-	check(t, got, `.mcp.json:4:31 mcpServers/my.server/command=npx
-.mcp.json:4:47 mcpServers/my.server/args/0=-y
-.mcp.json:4:53 mcpServers/my.server/args/1=pkg
-.mcp.json:4:68 mcpServers/my.server/env={}
-.mcp.json:5:35 mcpServers/other/url=https://h
-.mcp.json:5:55 mcpServers/other/port=8443
-.mcp.json:5:67 mcpServers/other/on=true
-.mcp.json:5:78 mcpServers/other/x=null
-`)
+	got := mustParse(t, FormatJSON, ".mcp.json", []byte(src))
+	want := `0:0 1:1  object=
+3:3 3:17 mcpServers object=
+4:5 4:18 mcpServers/my.server object=
+4:19 4:31 mcpServers/my.server/command string=npx
+4:37 4:45 mcpServers/my.server/args array=
+0:0 4:47 mcpServers/my.server/args/0 string=-y
+0:0 4:53 mcpServers/my.server/args/1 string=pkg
+4:61 4:68 mcpServers/my.server/env object=
+5:17 6:7 mcpServers/other object=
+6:8 6:16 mcpServers/other/url string=https://h
+6:28 6:36 mcpServers/other/port number=8443
+6:42 6:48 mcpServers/other/on bool=true
+6:54 6:59 mcpServers/other/x null=null
+`
+	if g := showJSON(got); g != want {
+		t.Fatalf("got\n%s\nwant\n%s", g, want)
+	}
 	for _, e := range got {
-		if !strings.HasPrefix(src[e.Offset:], e.Value) {
+		if e.Shape == ShapeString && !strings.HasPrefix(src[e.Offset:], e.Value) {
 			t.Errorf("offset %d of %v points at %q", e.Offset, e.Path, src[e.Offset:e.Offset+5])
 		}
 	}
 }
 
-func TestBrokenJSONKeepsWhatItRead(t *testing.T) {
-	check(t, Parse(FormatJSON, "x.json", []byte(`{"a": 1, "b": [2, }`)), "x.json:1:7 a=1\nx.json:1:16 b/0=2\n")
+// What a consumer needs to tell apart, each from a case that used to merge.
+func TestJSONTellsApartWhatAFlatPathCannot(t *testing.T) {
+	shapes := func(src string) string {
+		var b []string
+		for _, e := range mustParse(t, FormatJSON, "x.json", []byte(src)) {
+			b = append(b, strings.Join(e.Path, "/")+":"+e.Shape+"="+e.Value)
+		}
+		return strings.Join(b, " ")
+	}
+	for src, want := range map[string]string{
+		`{"c": 42}`:              ":object= c:number=42",
+		`{"c": "42"}`:            ":object= c:string=42",
+		`{"c": null}`:            ":object= c:null=null",
+		`{"c": "null"}`:          ":object= c:string=null",
+		`{"c": {}}`:              ":object= c:object=",
+		`{"c": "{}"}`:            ":object= c:string={}",
+		`{"s": [{"a": 1}]}`:      ":object= s:array= s/0:object= s/0/a:number=1",
+		`{"s": {"0": {"a": 1}}}`: ":object= s:object= s/0:object= s/0/a:number=1",
+		// A duplicated key is two objects, each before what it holds.
+		`{"d": {"a": 1}, "d": {"b": 2}}`: ":object= d:object= d/a:number=1 d:object= d/b:number=2",
+	} {
+		if got := shapes(src); got != want {
+			t.Errorf("%s:\n got  %s\n want %s", src, got, want)
+		}
+	}
+}
+
+func TestBrokenJSONIsAnErrorAndAScanWarning(t *testing.T) {
+	for _, src := range []string{`{"a": 1, "b": [2, }`, `{"a": 1} {"extra": 1}`, `{"a": `} {
+		if out, err := Parse(FormatJSON, "x.json", []byte(src)); err == nil || out != nil {
+			t.Errorf("%s: entries %v, err %v", src, out, err)
+		}
+	}
+	dir := t.TempDir()
+	write(t, dir, "bad.json", `{"first": {"command": "x"}, "second": {`)
+	entries, warnings, err := Scan(dir, Options{Patterns: []Pattern{{Glob: "**/*.json", Format: FormatJSON}}})
+	if err != nil || len(entries) != 0 || len(warnings) != 1 || warnings[0].File != "bad.json" {
+		t.Errorf("entries %v, warnings %v, err %v", entries, warnings, err)
+	}
+}
+
+func TestKeyPositionOfTextFormats(t *testing.T) {
+	for _, c := range []struct{ format, src, want string }{
+		{FormatOpenSSL, "[s]\n  Groups = X25519\n", "2:3 2:12"},
+		{FormatPostgreSQL, "  ssl_groups = 'X25519'\n", "1:3 1:17"},
+		{FormatNginx, "http {\n  ssl_protocols\n    TLSv1.3;\n}\n", "2:3 3:5"},
+		{FormatApache, "<V>\n  SSLProtocol TLSv1.3\n</V>\n", "2:3 2:15"},
+		{FormatProperties, "  a.b = c\n", "1:3 1:9"},
+	} {
+		e := mustParse(t, c.format, "f", []byte(c.src))[0]
+		if got := itoa(e.KeyLine) + ":" + itoa(e.KeyColumn) + " " + itoa(e.Line) + ":" + itoa(e.Column); got != c.want {
+			t.Errorf("%s: key and value at %s, want %s", c.format, got, c.want)
+		}
+	}
 }
 
 func TestGlobs(t *testing.T) {

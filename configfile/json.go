@@ -6,21 +6,27 @@ package configfile
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"strconv"
 )
 
 // parseJSON reads JSON, also with comments and trailing commas (JSONC). Every
-// scalar is an entry whose Path is its object keys and array indexes; an empty
-// object or array is an entry with Value "{}" or "[]". A file that is not
-// valid JSON yields the entries read before the error.
-func parseJSON(data []byte) []Entry {
+// value is an entry whose Path is its object keys and array indexes, objects
+// and arrays included, before what they hold. Anything but one whole JSON
+// value is an error.
+func parseJSON(data []byte) ([]Entry, error) {
 	clean := stripJSONC(data)
-	lines := newLineIndex(clean)
 	dec := json.NewDecoder(bytes.NewReader(clean))
 	dec.UseNumber()
-	w := jsonWalker{data: clean, dec: dec, lines: lines}
-	w.value(nil)
-	return w.out
+	w := jsonWalker{data: clean, dec: dec, lines: newLineIndex(clean)}
+	if err := w.value(nil, -1); err != nil {
+		return nil, err
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		return nil, errors.New("data after the JSON value")
+	}
+	return w.out, nil
 }
 
 type jsonWalker struct {
@@ -28,7 +34,6 @@ type jsonWalker struct {
 	dec   *json.Decoder
 	lines lineIndex
 	out   []Entry
-	err   bool
 }
 
 // start returns the offset of the next token.
@@ -40,54 +45,57 @@ func (w *jsonWalker) start() int {
 	return i
 }
 
-func (w *jsonWalker) emit(path []string, at int, value string) {
-	line, col := w.lines.position(at)
-	w.out = append(w.out, Entry{Line: line, Column: col, Offset: int64(at), Path: append([]string{}, path...), Value: value})
+func (w *jsonWalker) emit(path []string, keyAt, at int, shape, value string) {
+	e := Entry{Offset: int64(at), Path: append([]string{}, path...), Shape: shape, Value: value}
+	e.Line, e.Column = w.lines.position(at)
+	if keyAt >= 0 {
+		e.KeyLine, e.KeyColumn = w.lines.position(keyAt)
+	}
+	w.out = append(w.out, e)
 }
 
-func (w *jsonWalker) value(path []string) {
-	if w.err {
-		return
-	}
+// value reads one value at path; keyAt is the offset of its key, -1 when it
+// has none (the root, an array element).
+func (w *jsonWalker) value(path []string, keyAt int) error {
 	at := w.start()
 	tok, err := w.dec.Token()
 	if err != nil {
-		w.err = true
-		return
+		return err
 	}
 	switch t := tok.(type) {
 	case json.Delim:
-		n := 0
-		for w.dec.More() && !w.err {
+		if t == '{' {
+			w.emit(path, keyAt, at, ShapeObject, "")
+		} else {
+			w.emit(path, keyAt, at, ShapeArray, "")
+		}
+		for n := 0; w.dec.More(); n++ {
 			if t == '{' {
-				k, err := w.dec.Token()
-				key, ok := k.(string)
-				if err != nil || !ok {
-					w.err = true
-					return
+				k := w.start()
+				tok, err := w.dec.Token()
+				if err != nil {
+					return err
 				}
-				w.value(append(path, key))
-			} else {
-				w.value(append(path, strconv.Itoa(n)))
+				key, _ := tok.(string)
+				if err := w.value(append(path, key), k); err != nil {
+					return err
+				}
+			} else if err := w.value(append(path, strconv.Itoa(n)), -1); err != nil {
+				return err
 			}
-			n++
 		}
-		if _, err := w.dec.Token(); err != nil {
-			w.err = true
-			return
-		}
-		if n == 0 {
-			w.emit(path, at, string(t)+map[json.Delim]string{'{': "}", '[': "]"}[t])
-		}
+		_, err := w.dec.Token()
+		return err
 	case string:
-		w.emit(path, at+1, t)
+		w.emit(path, keyAt, at+1, ShapeString, t)
 	case json.Number:
-		w.emit(path, at, t.String())
+		w.emit(path, keyAt, at, ShapeNumber, t.String())
 	case bool:
-		w.emit(path, at, strconv.FormatBool(t))
+		w.emit(path, keyAt, at, ShapeBool, strconv.FormatBool(t))
 	case nil:
-		w.emit(path, at, "null")
+		w.emit(path, keyAt, at, ShapeNull, "null")
 	}
+	return nil
 }
 
 // stripJSONC blanks comments and trailing commas outside strings, keeping

@@ -33,19 +33,36 @@ const (
 	FormatDER        = "der"
 )
 
-// Entry is one setting of a configuration file, or one attribute of a
-// certificate or key.
+// Entry is one setting of a configuration file, one object or array of a
+// structured file, or one attribute of a certificate or key. Entries come in
+// document order: an object or array comes before what it holds, so two
+// objects that share a Path (a duplicated key) are told apart by order and
+// Offset.
 type Entry struct {
-	File     string   // slash path relative to the scanned root
-	Line     int      // 1-based; 0 in a binary file
-	Column   int      // 1-based column where Value starts; 0 in a binary file
-	Offset   int64    // byte offset of Value, or of the certificate or key
-	Format   string   // one of the Format constants
-	Document int      // index of the document in a multi-document file; 0 otherwise
-	Block    string   // object inside the file: PEM block index; "" for settings
-	Path     []string // sections, nested blocks and key, outermost first
-	Value    string   // raw value, never interpreted
+	File      string   // slash path relative to the scanned root
+	Line      int      // 1-based; 0 in a binary file
+	Column    int      // 1-based column where Value starts; 0 in a binary file
+	Offset    int64    // byte offset of Value, or of the certificate or key
+	KeyLine   int      // position of the last Path element in the file; 0 when it has none
+	KeyColumn int      //
+	Format    string   // one of the Format constants
+	Document  int      // index of the document in a multi-document file; 0 otherwise
+	Block     string   // object inside the file: PEM block index; "" for settings
+	Path      []string // sections, nested blocks and key, outermost first
+	Shape     string   // what Value is in a typed format; "" in an untyped one
+	Value     string   // raw value, never interpreted; "" for an object or array
 }
+
+// Shapes of a value in a typed format (JSON). A Path element under an array
+// is its index; under an object, its key.
+const (
+	ShapeObject = "object"
+	ShapeArray  = "array"
+	ShapeString = "string"
+	ShapeNumber = "number"
+	ShapeBool   = "bool"
+	ShapeNull   = "null"
+)
 
 // Pattern maps the files a glob matches to a format. The first pattern that
 // matches a file decides; an empty Format leaves the file out. With Sniff set,
@@ -201,7 +218,11 @@ func readFile(p, rel, format, sniff string, size, maxBytes int64) ([]Entry, stri
 	if sniff != "" && (!looksLikeText(data) || !bytes.Contains(data, []byte(sniff))) {
 		return nil, ""
 	}
-	return Parse(format, rel, data), ""
+	entries, err := Parse(format, rel, data)
+	if err != nil {
+		return nil, err.Error()
+	}
+	return entries, ""
 }
 
 func readAtMost(p string, maxBytes int64) ([]byte, error) {
@@ -228,9 +249,12 @@ func looksLikeText(data []byte) bool {
 	return !bytes.Contains(head, []byte{0})
 }
 
-// Parse reads the content of a file in format; rel is the File its entries carry.
-func Parse(format, rel string, data []byte) []Entry {
+// Parse reads the content of a file in format; rel is the File its entries
+// carry. A file a structured format cannot parse yields no entries and the
+// error: half a document is not read as if it were whole.
+func Parse(format, rel string, data []byte) ([]Entry, error) {
 	var out []Entry
+	var err error
 	switch format {
 	case FormatOpenSSL:
 		out = parseOpenSSL(data)
@@ -243,7 +267,10 @@ func Parse(format, rel string, data []byte) []Entry {
 	case FormatProperties:
 		out = parseProperties(data)
 	case FormatJSON:
-		out = parseJSON(data)
+		out, err = parseJSON(data)
+		if err != nil {
+			return nil, err
+		}
 	case FormatPEM, FormatDER:
 		if bytes.Contains(data, []byte(pemBegin)) {
 			out = parsePEM(data)
@@ -257,5 +284,5 @@ func Parse(format, rel string, data []byte) []Entry {
 			out[i].Format = format
 		}
 	}
-	return out
+	return out, nil
 }

@@ -14,6 +14,7 @@ func parseNginx(data []byte) []Entry {
 	var out []Entry
 	var stack, words []string
 	first := -1 // offset of the first argument of the current directive
+	name := -1  // offset of the directive's name
 	flush := func(block bool) {
 		if len(words) == 0 {
 			return
@@ -27,10 +28,11 @@ func parseNginx(data []byte) []Entry {
 				at = len(data)
 			}
 			e.Line, e.Column = lines.position(at)
+			e.KeyLine, e.KeyColumn = lines.position(name)
 			e.Offset = int64(at)
 			out = append(out, e)
 		}
-		words, first = words[:0], -1
+		words, first, name = words[:0], -1, -1
 	}
 	for i := 0; i < len(data); {
 		c := data[i]
@@ -71,6 +73,9 @@ func parseNginx(data []byte) []Entry {
 					w.WriteByte(data[i])
 					i++
 				}
+			}
+			if len(words) == 0 {
+				name = start
 			}
 			if len(words) == 1 {
 				first = start

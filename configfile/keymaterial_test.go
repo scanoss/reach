@@ -117,7 +117,7 @@ func TestCertificatesYieldAlgorithmsWithOIDs(t *testing.T) {
 		}},
 	}
 	for _, c := range cases {
-		got := fields(Parse(FormatPEM, "c.pem", []byte(pemOf("CERTIFICATE", c.der))))
+		got := fields(mustParse(t, FormatPEM, "c.pem", []byte(pemOf("CERTIFICATE", c.der))))
 		for k, v := range c.want {
 			if got[k] != v {
 				t.Errorf("%s: %s = %q, want %q", c.name, k, got[k], v)
@@ -136,7 +136,7 @@ func TestPEMBlocksAnywhereAndDERByContent(t *testing.T) {
 	}
 	der := selfSigned(t, key, &key.PublicKey)
 	bundle := "notes\n" + pemOf("CERTIFICATE", der) + "trailing text " + pemOf("CERTIFICATE REQUEST", []byte{1})
-	got := Parse(FormatPEM, "bundle.pem", []byte(bundle))
+	got := mustParse(t, FormatPEM, "bundle.pem", []byte(bundle))
 	var blocks []string
 	for _, e := range got {
 		if e.Path[1] == "fingerprintSHA256" || e.Path[1] == "type" {
@@ -147,7 +147,7 @@ func TestPEMBlocksAnywhereAndDERByContent(t *testing.T) {
 		t.Errorf("blocks %v", blocks)
 	}
 	// DER content in a file named .crt is read by content, not by name.
-	if f := fields(Parse(FormatPEM, "der-as.crt", der)); f["certificate.publicKeyParameters"] != "P-256" {
+	if f := fields(mustParse(t, FormatPEM, "der-as.crt", der)); f["certificate.publicKeyParameters"] != "P-256" {
 		t.Errorf("DER .crt: %v", f)
 	}
 }
@@ -189,7 +189,7 @@ func TestPrivateKeysWithoutKeyMaterial(t *testing.T) {
 		{"legacy encrypted", legacy, map[string]string{"privateKey.algorithm": "RSA", "privateKey.encrypted": "true", "privateKey.encryptionAlgorithm": "DES-EDE3-CBC"}},
 	}
 	for _, c := range cases {
-		entries := Parse(FormatPEM, "k.key", []byte(c.pem))
+		entries := mustParse(t, FormatPEM, "k.key", []byte(c.pem))
 		got := fields(entries)
 		for k, v := range c.want {
 			if got[k] != v {
@@ -247,7 +247,7 @@ func TestKeyAndItsCertificateShareThePublicKeyFingerprint(t *testing.T) {
 	sec1, _ := x509.MarshalECPrivateKey(key)
 	pkcs1 := x509.MarshalPKCS1PrivateKey(other)
 	fp := func(section, typ string, der []byte) string {
-		return fields(Parse(FormatPEM, "x.pem", []byte(pemOf(typ, der))))[section+".publicKeyFingerprintSHA256"]
+		return fields(mustParse(t, FormatPEM, "x.pem", []byte(pemOf(typ, der))))[section+".publicKeyFingerprintSHA256"]
 	}
 	cert := fp("certificate", "CERTIFICATE", selfSigned(t, key, &key.PublicKey))
 	if cert == "" || fp("privateKey", "PRIVATE KEY", pkcs8) != cert || fp("privateKey", "EC PRIVATE KEY", sec1) != cert {
