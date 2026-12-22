@@ -97,12 +97,64 @@ func addGoPackageInitEdges(inits goPackageInitIndex, edgeMaps ...map[graphNode][
 	if len(inits) == 0 {
 		return
 	}
+	const multiplePackages = "\x00"
 	for _, edges := range edgeMaps {
+		var hubEntryPkg map[graphNode]string
+		for caller, targets := range edges {
+			if isGoStdlibCallbackHub(caller) {
+				continue
+			}
+			fromPkg := goSignaturePackage(caller.Function)
+			for _, e := range targets {
+				if !isGoStdlibCallbackHub(e.target) {
+					continue
+				}
+				if hubEntryPkg == nil {
+					hubEntryPkg = make(map[graphNode]string)
+				}
+				prev, seen := hubEntryPkg[e.target]
+				switch {
+				case !seen:
+					if caller.Component == e.target.Component {
+						hubEntryPkg[e.target] = fromPkg
+					} else {
+						hubEntryPkg[e.target] = multiplePackages
+					}
+				case prev != multiplePackages && (caller.Component != e.target.Component || prev != fromPkg):
+					hubEntryPkg[e.target] = multiplePackages
+				}
+			}
+		}
+
 		added := make(map[graphNode]bool)
 		var additions []graphNode
 		for caller, targets := range edges {
+			if isGoStdlibCallbackHub(caller) {
+				solePkg, entered := hubEntryPkg[caller]
+				if !entered {
+					continue
+				}
+				for _, e := range targets {
+					if isGoStdlibCallbackHub(e.target) {
+						continue
+					}
+					to := goPackageID{component: e.target.Component, pkg: goSignaturePackage(e.target.Function)}
+					if e.target.Component == caller.Component && solePkg != multiplePackages && solePkg == to.pkg {
+						continue
+					}
+					if added[e.target] || len(inits[to]) == 0 {
+						continue
+					}
+					added[e.target] = true
+					additions = append(additions, e.target)
+				}
+				continue
+			}
 			from := goPackageID{component: caller.Component, pkg: goSignaturePackage(caller.Function)}
 			for _, e := range targets {
+				if isGoStdlibCallbackHub(e.target) {
+					continue
+				}
 				to := goPackageID{component: e.target.Component, pkg: goSignaturePackage(e.target.Function)}
 				if to == from || added[e.target] || len(inits[to]) == 0 {
 					continue

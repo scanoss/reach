@@ -803,6 +803,7 @@ func buildAdjacency(
 	modules := indexPythonModules(closure, fragments)
 	nodePkgs := indexNodePackages(closure, fragments)
 	var nodeLinks *nodeNameOnlyLinks
+	var goCallbackMethods goCallbackMethodIndex
 
 	for _, key := range closure {
 		fragment := fragments[key]
@@ -831,7 +832,10 @@ func buildAdjacency(
 		}
 		switch fragmentEcosystem(fragment) {
 		case "go":
-			resolve = goStdlibCallbackCandidates(goInterfaceCandidates(goReceiverSpelling(resolve), byMethodArity, targetSet), functionsByNode, dependencyClosure(key, deps))
+			if goCallbackMethods == nil {
+				goCallbackMethods = indexGoCallbackMethods(functionsByNode)
+			}
+			resolve = goStdlibCallbackCandidates(goInterfaceCandidates(goReceiverSpelling(resolve), byMethodArity, targetSet), key, goCallbackMethods, dependencyClosure(key, deps), nameOnly)
 		case "rust":
 			resolve = rustUntypedCandidates(resolve, key, fragments, functionsByNode, byMethodArity, targetSet)
 		}
@@ -989,6 +993,10 @@ type edgeTargets struct {
 	// nodes: what a standard library function the closure holds calls back
 	// (stitch_go_stdlib_callbacks.go). Never traversed.
 	alsoNameOnly []graphNode
+	// candidateComponents, when set, supplies the distinct candidate components
+	// for a suppressed name_only edge whose targets.nodes were collapsed into a
+	// synthetic hub node (stitch_go_stdlib_callbacks.go).
+	candidateComponents []ComponentKey
 }
 
 type edgeResolver func(callEdge) edgeTargets
@@ -1296,6 +1304,23 @@ func applyImmediateEdgePolicy(
 	// ambiguity (>1 impl in closure) is detected across all sibling edges,
 	// including siblings that cross the internal/external boundary.
 	dispatchGroups := make(map[dispatchGroupKey][]callEdge)
+	var callerHubs map[graphNode]map[graphNode]bool
+	appendNameOnly := func(caller graphNode, nodes []graphNode, e *callEdge) {
+		if len(nodes) == 1 && isGoStdlibCallbackHub(nodes[0]) {
+			hub := nodes[0]
+			if callerHubs == nil {
+				callerHubs = make(map[graphNode]map[graphNode]bool)
+			}
+			if callerHubs[caller][hub] {
+				return
+			}
+			if callerHubs[caller] == nil {
+				callerHubs[caller] = make(map[graphNode]bool)
+			}
+			callerHubs[caller][hub] = true
+		}
+		appendAdjacencyEdges(nameOnly, caller, nodes, e)
+	}
 	for i := range edges {
 		e := &edges[i]
 		caller := graphNode{Component: key, Function: e.caller}
@@ -1313,7 +1338,7 @@ func applyImmediateEdgePolicy(
 			}
 			appendAdjacencyEdges(adjacency, caller, targets.nodes, e)
 			expandDispatchSurfaces(key, e, caller, targets.nodes, dispatchSurfaces, ownerTypes, fragments, functionsByNode, adjacency, suppressed, ambiguous)
-			appendAdjacencyEdges(nameOnly, caller, targets.alsoNameOnly, e)
+			appendNameOnly(caller, targets.alsoNameOnly, e)
 		case ResolutionInterfaceDispatch:
 			gk := dispatchKey(key, *e)
 			dispatchGroups[gk] = append(dispatchGroups[gk], *e)
@@ -1322,9 +1347,13 @@ func applyImmediateEdgePolicy(
 				appendAdjacencyEdges(adjacency, caller, []graphNode{target}, e)
 				continue
 			}
-			appendAdjacencyEdges(nameOnly, caller, targets.nodes, e)
+			appendNameOnly(caller, targets.nodes, e)
 			if suppressed.keep() {
-				suppressed.edges = append(suppressed.edges, suppressedEdge(key, *e, SuppressReasonNameOnly, candidateComponents(targets.nodes)))
+				comps := targets.candidateComponents
+				if comps == nil {
+					comps = candidateComponents(targets.nodes)
+				}
+				suppressed.edges = append(suppressed.edges, suppressedEdge(key, *e, SuppressReasonNameOnly, comps))
 			}
 		default: // ResolutionUnknown, or a future unhandled kind: fail closed.
 			if suppressed.keep() {

@@ -166,39 +166,127 @@ func goStdlibPackage(key string) string {
 	return pkg
 }
 
-// goStdlibCallbackCandidates wraps resolve for a Go component: an external
-// call into a standard library package of goStdlibCallbacks that finds no
-// declaration in the closure takes the methods its package calls back as
-// name_only candidates, in scope (the caller's component and its dependency
-// closure).
-func goStdlibCallbackCandidates(resolve edgeResolver, functionsByNode map[graphNode]*Function, scope []ComponentKey) edgeResolver {
-	inScope := componentSet(scope)
-	// The methods of the scope by name, built once per component.
-	var methods map[string][]graphNode
-	index := func() {
-		methods = make(map[string][]graphNode)
-		for node := range functionsByNode {
-			if !inScope[node.Component] {
+// goStdlibCallbackHubPrefix marks a synthetic hub node in the name_only edge
+// map that fans one component's calls to a standard library package out to
+// that package's callback candidates in scope. Without a hub, every call site
+// to fmt.*, io.* or encoding/json.* duplicates every matching method in scope
+// into nameOnly[caller], blowing up memory and time quadratically on large Go
+// dependency closures.
+const goStdlibCallbackHubPrefix = "\x00go-stdlib-callback:"
+
+// isGoStdlibCallbackHub reports whether node is a synthetic callback hub.
+func isGoStdlibCallbackHub(node graphNode) bool {
+	return strings.HasPrefix(node.Function, goStdlibCallbackHubPrefix)
+}
+
+// goCallbackAritiesByName maps each callback method name appearing in
+// goStdlibCallbacks to the distinct parameter counts checked for it.
+var goCallbackAritiesByName = func() map[string][]int {
+	seen := make(map[goCallbackMethod]bool)
+	out := make(map[string][]int)
+	for _, entry := range goStdlibCallbacks {
+		for _, cb := range entry.methods {
+			if seen[cb] {
 				continue
 			}
-			_, local, ok := splitFunctionKey(node.Function)
-			if !ok {
-				continue
-			}
-			if i := strings.IndexAny(local, "#$"); i >= 0 {
-				local = local[:i]
-			}
-			methods[local] = append(methods[local], node)
-		}
-		for k := range methods {
-			sort.Slice(methods[k], func(i, j int) bool {
-				if methods[k][i].Component != methods[k][j].Component {
-					return componentKeyLess(methods[k][i].Component, methods[k][j].Component)
-				}
-				return methods[k][i].Function < methods[k][j].Function
-			})
+			seen[cb] = true
+			out[cb.name] = append(out[cb.name], cb.params)
 		}
 	}
+	return out
+}()
+
+// goCallbackMethodIndex indexes, once per stitch, the functions in the
+// closure whose method name and parameter count match a goStdlibCallbacks
+// entry, sorted in deterministic node order.
+type goCallbackMethodIndex map[goCallbackMethod][]graphNode
+
+func indexGoCallbackMethods(functionsByNode map[graphNode]*Function) goCallbackMethodIndex {
+	idx := make(goCallbackMethodIndex)
+	for node, fn := range functionsByNode {
+		_, local, ok := splitFunctionKey(node.Function)
+		if !ok {
+			continue
+		}
+		if i := strings.IndexAny(local, "#$"); i >= 0 {
+			local = local[:i]
+		}
+		arities, wanted := goCallbackAritiesByName[local]
+		if !wanted {
+			continue
+		}
+		for _, params := range arities {
+			if goParamCountMatches(fn, params) {
+				cb := goCallbackMethod{name: local, params: params}
+				idx[cb] = append(idx[cb], node)
+			}
+		}
+	}
+	for cb, nodes := range idx {
+		sort.Slice(nodes, func(i, j int) bool {
+			if nodes[i].Component != nodes[j].Component {
+				return componentKeyLess(nodes[i].Component, nodes[j].Component)
+			}
+			return nodes[i].Function < nodes[j].Function
+		})
+		idx[cb] = nodes
+	}
+	return idx
+}
+
+type goStdlibCallbackHub struct {
+	hub   graphNode
+	comps []ComponentKey
+	empty bool
+}
+
+// goStdlibCallbackCandidates wraps resolve for a Go component: an external
+// call into a standard library package of goStdlibCallbacks takes the methods
+// its package calls back as name_only candidates, in scope (the caller's
+// component and its dependency closure), routed through one synthetic hub
+// node per (component, stdlib package) in nameOnly so each call site adds a
+// single edge instead of duplicating every candidate method.
+func goStdlibCallbackCandidates(
+	resolve edgeResolver,
+	component ComponentKey,
+	callbackMethods goCallbackMethodIndex,
+	scope []ComponentKey,
+	nameOnly map[graphNode][]adjacencyEdge,
+) edgeResolver {
+	inScope := componentSet(scope)
+	hubs := make(map[string]goStdlibCallbackHub)
+
+	hubFor := func(pkg string, callbacks []goCallbackMethod) goStdlibCallbackHub {
+		if cached, ok := hubs[pkg]; ok {
+			return cached
+		}
+		var out []graphNode
+		seen := make(map[graphNode]bool)
+		for _, cb := range callbacks {
+			for _, node := range callbackMethods[cb] {
+				if !inScope[node.Component] || seen[node] {
+					continue
+				}
+				seen[node] = true
+				out = append(out, node)
+			}
+		}
+		if len(out) == 0 {
+			h := goStdlibCallbackHub{empty: true}
+			hubs[pkg] = h
+			return h
+		}
+		hub := graphNode{Component: component, Function: goStdlibCallbackHubPrefix + pkg}
+		edges := make([]adjacencyEdge, len(out))
+		for i, target := range out {
+			edges[i] = adjacencyEdge{target: target, resolution: ResolutionNameOnly}
+		}
+		nameOnly[hub] = edges
+		h := goStdlibCallbackHub{hub: hub, comps: candidateComponents(out)}
+		hubs[pkg] = h
+		return h
+	}
+
 	return func(e callEdge) edgeTargets {
 		targets := resolve(e)
 		if e.internal || (targets.nameOnly && len(targets.nodes) > 0) {
@@ -214,28 +302,16 @@ func goStdlibCallbackCandidates(resolve edgeResolver, functionsByNode map[graphN
 		// library does not depend on, so the callbacks stay name_only
 		// candidates beside the traversed edge.
 		resolved := len(targets.nodes) > 0
-		if methods == nil {
-			index()
-		}
-		var out []graphNode
-		seen := make(map[graphNode]bool)
-		for _, cb := range callbacks {
-			for _, node := range methods[cb.name] {
-				if seen[node] || !goParamCountMatches(functionsByNode[node], cb.params) {
-					continue
-				}
-				seen[node] = true
-				out = append(out, node)
-			}
-		}
-		if len(out) == 0 {
+		h := hubFor(goStdlibPackage(e.target), callbacks)
+		if h.empty {
 			return targets
 		}
+		hubSlice := []graphNode{h.hub}
 		if resolved {
-			targets.alsoNameOnly = out
+			targets.alsoNameOnly = hubSlice
 			return targets
 		}
-		return edgeTargets{nodes: out, nameOnly: true}
+		return edgeTargets{nodes: hubSlice, nameOnly: true, candidateComponents: h.comps}
 	}
 }
 
