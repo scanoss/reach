@@ -545,6 +545,8 @@ type FunctionCall struct {
 	// builder indexes it as an exact edge only when Callee names a declared
 	// function, and expands no dispatch from it.
 	Reference bool
+	// cTableReference marks inferred references through a file-scope table.
+	cTableReference bool
 	// goConversion is, on a Go reference, the operation of the one-argument
 	// call that holds the function value, written as a function key would be
 	// (`pkg.DecodeFunc` for `gopacket.DecodeFunc(decodeARP)`). When it names

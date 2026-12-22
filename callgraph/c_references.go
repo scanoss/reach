@@ -54,7 +54,9 @@ func cValueReferences(fn, body *sitter.Node, src []byte, filePath, packagePath s
 		if n.Type() == cNodeIdentifier {
 			if name := n.Content(src); !locals[name] {
 				for _, held := range tables.functions(name) {
-					out = appendCallbackReference(out, cReference(n, held, filePath, packagePath, staticFunctions))
+					ref := cReference(n, held, filePath, packagePath, staticFunctions)
+					ref.cTableReference = true
+					out = appendCallbackReference(out, ref)
 				}
 			}
 		}
