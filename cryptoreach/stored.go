@@ -96,8 +96,8 @@ func DecodeStoredReport(payload []byte, schemaColumn string) (StoredFindings, er
 		for _, asset := range file.CryptographicAssets {
 			asset.PQC = pqc.Current(asset.PQC, asset.Metadata)
 			asset.Classical = pqc.CurrentClassical(asset.Classical, asset.Metadata)
-			// Served blocks keep their pre-1.12 bytes for code: only a file
-			// finding names its origin.
+			// A served asset names its origin only when it is a file: absent
+			// means code, as served blocks have always been.
 			if asset.Origin == findingschema.OriginCode {
 				asset.Origin = ""
 			}
