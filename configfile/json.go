@@ -29,6 +29,10 @@ func parseJSON(data []byte) ([]Entry, error) {
 	return w.out, nil
 }
 
+// maxNesting bounds how deep a value or block may sit: no configuration
+// nests this far, and each entry copies its whole path.
+const maxNesting = 64
+
 type jsonWalker struct {
 	data  []byte
 	dec   *json.Decoder
@@ -64,6 +68,9 @@ func (w *jsonWalker) value(path []string, keyAt int) error {
 	}
 	switch t := tok.(type) {
 	case json.Delim:
+		if len(path) >= maxNesting {
+			return errors.New("json: nested too deep")
+		}
 		if t == '{' {
 			w.emit(path, keyAt, at, ValueTypeObject, "")
 		} else {

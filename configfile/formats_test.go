@@ -237,3 +237,26 @@ func TestNginxRefusesWhatNginxWould(t *testing.T) {
 		t.Errorf("last entry %v %q", last.Path, last.Value)
 	}
 }
+
+// Deep nesting is refused: each entry copies its path, so it would grow
+// quadratically with the file.
+func TestDeepNestingIsRefused(t *testing.T) {
+	for format, body := range map[string]string{
+		FormatJSON:  strings.Repeat("[", 5000) + strings.Repeat("]", 5000),
+		FormatNginx: strings.Repeat("a {", 5000) + "b c;" + strings.Repeat("}", 5000),
+	} {
+		if entries, err := Parse(format, "x", []byte(body)); err == nil {
+			t.Errorf("%s: read %d entries, want an error", format, len(entries))
+		}
+	}
+	if _, err := Parse(FormatJSON, "x", []byte(strings.Repeat("[", 60)+strings.Repeat("]", 60))); err != nil {
+		t.Errorf("60 levels: %v", err)
+	}
+}
+
+func TestNginxDirectiveWithoutArgumentsSitsAtItsName(t *testing.T) {
+	entries := mustParse(t, FormatNginx, "x.conf", []byte("location /a {\n  internal;\n}\n"))
+	if e := entries[len(entries)-1]; e.Line != 2 || e.Column != 3 {
+		t.Errorf("internal at %d:%d, want 2:3", e.Line, e.Column)
+	}
+}
