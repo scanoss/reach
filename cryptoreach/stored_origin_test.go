@@ -9,25 +9,29 @@ import (
 	"testing"
 )
 
-// A served code finding keeps its pre-1.12 bytes; a file finding names its origin.
-func TestServedFindingsNameOnlyFileOrigins(t *testing.T) {
-	const findings = `{"version":"1.12","findings":[{"file_path":"a.go","language":"go","cryptographic_assets":[
-		{"finding_id":"c","match":"md5.New()","source":"direct","start_line":3,"end_line":3,"origin":"code",
-		 "metadata":{"assetType":"algorithm","algorithmName":"MD5"}},
-		{"finding_id":"f","match":"ssl_protocols TLSv1.2;","source":"direct","start_line":4,"end_line":4,"origin":"file",
-		 "config_entry":{"format":"nginx","path":["http","ssl_protocols"],"offset":66},
-		 "metadata":{"assetType":"protocol","protocolType":"tls","protocolVersion":"1.2"}}]}]}`
+// Served blocks describe code: origin and config_entry are never served, and
+// a finding read from a file is left out rather than served as code.
+func TestServedFindingsLeaveFileFindingsOut(t *testing.T) {
+	const findings = `{"version":"1.12","findings":[
+		{"file_path":"a.go","language":"go","cryptographic_assets":[
+			{"finding_id":"c","match":"md5.New()","source":"direct","start_line":3,"end_line":3,"origin":"code",
+			 "metadata":{"assetType":"algorithm","algorithmName":"MD5"}},
+			{"finding_id":"f","match":"ssl_protocols TLSv1.2;","source":"direct","start_line":4,"end_line":4,"origin":"file",
+			 "config_entry":{"format":"nginx","path":["ssl_protocols"],"offset":0},
+			 "metadata":{"assetType":"protocol","protocolType":"tls","protocolVersion":"1.2"}}]},
+		{"file_path":"certs/server.der","language":"config","cryptographic_assets":[
+			{"finding_id":"d","match":"der certificate","source":"direct","origin":"file",
+			 "config_entry":{"format":"der","path":["certificate","fingerprintSHA256"],"offset":0},
+			 "metadata":{"assetType":"certificate"}}]}]}`
 	stored, err := DecodeStoredReport([]byte(findings), "")
 	if err != nil {
 		t.Fatalf("DecodeStoredReport: %v", err)
 	}
-	assets := stored.Findings[0].CryptographicAssets
-	code, _ := json.Marshal(assets[0])
-	if strings.Contains(string(code), `"origin"`) || !strings.Contains(string(code), `"start_line":3`) {
-		t.Errorf("code asset served as %s", code)
+	if len(stored.Findings) != 1 || stored.Count != 1 || len(stored.Findings[0].CryptographicAssets) != 1 {
+		t.Fatalf("served %d files, %d assets; want the code asset only", len(stored.Findings), stored.Count)
 	}
-	file, _ := json.Marshal(assets[1])
-	if !strings.Contains(string(file), `"origin":"file"`) || !strings.Contains(string(file), `"config_entry"`) {
-		t.Errorf("file asset served as %s", file)
+	data, _ := json.Marshal(stored.Findings[0].CryptographicAssets[0])
+	if strings.Contains(string(data), `"origin"`) || strings.Contains(string(data), "config_entry") || !strings.Contains(string(data), `"start_line":3`) {
+		t.Errorf("code asset served as %s", data)
 	}
 }
