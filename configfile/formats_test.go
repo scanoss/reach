@@ -50,7 +50,6 @@ func TestUTF8BOMIsSkippedInEveryTextFormat(t *testing.T) {
 		FormatApache:     "SSLProtocol TLSv1.3\n",
 		FormatOpenSSL:    "MinProtocol = TLSv1.3\n",
 		FormatPostgreSQL: "ssl_min_protocol_version = 'TLSv1.3'\n",
-		FormatProperties: "tls.protocol=TLSv1.3\n",
 		FormatJSON:       `{"tls": "TLSv1.3"}`,
 	} {
 		plain := mustParse(t, format, "f", []byte(src))
@@ -84,29 +83,6 @@ ssl.conf:5:23 VirtualHost/IfModule/SSLOpenSSLConfCmd=Curves X25519:prime256v1
 ssl.conf:9:3 SSLHonorCipherOrder=on
 `)
 }
-
-func TestPropertiesSyntax(t *testing.T) {
-	got := mustParse(t, FormatProperties, "java.security", []byte(propsSrc))
-	check(t, got, propsWant)
-	if e := got[0]; propsSrc[e.Offset:e.Offset+5] != "SSLv3" {
-		t.Errorf("offset %d", e.Offset)
-	}
-}
-
-const propsSrc = `# comment
-! also a comment
-jdk.tls.disabledAlgorithms=SSLv3, TLSv1, RC4, \
-    DES, MD5withRSA
-jdk.certpath.disabledAlgorithms : MD2, MD5
-security.provider.1 SUN
-key\ with\ spaces = caf\u00e9
-`
-
-const propsWant = `java.security:3:28 jdk.tls.disabledAlgorithms=SSLv3, TLSv1, RC4, DES, MD5withRSA
-java.security:5:35 jdk.certpath.disabledAlgorithms=MD2, MD5
-java.security:6:21 security.provider.1=SUN
-java.security:7:21 key with spaces=café
-`
 
 // showJSON renders value type, key position and value position of entries.
 func showJSON(entries []Entry) string {
@@ -198,7 +174,6 @@ func TestKeyPositionOfTextFormats(t *testing.T) {
 		{FormatPostgreSQL, "  ssl_groups = 'X25519'\n", "1:3 1:17"},
 		{FormatNginx, "http {\n  ssl_protocols\n    TLSv1.3;\n}\n", "2:3 3:5"},
 		{FormatApache, "<V>\n  SSLProtocol TLSv1.3\n</V>\n", "2:3 2:15"},
-		{FormatProperties, "  a.b = c\n", "1:3 1:9"},
 	} {
 		e := mustParse(t, c.format, "f", []byte(c.src))[0]
 		if got := itoa(e.KeyLine) + ":" + itoa(e.KeyColumn) + " " + itoa(e.Line) + ":" + itoa(e.Column); got != c.want {

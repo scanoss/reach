@@ -155,7 +155,23 @@ func certificateEntries(der []byte, pos Entry) []Entry {
 	if s := selfSigned(der); s != "" {
 		out = append(out, e("selfSigned", s))
 	}
+	if ca := basicConstraintsCA(der); ca != "" {
+		out = append(out, e("basicConstraintsCA", ca))
+	}
 	return out
+}
+
+// basicConstraintsCA is the cA flag of the basicConstraints extension: "true",
+// "false", or "" when the certificate has none or Go cannot parse it.
+func basicConstraintsCA(der []byte) string {
+	c, err := x509.ParseCertificate(der)
+	if err != nil || !c.BasicConstraintsValid {
+		return ""
+	}
+	if c.IsCA {
+		return "true"
+	}
+	return "false"
 }
 
 // parametersOID returns an AlgorithmIdentifier's parameters when they are a

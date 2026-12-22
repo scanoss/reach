@@ -245,3 +245,22 @@ func TestCryptographicAssetClassicalWireShape(t *testing.T) {
 		t.Errorf("an asset without an assessment wrote one: %s", data)
 	}
 }
+
+// A code asset always serializes its origin and its lines.
+func TestCodeAssetKeepsOriginAndLines(t *testing.T) {
+	data, err := json.Marshal(schema.CryptographicAsset{StartLine: 5, EndLine: 6, Origin: schema.OriginCode})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"start_line":5`, `"end_line":6`, `"origin":"code"`} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("%s lacks %s", data, want)
+		}
+	}
+	if strings.Contains(string(data), "config_entry") {
+		t.Errorf("%s carries config_entry", data)
+	}
+	if got := schema.Origins(); !reflect.DeepEqual(got, []string{"code", "file"}) {
+		t.Errorf("Origins() = %v", got)
+	}
+}

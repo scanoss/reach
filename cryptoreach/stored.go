@@ -9,6 +9,7 @@ import (
 	"fmt"
 
 	"github.com/scanoss/reach/cryptoreach/pqc"
+	findingschema "github.com/scanoss/reach/cryptoreach/schema"
 )
 
 // A component's stored findings report is the crypto-finder report scanning
@@ -95,6 +96,11 @@ func DecodeStoredReport(payload []byte, schemaColumn string) (StoredFindings, er
 		for _, asset := range file.CryptographicAssets {
 			asset.PQC = pqc.Current(asset.PQC, asset.Metadata)
 			asset.Classical = pqc.CurrentClassical(asset.Classical, asset.Metadata)
+			// Served blocks keep their pre-1.12 bytes for code: only a file
+			// finding names its origin.
+			if asset.Origin == findingschema.OriginCode {
+				asset.Origin = ""
+			}
 			if asset.Source == storedSourceDependency {
 				asset.Source = SourceIndirect
 			}

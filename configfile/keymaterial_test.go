@@ -367,3 +367,37 @@ func TestBlockAfterABrokenOneKeepsItsOwnLine(t *testing.T) {
 		}
 	}
 }
+
+func TestBasicConstraintsCAIsReported(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert := func(ca *bool) []byte {
+		tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "root"},
+			NotBefore: time.Now(), NotAfter: time.Now().Add(time.Hour)}
+		if ca != nil {
+			tmpl.BasicConstraintsValid, tmpl.IsCA = true, *ca
+		}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return der
+	}
+	yes, no := true, false
+	for _, c := range []struct {
+		der  []byte
+		want string
+	}{{cert(&yes), "true"}, {cert(&no), "false"}, {cert(nil), ""}} {
+		got := ""
+		for _, e := range mustParse(t, FormatDER, "c.der", c.der) {
+			if e.Path[len(e.Path)-1] == "basicConstraintsCA" {
+				got = e.Value
+			}
+		}
+		if got != c.want {
+			t.Errorf("basicConstraintsCA = %q, want %q", got, c.want)
+		}
+	}
+}

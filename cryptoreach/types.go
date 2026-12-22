@@ -181,9 +181,9 @@ type CryptographicAssetDTO struct {
 	Match     string `json:"match"`
 	Source    string `json:"source"`
 	PURL      string `json:"purl,omitempty"`
-	StartLine int    `json:"start_line,omitempty"` // absent only for a binary file
+	StartLine int    `json:"start_line,omitempty"` // absent only for a line-less file asset
 	EndLine   int    `json:"end_line,omitempty"`
-	// Origin and ConfigEntry say a finding comes from a file, not code.
+	// Origin and ConfigEntry are set only for a finding read from a file.
 	Origin              string              `json:"origin,omitempty"`
 	ConfigEntry         *schema.ConfigEntry `json:"config_entry,omitempty"`
 	Metadata            json.RawMessage     `json:"metadata"`

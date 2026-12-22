@@ -27,7 +27,6 @@ const (
 	FormatPostgreSQL = "postgresql-conf"
 	FormatNginx      = "nginx"
 	FormatApache     = "apache"
-	FormatProperties = "properties"
 	FormatJSON       = "json" // JSON with comments and trailing commas (JSONC) too
 	FormatPEM        = "pem"
 	FormatDER        = "der"
@@ -285,8 +284,6 @@ func Parse(format, rel string, data []byte) ([]Entry, error) {
 		}
 	case FormatApache:
 		out = parseApache(data)
-	case FormatProperties:
-		out = parseProperties(data)
 	case FormatJSON:
 		out, err = parseJSON(data)
 		if err != nil {
