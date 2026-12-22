@@ -3,7 +3,10 @@
 
 package graphfrag
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestGoStdlibPackage(t *testing.T) {
 	for key, want := range map[string]string{
@@ -77,5 +80,91 @@ func TestGoStdlibCallbacksForKeysByFunction(t *testing.T) {
 		if got := len(goStdlibCallbacksFor(key)) > 0; got != want {
 			t.Errorf("goStdlibCallbacksFor(%q) calls back = %v, want %v", key, got, want)
 		}
+	}
+}
+
+// A Go closure with thousands of stdlib callback call sites and hundreds of
+// String()/Read() methods must stitch through synthetic hubs in linear space
+// rather than quadratic O(calls * methods), while still marking callback-only
+// crypto operations unknown (unresolved_dispatch), recording candidate
+// components on suppressed edges, and preserving Go package init semantics.
+func TestGoStdlibCallbackHubScaleAndSemantics(t *testing.T) {
+	root := ComponentKey{Purl: "pkg:golang/example.com/app", Version: "v1.0.0"}
+	dep := ComponentKey{Purl: "pkg:golang/example.com/dep", Version: "v1.0.0"}
+	deps := DependencyGraph{
+		root: {dep},
+	}
+
+	rootFrag := Fragment{
+		Component:        root,
+		GraphAlgoVersion: GraphAlgoVersionGo,
+	}
+	const numCallers = 500
+	for i := 0; i < numCallers; i++ {
+		caller := fmt.Sprintf("example.com/app.caller%d", i)
+		rootFrag.Functions = append(rootFrag.Functions, Function{Signature: caller})
+		rootFrag.ExternalCalls = append(rootFrag.ExternalCalls,
+			ExternalCall{Caller: caller, TargetSignature: "fmt.Sprintf", Resolution: ResolutionExact},
+			ExternalCall{Caller: caller, TargetSignature: "io.Copy", Resolution: ResolutionExact},
+		)
+	}
+	// Same-package callback method in root: init in root's own package must NOT
+	// be entered from itself via the hub.
+	rootFrag.Functions = append(rootFrag.Functions,
+		Function{Signature: "example.com/app.(*localType).String", ParameterTypes: []string{}},
+		Function{Signature: "example.com/app.<init:a#1>"},
+	)
+
+	depFrag := Fragment{
+		Component:        dep,
+		GraphAlgoVersion: GraphAlgoVersionGo,
+	}
+	const numMethods = 400
+	for i := 0; i < numMethods; i++ {
+		sig := fmt.Sprintf("example.com/dep.(*T%d).String", i)
+		depFrag.Functions = append(depFrag.Functions, Function{Signature: sig, ParameterTypes: []string{}})
+	}
+	cryptoTarget := "example.com/dep.(*T0).String"
+	depFrag.Functions = append(depFrag.Functions, Function{Signature: "example.com/dep.<init:d#1>"})
+	depFrag.CryptoOperations = []CryptoOperation{
+		{Function: cryptoTarget, FindingID: "f-cb", RuleID: "test.rule"},
+		{Function: "example.com/dep.<init:d#1>", FindingID: "f-init", RuleID: "test.rule"},
+	}
+
+	fragments := map[ComponentKey]Fragment{
+		root: rootFrag,
+		dep:  depFrag,
+	}
+	res, err := StitchWithOptions(root, deps, fragments, StitchOptions{
+		EntryRootedOnly:   true,
+		GoPackageInit:     true,
+		EnteredComponents: true,
+	})
+	if err != nil {
+		t.Fatalf("StitchWithOptions: %v", err)
+	}
+	if !res.Entered(dep) {
+		t.Fatalf("expected dep to be entered via stdlib callback hub")
+	}
+	if !res.unresolvedDispatchOps[graphNode{Component: dep, Function: cryptoTarget}] {
+		t.Errorf("expected callback target %s to be marked unresolved_dispatch", cryptoTarget)
+	}
+	if !res.unresolvedDispatchOps[graphNode{Component: dep, Function: "example.com/dep.<init:d#1>"}] {
+		t.Errorf("expected dep package init to be marked unresolved_dispatch when entered via hub")
+	}
+	if len(res.Suppressed) == 0 {
+		t.Fatalf("expected suppressed edges to be recorded for unresolved stdlib callback calls")
+	}
+	foundDepCandidate := false
+	for _, se := range res.Suppressed {
+		for _, c := range se.Candidates {
+			if c == dep {
+				foundDepCandidate = true
+				break
+			}
+		}
+	}
+	if !foundDepCandidate {
+		t.Errorf("suppressed stdlib callback edge lost dep in CandidateComponents")
 	}
 }

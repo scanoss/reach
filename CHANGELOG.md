@@ -11,6 +11,10 @@ pull requests.
 
 - Python graph builders can link statically registered CPython extension methods to native functions and local callbacks with AddCPythonExtensions. Python graph algorithm advances to graph-algo-py-51.
 
+### Fixed
+
+- Route Go standard library callback `name_only` candidates through per-(component, stdlib package) hubs in `graphfrag` stitching, avoiding quadratic memory and CPU blowups on large Go dependency closures while preserving reachability, package-init, entered-component, and suppressed-edge semantics.
+
 ## [0.83.0] - 2026-12-21
 
 ### Added
