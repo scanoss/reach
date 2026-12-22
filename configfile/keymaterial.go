@@ -6,17 +6,12 @@ package configfile
 import (
 	"bytes"
 	"crypto"
-	"crypto/ecdsa"
-	_ "crypto/md5" // registers the hash legacy self-signatures use
-	"crypto/rsa"
-	_ "crypto/sha1" // registers the hash legacy self-signatures use
 	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
 	"encoding/hex"
 	"encoding/pem"
-	"errors"
 	"math/big"
 	"strconv"
 	"strings"
@@ -152,9 +147,6 @@ func certificateEntries(der []byte, pos Entry) []Entry {
 		out = append(out, e("publicKeyParametersOID", oid))
 	}
 	out = append(out, e("subjectPublicKeyInfo", hex.EncodeToString(t.SubjectKey.Raw)))
-	if s := selfSigned(der); s != "" {
-		out = append(out, e("selfSigned", s))
-	}
 	if ca := basicConstraintsCA(der); ca != "" {
 		out = append(out, e("basicConstraintsCA", ca))
 	}
@@ -182,55 +174,6 @@ func parametersOID(a pkix.AlgorithmIdentifier) string {
 		return ""
 	}
 	return oid.String()
-}
-
-// selfSigned says whether the certificate's signature verifies with its own
-// public key: "true", "false", or "" when Go cannot tell.
-func selfSigned(der []byte) string {
-	c, err := x509.ParseCertificate(der)
-	if err != nil {
-		return ""
-	}
-	err = c.CheckSignature(c.SignatureAlgorithm, c.RawTBSCertificate, c.Signature)
-	var insecure x509.InsecureAlgorithmError
-	if errors.As(err, &insecure) {
-		err = checkLegacySignature(c)
-	}
-	switch {
-	case err == nil:
-		return "true"
-	case errors.Is(err, x509.ErrUnsupportedAlgorithm):
-		return ""
-	}
-	return "false"
-}
-
-// checkLegacySignature verifies the SHA-1 and MD5 signatures CheckSignature
-// refuses: old self-signed certificates still use them.
-func checkLegacySignature(c *x509.Certificate) error {
-	var h crypto.Hash
-	switch c.SignatureAlgorithm {
-	case x509.SHA1WithRSA, x509.ECDSAWithSHA1:
-		h = crypto.SHA1
-	case x509.MD5WithRSA:
-		h = crypto.MD5
-	default:
-		return x509.ErrUnsupportedAlgorithm
-	}
-	d := h.New()
-	d.Write(c.RawTBSCertificate)
-	sum := d.Sum(nil)
-	switch pub := c.PublicKey.(type) {
-	case *rsa.PublicKey:
-		if c.SignatureAlgorithm != x509.ECDSAWithSHA1 {
-			return rsa.VerifyPKCS1v15(pub, h, sum, c.Signature)
-		}
-	case *ecdsa.PublicKey:
-		if c.SignatureAlgorithm == x509.ECDSAWithSHA1 && ecdsa.VerifyASN1(pub, sum, c.Signature) {
-			return nil
-		}
-	}
-	return errors.New("signature does not verify")
 }
 
 func dn(raw []byte) string {

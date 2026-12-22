@@ -4,13 +4,10 @@
 package configfile
 
 import (
-	"bytes"
-	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/sha1"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
@@ -105,12 +102,12 @@ func TestCertificatesYieldOIDsNotNames(t *testing.T) {
 	}{
 		{"rsa", selfSignedCert(t, rsaKey, &rsaKey.PublicKey), map[string]string{
 			"certificate.signatureAlgorithmOID": "1.2.840.113549.1.1.11", "certificate.publicKeyAlgorithmOID": "1.2.840.113549.1.1.1",
-			"certificate.publicKeyParametersOID": "", "certificate.selfSigned": "true",
-			"certificate.subject": "CN=svc.example", "certificate.notAfter": "2027-01-01T00:00:00Z", "certificate.serialNumber": "2a",
+			"certificate.publicKeyParametersOID": "",
+			"certificate.subject":                "CN=svc.example", "certificate.notAfter": "2027-01-01T00:00:00Z", "certificate.serialNumber": "2a",
 		}},
 		{"brainpool, unknown to Go", handmade(t, asn1.ObjectIdentifier{1, 2, 840, 10045, 4, 3, 2}, asn1.ObjectIdentifier{1, 2, 840, 10045, 2, 1}, asn1.ObjectIdentifier{1, 3, 36, 3, 3, 2, 8, 1, 1, 7}), map[string]string{
 			"certificate.signatureAlgorithmOID": "1.2.840.10045.4.3.2", "certificate.publicKeyAlgorithmOID": "1.2.840.10045.2.1",
-			"certificate.publicKeyParametersOID": "1.3.36.3.3.2.8.1.1.7", "certificate.selfSigned": "",
+			"certificate.publicKeyParametersOID": "1.3.36.3.3.2.8.1.1.7",
 		}},
 		{"ML-DSA-65", handmade(t, asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 18}, asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 3, 18}, nil), map[string]string{
 			"certificate.signatureAlgorithmOID": "2.16.840.1.101.3.4.3.18", "certificate.publicKeyAlgorithmOID": "2.16.840.1.101.3.4.3.18",
@@ -134,65 +131,16 @@ func TestCertificatesYieldOIDsNotNames(t *testing.T) {
 	}
 }
 
-func TestSelfSignedOnlyWhenItsOwnKeyVerifies(t *testing.T) {
+// reach reports structure only: whether a signature verifies is not its call.
+func TestCertificatesCarryNoSignatureCheck(t *testing.T) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := rsa.GenerateKey(rand.Reader, 2048)
-	if err != nil {
-		t.Fatal(err)
+	got := fields(mustParse(t, FormatDER, "c.der", selfSignedCert(t, key, &key.PublicKey)))
+	if _, ok := got["certificate.selfSigned"]; ok {
+		t.Errorf("certificate carries selfSigned = %q", got["certificate.selfSigned"])
 	}
-	legacy, err := rsa.GenerateKey(rand.Reader, 1024)
-	if err != nil {
-		t.Fatal(err)
-	}
-	selfIssued := selfSignedCert(t, other, &key.PublicKey) // subject == issuer, another key signs
-	legacyCert := legacySHA1Cert(t, legacy)
-	for name, c := range map[string]struct {
-		der  []byte
-		want string
-	}{"own key": {selfSignedCert(t, key, &key.PublicKey), "true"}, "self-issued, other key": {selfIssued, "false"}, "SHA-1": {legacyCert, "true"}} {
-		got := fields(mustParse(t, FormatDER, "c.der", c.der))
-		if got["certificate.subject"] != got["certificate.issuer"] || got["certificate.selfSigned"] != c.want {
-			t.Errorf("%s: selfSigned = %q, want %q (subject %q, issuer %q)", name, got["certificate.selfSigned"], c.want, got["certificate.subject"], got["certificate.issuer"])
-		}
-	}
-}
-
-// legacySHA1Cert re-signs a certificate with SHA-1, which x509 no longer
-// creates; both algorithm identifiers encode to the same length.
-func legacySHA1Cert(t *testing.T, key *rsa.PrivateKey) []byte {
-	t.Helper()
-	var raw struct {
-		TBS    asn1.RawValue
-		SigAlg pkix.AlgorithmIdentifier
-		Sig    asn1.BitString
-	}
-	if _, err := asn1.Unmarshal(selfSignedCert(t, key, &key.PublicKey), &raw); err != nil {
-		t.Fatal(err)
-	}
-	sha1RSA := pkix.AlgorithmIdentifier{Algorithm: asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 1, 5}, Parameters: asn1.NullRawValue}
-	tbs := bytes.Replace(raw.TBS.FullBytes, mustMarshal(t, raw.SigAlg), mustMarshal(t, sha1RSA), 1)
-	sum := sha1.Sum(tbs)
-	sig, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA1, sum[:])
-	if err != nil {
-		t.Fatal(err)
-	}
-	return mustMarshal(t, struct {
-		TBS    asn1.RawValue
-		SigAlg pkix.AlgorithmIdentifier
-		Sig    asn1.BitString
-	}{asn1.RawValue{FullBytes: tbs}, sha1RSA, asn1.BitString{Bytes: sig, BitLength: 8 * len(sig)}})
-}
-
-func mustMarshal(t *testing.T, v any) []byte {
-	t.Helper()
-	b, err := asn1.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return b
 }
 
 func TestPEMBlocksAnywhereAndDERByContent(t *testing.T) {
