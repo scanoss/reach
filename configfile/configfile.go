@@ -65,7 +65,7 @@ const (
 
 // Pattern maps the files a glob matches to a format. The first pattern that
 // matches a file decides; an empty Format leaves the file out. With Sniff set,
-// the pattern decides only for a text file up to SniffBytes that contains
+// the pattern decides only for a text file up to 64 KiB that contains
 // Sniff; otherwise the next matching pattern is tried.
 type Pattern struct {
 	Glob   string // slash glob on the relative path; ** matches any directories
@@ -82,24 +82,21 @@ type Warning struct {
 // Options tune Scan.
 type Options struct {
 	Patterns []Pattern
-	// FormatOf decides for files no pattern matches; nil reads none of them.
-	FormatOf func(rel string) string
 	Skip     skip.SkipMatcher // paths to leave out, as the code scan does
-	MaxBytes int64            // largest file read; 0 means DefaultMaxBytes
+	MaxBytes int64            // largest file read; 0 means 4 MiB
 }
 
-// DefaultMaxBytes is the largest file Scan reads by default.
-const DefaultMaxBytes = 4 << 20
-
-// SniffBytes is the largest file read to look for Pattern.Sniff.
-const SniffBytes = 64 << 10
+const (
+	defaultMaxBytes = 4 << 20  // largest file Scan reads by default
+	sniffBytes      = 64 << 10 // largest file read to look for Pattern.Sniff
+)
 
 // Scan walks root and returns the entries of every file opts selects, in path
 // order. A file it cannot read is reported as a warning, never an error.
 func Scan(root string, opts Options) ([]Entry, []Warning, error) {
 	maxBytes := opts.MaxBytes
 	if maxBytes <= 0 {
-		maxBytes = DefaultMaxBytes
+		maxBytes = defaultMaxBytes
 	}
 	info, err := os.Stat(root)
 	if err != nil {
@@ -188,7 +185,7 @@ func (o Options) choose(p, rel string, size, maxBytes int64) (string, []byte, st
 			reason := load()
 			return pat.Format, data, reason
 		}
-		if size > SniffBytes {
+		if size > sniffBytes {
 			continue
 		}
 		if reason := load(); reason != "" {
@@ -196,12 +193,6 @@ func (o Options) choose(p, rel string, size, maxBytes int64) (string, []byte, st
 		}
 		if looksLikeText(data) && bytes.Contains(data, []byte(pat.Sniff)) {
 			return pat.Format, data, ""
-		}
-	}
-	if o.FormatOf != nil {
-		if format := o.FormatOf(rel); format != "" {
-			reason := load()
-			return format, data, reason
 		}
 	}
 	return "", nil, ""

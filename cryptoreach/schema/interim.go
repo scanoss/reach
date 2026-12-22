@@ -114,7 +114,7 @@ type Finding struct {
 // CryptographicAsset represents a single detected cryptographic element.
 type CryptographicAsset struct {
 	// StartLine is the first line number where the asset was detected. Code
-	// assets always carry it; a file asset may omit it (a binary file, v1.12+).
+	// assets always carry it; a file asset may omit it (v1.12+).
 	StartLine int `json:"start_line,omitempty"`
 
 	// EndLine is the last line number where the asset was detected.

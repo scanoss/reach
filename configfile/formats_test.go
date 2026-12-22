@@ -201,20 +201,6 @@ func TestGlobs(t *testing.T) {
 	}
 }
 
-func TestFormatOfDecidesWhenNoPatternMatches(t *testing.T) {
-	dir := t.TempDir()
-	write(t, dir, "conf/app.cfg", "Groups = X25519\n")
-	write(t, dir, "conf/skip.cfg", "Groups = P-256\n")
-	entries, _, err := Scan(dir, Options{
-		Patterns: []Pattern{{Glob: "**/skip.cfg"}},
-		FormatOf: func(rel string) string { return FormatOpenSSL },
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	check(t, entries, "conf/app.cfg:1:10 Groups=X25519\n")
-}
-
 func TestNginxRefusesWhatNginxWould(t *testing.T) {
 	for name, body := range map[string]string{
 		"json":      `{"ssl_protocols": "TLSv1"}`,
