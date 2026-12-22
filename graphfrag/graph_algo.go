@@ -161,7 +161,8 @@ import "strings"
 // graph-algo-py-48 records unambiguous factory returns for dispatch.
 // graph-algo-py-49 preserves bindings on parenthesized call results.
 // graph-algo-py-50 carries attribute aliases on external method calls.
-const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "50"
+// graph-algo-py-51 adds native paths from static CPython module registrations.
+const GraphAlgoVersionPython = pythonGraphAlgoPrefix + "51"
 
 // pythonGraphAlgoPrefix starts every Python graph algorithm id: a fragment
 // stamped with one is a Python graph.
