@@ -126,6 +126,29 @@ func TestAFormThatCannotTellIsUndecided(t *testing.T) {
 	}
 }
 
+// A namespace or class behind a macro parses as a function that holds the whole
+// file: it is not one, and the functions inside it are.
+func TestABlockBehindAMacroIsNotAFunction(t *testing.T) {
+	const body = "int read_header(int n) {\n\tint size = n * 2;\n\tif (size > 10) { return -1; }\n\treturn size + n;\n}\n"
+	for name, src := range map[string]string{
+		"namespace": "LIB_NAMESPACE_ENTER\n\nnamespace {\n" + body + "}\n\nLIB_NAMESPACE_EXIT\n",
+		"class":     "class LIB_EXPORT Reader : public Base {\n" + body + "};\n",
+	} {
+		fns, err := Functions("a.cpp", []byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(fns) != 1 || fns[0].Name != "read_header" {
+			t.Errorf("%s: functions %+v, want read_header", name, fns)
+		}
+	}
+	// A function a macro declares keeps its body.
+	fns, err := Functions("a.c", []byte("EXT_FUNCTION(read_header)\n{\n\tint size = 2;\n\tif (size > 10) { return -1; }\n\treturn size;\n}\n"))
+	if err != nil || len(fns) != 1 {
+		t.Errorf("macro function: %+v, %v", fns, err)
+	}
+}
+
 func TestCombine(t *testing.T) {
 	for _, tc := range []struct {
 		states []State

@@ -74,7 +74,7 @@ func Functions(name string, src []byte) ([]Function, error) {
 	var out []Function
 	var walk func(n *sitter.Node)
 	walk = func(n *sitter.Node) {
-		if g.functions[n.Type()] {
+		if g.functions[n.Type()] && !isBlock(n) {
 			if t := tokens(src[n.StartByte():n.EndByte()]); len(t) >= minTokens {
 				out = append(out, Function{Name: functionName(n, src), StartLine: int(n.StartPoint().Row) + 1, EndLine: int(n.EndPoint().Row) + 1, runs: runsOf(t)})
 			}
@@ -86,6 +86,15 @@ func Functions(name string, src []byte) ([]Function, error) {
 	}
 	walk(tree.RootNode())
 	return out, nil
+}
+
+// isBlock reports whether a C or C++ function_definition is another block that
+// the grammar took for one, because a macro stands where it expects a type:
+// EXPORT namespace x {...} or class EXPORT x {...}. What it declares is a bare
+// name, without parameters. The functions are inside it.
+func isBlock(n *sitter.Node) bool {
+	d := n.ChildByFieldName("declarator")
+	return d != nil && (d.Type() == "identifier" || d.Type() == "qualified_identifier")
 }
 
 // functionName is the last segment of a function's name, or "".
