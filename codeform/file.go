@@ -17,6 +17,8 @@ type File struct {
 	// ID is the advisory and Purl the package, as the card names them.
 	ID   string `json:"id"`
 	Purl string `json:"purl"`
+	// Aliases are the other ids of the advisory, so a reader needs no card.
+	Aliases []string `json:"aliases,omitempty"`
 	// FixCommits are the commits compiled, owner/repo@sha.
 	FixCommits []string `json:"fix_commits"`
 	// Forms is empty when None says why there is nothing to compare.
