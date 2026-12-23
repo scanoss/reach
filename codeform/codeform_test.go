@@ -221,3 +221,34 @@ func FuzzFunctions(f *testing.F) {
 		}
 	})
 }
+
+func TestReadFile(t *testing.T) {
+	good := File{Format: Format, ID: "CVE-2026-1", Purl: "pkg:github/acme/block", FixCommits: []string{"acme/block@abc"}, Forms: compile(t, "a.c", before, after)}
+	read := func(f File) error {
+		raw, err := json.Marshal(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = ReadFile(raw)
+		return err
+	}
+	if err := read(good); err != nil {
+		t.Fatal(err)
+	}
+	for name, change := range map[string]func(*File){
+		"other format":             func(f *File) { f.Format = "scanoss-forms/0" },
+		"no id":                    func(f *File) { f.ID = "" },
+		"no forms and no reason":   func(f *File) { f.Forms = nil },
+		"forms and a reason":       func(f *File) { f.None = "no_function" },
+		"a language it can't read": func(f *File) { f.Forms = []Form{{Function: "f", File: "a.py"}} },
+	} {
+		f := good
+		change(&f)
+		if read(f) == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+	if _, err := ReadFile([]byte("{")); err == nil {
+		t.Error("truncated JSON accepted")
+	}
+}
