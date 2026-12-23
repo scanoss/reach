@@ -7,14 +7,29 @@ pull requests.
 
 ## [Unreleased]
 
+## [0.85.0] - 2026-12-24
+
 ### Added
 
-- Python graph builders can link statically registered CPython extension methods to native functions and local callbacks with AddCPythonExtensions. Python graph algorithm advances to graph-algo-py-51.
+- New package `codeform`: tells whether a file holds a function as it was before a commit or as the commit left it. `Compile` keeps hashes of what tells the two bodies apart, never source; `Judge` and `Combine` answer old, new, mixed, undecided or absent. Reads C, C++ and Go.
+
+## [0.84.2] - 2026-12-23
 
 ### Fixed
 
 - Route high-fan-out `interface_dispatch` and `name_only` call-graph expansions through synthetic dispatch hubs (`O(callers + targets)` instead of `O(callers * targets)`), suppress virtual dispatch on Java 0-arity `static` method references (JLS §8.4.8.2), preload Java bytecode `TypeHierarchy` before caller indexing, index `fragbuild` parent lookups in `O(1)`, and avoid quadratic `ambiguous` surface duplication in `graphfrag` stitching.
+
+## [0.84.1] - 2026-12-22
+
+### Fixed
+
 - Route Go standard library callback `name_only` candidates through per-(component, stdlib package) hubs in `graphfrag` stitching, avoiding quadratic memory and CPU blowups on large Go dependency closures while preserving reachability, package-init, entered-component, and suppressed-edge semantics.
+
+## [0.84.0] - 2026-12-22
+
+### Added
+
+- Python graph builders can link statically registered CPython extension methods to native functions and local callbacks with AddCPythonExtensions. Python graph algorithm advances to graph-algo-py-51.
 
 ## [0.83.0] - 2026-12-21
 
