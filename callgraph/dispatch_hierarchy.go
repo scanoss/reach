@@ -67,6 +67,7 @@ type dispatchHierarchy struct {
 	declaredMethods map[string]map[string][]*FunctionDecl
 	recorded        map[string]bool
 	ancestors       map[string]map[string]bool
+	descendants     map[string]map[string]bool
 	complete        map[string]bool
 
 	// Go method sets, built on first use: owner key -> "name#arity" set.
@@ -76,11 +77,12 @@ type dispatchHierarchy struct {
 
 func newDispatchHierarchy(graph *CallGraph) *dispatchHierarchy {
 	h := &dispatchHierarchy{
-		parents:   make(map[string][]string),
-		recorded:  make(map[string]bool),
-		ancestors: make(map[string]map[string]bool),
-		complete:  make(map[string]bool),
-		graph:     graph,
+		parents:     make(map[string][]string),
+		recorded:    make(map[string]bool),
+		ancestors:   make(map[string]map[string]bool),
+		descendants: make(map[string]map[string]bool),
+		complete:    make(map[string]bool),
+		graph:       graph,
 
 		inheritedBy: make(map[string]map[string]bool),
 	}
@@ -521,6 +523,29 @@ func (h *dispatchHierarchy) ancestorSet(typeName string) map[string]bool {
 		frontier = next
 	}
 	h.ancestors[typeName] = set
+	return set
+}
+
+func (h *dispatchHierarchy) descendantSet(typeName string) map[string]bool {
+	if set, ok := h.descendants[typeName]; ok {
+		return set
+	}
+	set := make(map[string]bool)
+	frontier := []string{typeName}
+	for depth := 0; depth < hierarchyMaxDepth && len(frontier) > 0; depth++ {
+		var next []string
+		for _, current := range frontier {
+			for _, child := range h.children[current] {
+				if child == typeName || set[child] {
+					continue
+				}
+				set[child] = true
+				next = append(next, child)
+			}
+		}
+		frontier = next
+	}
+	h.descendants[typeName] = set
 	return set
 }
 

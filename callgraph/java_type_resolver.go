@@ -157,6 +157,19 @@ type javaResolverProgress struct {
 
 // ResolveTypes enriches the call graph with type information from Java bytecode.
 func (r *JavaBytecodeTypeResolver) ResolveTypes(graph *CallGraph, sourceRoots []PackageDir) error {
+	finish, err := r.PrepareTypes(graph, sourceRoots)
+	if err != nil || finish == nil {
+		return err
+	}
+	return finish(graph)
+}
+
+// PrepareTypes indexes bytecode JARs and the Java platform runtime, storing
+// TypeHierarchy and ExternalMethodSignatures into graph so buildCallerIndex
+// sees the complete hierarchy before expanding interface and abstract dispatch.
+// The returned closure completes declaration enrichment and call rewriting
+// after the caller index has been built, without re-reading any JARs.
+func (r *JavaBytecodeTypeResolver) PrepareTypes(graph *CallGraph, sourceRoots []PackageDir) (func(*CallGraph) error, error) {
 	resolveStart := time.Now()
 	tasks := r.collectJARTasks(sourceRoots)
 
@@ -168,7 +181,7 @@ func (r *JavaBytecodeTypeResolver) ResolveTypes(graph *CallGraph, sourceRoots []
 	var indexStats javaBytecodeIndexStats
 	if r.sharedIndex != nil {
 		if err := r.handlePlatformDiscoveryError(graph, platformMeta, platformSourceErr); err != nil {
-			return err
+			return nil, err
 		}
 		products, indexStats = r.sharedIndex.resolve(r, tasks, workers, platformSource, platformMeta)
 	} else {
@@ -176,7 +189,7 @@ func (r *JavaBytecodeTypeResolver) ResolveTypes(graph *CallGraph, sourceRoots []
 		var hierarchy map[string][]string
 		index, hierarchy, indexStats = r.buildIndexes(tasks, workers)
 		if err := r.handlePlatformDiscoveryError(graph, platformMeta, platformSourceErr); err != nil {
-			return err
+			return nil, err
 		}
 		r.mergePlatformIndex(index, hierarchy, platformSource, platformMeta)
 		products = buildJavaTypeProducts(index, hierarchy)
@@ -187,57 +200,59 @@ func (r *JavaBytecodeTypeResolver) ResolveTypes(graph *CallGraph, sourceRoots []
 	}
 
 	if products.methods == 0 {
-		return nil
+		return nil, nil
 	}
 
 	storeStart := time.Now()
 	storeJavaTypeProducts(graph, products)
 	storeDuration := time.Since(storeStart)
 
-	declarationEnrichmentStart := time.Now()
-	resolved := enrichJavaFunctionDeclarations(graph, products.lookup)
-	declarationEnrichmentDuration := time.Since(declarationEnrichmentStart)
+	return func(graph *CallGraph) error {
+		declarationEnrichmentStart := time.Now()
+		resolved := enrichJavaFunctionDeclarations(graph, products.lookup)
+		declarationEnrichmentDuration := time.Since(declarationEnrichmentStart)
 
-	callRewriteStart := time.Now()
-	callsResolved := rewriteJavaCallsFromIndex(graph, products.lookup)
-	callRewriteDuration := time.Since(callRewriteStart)
+		callRewriteStart := time.Now()
+		callsResolved := rewriteJavaCallsFromIndex(graph, products.lookup)
+		callRewriteDuration := time.Since(callRewriteStart)
 
-	log.Info().
-		Int("jars", indexStats.jars).
-		Int("cache_gets", indexStats.cacheGets).
-		Int("cache_hits", indexStats.cacheHits).
-		Int("cache_misses", indexStats.cacheMisses).
-		Int("cache_puts", indexStats.cachePuts).
-		Int("parsed_jars", indexStats.parseCount).
-		Int("indexed_jars", indexStats.buildIndexCount).
-		Dur("cache_get_duration", indexStats.cacheGetDuration).
-		Dur("cache_put_duration", indexStats.cachePutDuration).
-		Dur("parse_duration", indexStats.parseDuration).
-		Dur("build_index_duration", indexStats.buildIndexDuration).
-		Dur("merge_duration", indexStats.mergeDuration).
-		Dur("index_duration", indexStats.totalDuration).
-		Msg("Java bytecode indexing stats")
+		log.Info().
+			Int("jars", indexStats.jars).
+			Int("cache_gets", indexStats.cacheGets).
+			Int("cache_hits", indexStats.cacheHits).
+			Int("cache_misses", indexStats.cacheMisses).
+			Int("cache_puts", indexStats.cachePuts).
+			Int("parsed_jars", indexStats.parseCount).
+			Int("indexed_jars", indexStats.buildIndexCount).
+			Dur("cache_get_duration", indexStats.cacheGetDuration).
+			Dur("cache_put_duration", indexStats.cachePutDuration).
+			Dur("parse_duration", indexStats.parseDuration).
+			Dur("build_index_duration", indexStats.buildIndexDuration).
+			Dur("merge_duration", indexStats.mergeDuration).
+			Dur("index_duration", indexStats.totalDuration).
+			Msg("Java bytecode indexing stats")
 
-	log.Info().
-		Int("declarations_enriched", resolved).
-		Int("calls_resolved", callsResolved).
-		Int("methods_indexed", products.methods).
-		Bool("shared_index", r.sharedIndex != nil).
-		Str("shared_index_path", products.sharedPath).
-		Bool("platform_signatures_used", platformMeta.SignaturesUsed).
-		Str("platform_signature_source", platformMeta.SignatureSource).
-		Str("platform_runtime_version", platformMeta.RuntimeVersion).
-		Str("platform_unavailable_reason", platformMeta.UnavailableReason).
-		Dur("inheritance_duration", products.inheritanceDuration).
-		Dur("lookup_build_duration", products.lookupBuildDuration).
-		Dur("external_signature_build_duration", products.externalBuildDuration).
-		Dur("store_duration", storeDuration).
-		Dur("declaration_enrichment_duration", declarationEnrichmentDuration).
-		Dur("call_rewrite_duration", callRewriteDuration).
-		Dur("total_duration", time.Since(resolveStart)).
-		Msg("Java bytecode type resolution complete")
+		log.Info().
+			Int("declarations_enriched", resolved).
+			Int("calls_resolved", callsResolved).
+			Int("methods_indexed", products.methods).
+			Bool("shared_index", r.sharedIndex != nil).
+			Str("shared_index_path", products.sharedPath).
+			Bool("platform_signatures_used", platformMeta.SignaturesUsed).
+			Str("platform_signature_source", platformMeta.SignatureSource).
+			Str("platform_runtime_version", platformMeta.RuntimeVersion).
+			Str("platform_unavailable_reason", platformMeta.UnavailableReason).
+			Dur("inheritance_duration", products.inheritanceDuration).
+			Dur("lookup_build_duration", products.lookupBuildDuration).
+			Dur("external_signature_build_duration", products.externalBuildDuration).
+			Dur("store_duration", storeDuration).
+			Dur("declaration_enrichment_duration", declarationEnrichmentDuration).
+			Dur("call_rewrite_duration", callRewriteDuration).
+			Dur("total_duration", time.Since(resolveStart)).
+			Msg("Java bytecode type resolution complete")
 
-	return nil
+		return nil
+	}, nil
 }
 
 // javaTypeProducts is what bytecode type resolution hands a graph: the class

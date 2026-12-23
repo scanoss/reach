@@ -98,10 +98,7 @@ func pythonSimpleClass(s string) string {
 // root reaches over the traversed, ambiguous and kept name_only edges, to a
 // fixpoint. Edges of other ecosystems and candidates that are no method keep.
 func narrowPythonNameOnly(root ComponentKey, rootFragment Fragment, fragments map[ComponentKey]Fragment, inst pythonInstantiation, adjacency, ambiguous, nameOnly map[graphNode][]adjacencyEdge) map[graphNode][]adjacencyEdge {
-	seeds := make(map[graphNode]bool, len(rootFragment.Functions))
-	for i := range rootFragment.Functions {
-		seeds[graphNode{Component: root, Function: rootFragment.Functions[i].Signature}] = true
-	}
+	seeds := rootFunctionSeeds(root, rootFragment)
 	live := make(map[string]bool)
 	var mark func(string)
 	mark = func(c string) {

@@ -359,10 +359,7 @@ func ambiguousSymbolOnlyNodes(root ComponentKey, rootFragment Fragment, adjacenc
 			}
 		}
 	}
-	seeds := make(map[graphNode]bool, len(rootFragment.Functions))
-	for i := range rootFragment.Functions {
-		seeds[graphNode{Component: root, Function: rootFragment.Functions[i].Signature}] = true
-	}
+	seeds := rootFunctionSeeds(root, rootFragment)
 	withoutSymbols := forwardReachableSetOver(seeds, adjacency, others)
 	out := make(map[graphNode]bool)
 	for node := range ambiguousOnly {

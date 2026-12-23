@@ -152,6 +152,9 @@ func (t *Tracer) shouldStopAtUserBoundary(current traceBFSItem, userPackages map
 		return false
 	}
 	head := current.chain[0]
+	if IsSyntheticDispatchHub(head.Function) {
+		return false
+	}
 	return isUserPackage(head.Function.Package, userPackages, t.pkgSep)
 }
 

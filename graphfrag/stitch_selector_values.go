@@ -154,10 +154,7 @@ type selectorTracer struct {
 // stitch traverses, or only across interface calls with several
 // implementations (ambiguous).
 func selectorReach(root ComponentKey, rootFragment Fragment, adjacency, ambiguous map[graphNode][]adjacencyEdge) map[graphNode]int {
-	seeds := make(map[graphNode]bool, len(rootFragment.Functions))
-	for i := range rootFragment.Functions {
-		seeds[graphNode{Component: root, Function: rootFragment.Functions[i].Signature}] = true
-	}
+	seeds := rootFunctionSeeds(root, rootFragment)
 	reach := make(map[graphNode]int)
 	for node := range forwardReachableSetOver(seeds, adjacency, ambiguous) {
 		reach[node] = reachAmbiguous

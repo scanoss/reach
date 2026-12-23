@@ -87,6 +87,9 @@ func NewContext(in Input) Context {
 	if in.Graph != nil {
 		ctx.DeclsByMethod = make(map[string][]ContractDeclaration)
 		for _, fn := range in.Graph.Functions {
+			if callgraph.IsSyntheticDispatchHub(fn.ID) {
+				continue
+			}
 			for _, fqn := range ContractDeclKeys(&ctx, fn.ID) {
 				_, method := SplitFunctionName(fqn)
 				ctx.DeclsByMethod[method] = append(ctx.DeclsByMethod[method], ContractDeclaration{DeclFQN: fqn, Decl: fn})

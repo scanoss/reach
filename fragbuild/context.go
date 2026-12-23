@@ -52,6 +52,14 @@ type Context struct {
 	// jars indexes no bytecode, so without the source edges every fragment
 	// function would export empty CompatibleCanonicalSignatures. Built lazily by combinedTypeHierarchy.
 	CombinedHierarchy map[string][]string
+	// declsByOwnerMethod indexes declarations by "pkg.Type\x00method" for O(1)
+	// parent lookups in compatibleParentSignatures instead of scanning all
+	// DeclsByMethod[method] entries per ancestor. Built lazily.
+	declsByOwnerMethod map[string][]*callgraph.FunctionDecl
+	// ancestorsByOwner memoizes hierarchyAncestors per owner type.
+	ancestorsByOwner map[string][]string
+	// canonicalSigByDecl memoizes CanonicalSignature per parent FunctionDecl.
+	canonicalSigByDecl map[*callgraph.FunctionDecl]string
 	// Tracer is shared by every trace so the edge index it builds on first
 	// use is built once per export.
 	Tracer *callgraph.Tracer

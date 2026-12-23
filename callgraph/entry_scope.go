@@ -567,7 +567,7 @@ func hasManifest(dir string) bool {
 // userPackages is nil, is not dead: a consumer reading it as a root
 // over-approximates what runs.
 func (t *Tracer) DeadIfUncalled(decl *FunctionDecl, userPackages map[string]bool) bool {
-	if decl == nil {
+	if decl == nil || IsSyntheticDispatchHub(decl.ID) {
 		return false
 	}
 	scope := t.rootScopeFor(userPackages)
