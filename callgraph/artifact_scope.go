@@ -73,6 +73,28 @@ func (s *artifactScope) record(fn *FunctionDecl, artifact string) {
 	}
 }
 
+// singleArtifact reports whether every recorded type belongs to at most one
+// artifact (or no artifact map is active). Shared name_only dispatch hubs are
+// only enabled when singleArtifact() is true so cross-artifact isolation is
+// always preserved.
+func (s *artifactScope) singleArtifact() bool {
+	if s == nil {
+		return true
+	}
+	var only string
+	for _, a := range s.typeArtifact {
+		if a == "" {
+			continue
+		}
+		if only == "" {
+			only = a
+		} else if a != only {
+			return false
+		}
+	}
+	return true
+}
+
 // compilesAgainst reports whether code of user's artifact can name used:
 // the type user can extend, or call. Unknown artifacts allow it, which keeps
 // a graph built without artifact information as it was.

@@ -157,7 +157,7 @@ func reachedFromRoots(roots []graphNode, walk ...map[graphNode][]adjacencyEdge) 
 
 func reachesAny(reached map[graphNode]bool, patterns []string) bool {
 	for node := range reached {
-		if isGoStdlibCallbackHub(node) {
+		if isGoStdlibCallbackHub(node) || isSyntheticDispatchHubSignature(node.Function) {
 			continue
 		}
 		if matchesAnyPattern(patterns, node.Function) {

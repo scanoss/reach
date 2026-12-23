@@ -13,6 +13,7 @@ pull requests.
 
 ### Fixed
 
+- Route high-fan-out `interface_dispatch` and `name_only` call-graph expansions through synthetic dispatch hubs (`O(callers + targets)` instead of `O(callers * targets)`), suppress virtual dispatch on Java 0-arity `static` method references (JLS §8.4.8.2), preload Java bytecode `TypeHierarchy` before caller indexing, index `fragbuild` parent lookups in `O(1)`, and avoid quadratic `ambiguous` surface duplication in `graphfrag` stitching.
 - Route Go standard library callback `name_only` candidates through per-(component, stdlib package) hubs in `graphfrag` stitching, avoiding quadratic memory and CPU blowups on large Go dependency closures while preserving reachability, package-init, entered-component, and suppressed-edge semantics.
 
 ## [0.83.0] - 2026-12-21

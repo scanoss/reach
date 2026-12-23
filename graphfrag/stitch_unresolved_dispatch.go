@@ -12,6 +12,30 @@ package graphfrag
 // name_only edges too, and a finding with no chain, which never said why it
 // is unknown.
 
+import "strings"
+
+// isSyntheticDispatchHubSignature reports whether a fragment function
+// signature names a synthetic dispatch hub inserted by callgraph to bound
+// high-fan-out interface or abstract dispatch. Synthetic hubs are internal
+// relay nodes, never standalone root seeds or entry points.
+func isSyntheticDispatchHubSignature(sig string) bool {
+	return strings.Contains(sig, "(<dispatch>).") ||
+		strings.Contains(sig, ").<dispatch>:") ||
+		strings.HasPrefix(sig, "<dispatch>:")
+}
+
+func rootFunctionSeeds(root ComponentKey, rootFragment Fragment) map[graphNode]bool {
+	seeds := make(map[graphNode]bool, len(rootFragment.Functions))
+	for i := range rootFragment.Functions {
+		sig := rootFragment.Functions[i].Signature
+		if isSyntheticDispatchHubSignature(sig) {
+			continue
+		}
+		seeds[graphNode{Component: root, Function: sig}] = true
+	}
+	return seeds
+}
+
 // UnresolvedReasonDispatch is the unresolved_reason of a finding whose every
 // route crosses a name_only edge, the value the live export uses.
 const UnresolvedReasonDispatch = "unresolved_dispatch"
@@ -30,10 +54,7 @@ func unresolvedDispatchOps(
 	if len(nameOnly) == 0 {
 		return nil
 	}
-	seeds := make(map[graphNode]bool, len(rootFragment.Functions))
-	for i := range rootFragment.Functions {
-		seeds[graphNode{Component: root, Function: rootFragment.Functions[i].Signature}] = true
-	}
+	seeds := rootFunctionSeeds(root, rootFragment)
 	typed := forwardReachableSetOver(seeds, adjacency, ambiguousCandidates)
 	guessed := forwardReachableSetOver(seeds, adjacency, ambiguousCandidates, nameOnly)
 	var out map[graphNode]bool
@@ -99,10 +120,7 @@ func ambiguousDispatchOnlyNodes(root ComponentKey, rootFragment Fragment, adjace
 	if len(ambiguousCandidates) == 0 {
 		return nil
 	}
-	seeds := make(map[graphNode]bool, len(rootFragment.Functions))
-	for i := range rootFragment.Functions {
-		seeds[graphNode{Component: root, Function: rootFragment.Functions[i].Signature}] = true
-	}
+	seeds := rootFunctionSeeds(root, rootFragment)
 	typed := forwardReachableSetOver(seeds, adjacency)
 	out := make(map[graphNode]bool)
 	for node := range forwardReachableSetOver(seeds, adjacency, ambiguousCandidates) {

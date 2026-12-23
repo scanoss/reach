@@ -504,14 +504,22 @@ func rootNodes(root ComponentKey, rootFragment Fragment, adjacency map[graphNode
 	roots := make([]graphNode, 0, len(rootFragment.Functions))
 	if !entryRootedOnly {
 		for i := range rootFragment.Functions {
-			roots = append(roots, graphNode{Component: root, Function: rootFragment.Functions[i].Signature})
+			sig := rootFragment.Functions[i].Signature
+			if isSyntheticDispatchHubSignature(sig) {
+				continue
+			}
+			roots = append(roots, graphNode{Component: root, Function: sig})
 		}
 		return roots
 	}
 
 	hasIncoming := incomingNodes(adjacency)
 	for i := range rootFragment.Functions {
-		node := graphNode{Component: root, Function: rootFragment.Functions[i].Signature}
+		sig := rootFragment.Functions[i].Signature
+		if isSyntheticDispatchHubSignature(sig) {
+			continue
+		}
+		node := graphNode{Component: root, Function: sig}
 		if hasIncoming[node] {
 			continue
 		}
@@ -651,8 +659,10 @@ func indexFunctions(closure []ComponentKey, fragments map[ComponentKey]Fragment)
 			node := graphNode{Component: key, Function: fragment.Functions[i].Signature}
 			fn := fragment.Functions[i]
 			byKey[fn.Signature] = append(byKey[fn.Signature], node)
-			if dollar := strings.Index(fn.Signature, "$"); dollar > 0 {
-				aliasByKey[fn.Signature[:dollar]] = append(aliasByKey[fn.Signature[:dollar]], node)
+			if !isSyntheticDispatchHubSignature(fn.Signature) {
+				if dollar := strings.Index(fn.Signature, "$"); dollar > 0 {
+					aliasByKey[fn.Signature[:dollar]] = append(aliasByKey[fn.Signature[:dollar]], node)
+				}
 			}
 			if fn.CanonicalSignature != "" {
 				byCanonicalSignature[fn.CanonicalSignature] = append(byCanonicalSignature[fn.CanonicalSignature], node)
@@ -1305,6 +1315,7 @@ func applyImmediateEdgePolicy(
 	// including siblings that cross the internal/external boundary.
 	dispatchGroups := make(map[dispatchGroupKey][]callEdge)
 	var callerHubs map[graphNode]map[graphNode]bool
+	var surfaceAmbiguousEmitted map[graphNode]bool
 	appendNameOnly := func(caller graphNode, nodes []graphNode, e *callEdge) {
 		if len(nodes) == 1 && isGoStdlibCallbackHub(nodes[0]) {
 			hub := nodes[0]
@@ -1337,7 +1348,10 @@ func applyImmediateEdgePolicy(
 				continue
 			}
 			appendAdjacencyEdges(adjacency, caller, targets.nodes, e)
-			expandDispatchSurfaces(key, e, caller, targets.nodes, dispatchSurfaces, ownerTypes, fragments, functionsByNode, adjacency, suppressed, ambiguous)
+			if surfaceAmbiguousEmitted == nil && len(dispatchSurfaces) > 0 {
+				surfaceAmbiguousEmitted = make(map[graphNode]bool)
+			}
+			expandDispatchSurfaces(key, e, caller, targets.nodes, dispatchSurfaces, ownerTypes, fragments, functionsByNode, adjacency, suppressed, ambiguous, surfaceAmbiguousEmitted)
 			appendNameOnly(caller, targets.alsoNameOnly, e)
 		case ResolutionInterfaceDispatch:
 			gk := dispatchKey(key, *e)
@@ -1385,6 +1399,7 @@ func expandDispatchSurfaces(
 	adjacency map[graphNode][]adjacencyEdge,
 	suppressed *suppressionLog,
 	ambiguous map[graphNode][]adjacencyEdge,
+	surfaceAmbiguousEmitted map[graphNode]bool,
 ) {
 	for _, target := range targets {
 		impls := dispatchSurfaces[target]
@@ -1411,7 +1426,17 @@ func expandDispatchSurfaces(
 			}
 			continue
 		}
-		ambiguous[caller] = append(ambiguous[caller], implEdges...)
+		// Route large ambiguous fan-out without call-site entry arguments once
+		// from target (which caller already reaches via adjacency) instead of
+		// duplicating O(len(impls)) edges per caller. Calls carrying EntryCall
+		// selector arguments stay attached to caller so per-site argument values
+		// remain distinct.
+		if surfaceAmbiguousEmitted == nil || e.entryCall != nil || len(impls) <= 16 {
+			ambiguous[caller] = append(ambiguous[caller], implEdges...)
+		} else if !surfaceAmbiguousEmitted[target] {
+			surfaceAmbiguousEmitted[target] = true
+			ambiguous[target] = append(ambiguous[target], implEdges...)
+		}
 		if suppressed.keep() {
 			suppressed.edges = append(suppressed.edges, ambiguousDispatchEdge(key, dispatchKey(key, *e), implEdges, fragments, functionsByNode))
 		}
@@ -2724,10 +2749,7 @@ func composeDependencyEntryPoints(
 	// so one shared forward pass from root's own functions tells us in advance,
 	// for every seed, whether its backward walk could possibly hit root at
 	// all — skipping the walk entirely for every seed it can't.
-	rootSeeds := make(map[graphNode]bool, len(rootFragment.Functions))
-	for i := range rootFragment.Functions {
-		rootSeeds[graphNode{Component: root, Function: rootFragment.Functions[i].Signature}] = true
-	}
+	rootSeeds := rootFunctionSeeds(root, rootFragment)
 	provenFromRoot := forwardReachableSet(adjacency, rootSeeds)
 	mayReachFromRoot := forwardReachableSetAll(adjacency, ambiguousCandidates, rootSeeds)
 

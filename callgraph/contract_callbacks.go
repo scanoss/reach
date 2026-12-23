@@ -91,7 +91,7 @@ func (b *Builder) linkPythonContractCallbacks(graph *CallGraph, kb *contracts.Kn
 					continue
 				}
 				if idx == nil {
-					seeded := newSeededDispatchIndexes(graph)
+					seeded := newSeededDispatchIndexes(graph, b.ecosystem)
 					idx = &seeded
 				}
 				b.indexCallbackReference(graph, callerKey, &fn.ImplicitCalls[len(fn.ImplicitCalls)-1], *idx)

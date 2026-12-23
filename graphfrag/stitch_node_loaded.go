@@ -81,7 +81,11 @@ func narrowNodeNameOnly(root ComponentKey, rootFragment Fragment, modules nodeMo
 		queue = append(queue, n)
 	}
 	for i := range rootFragment.Functions {
-		visit(graphNode{Component: root, Function: rootFragment.Functions[i].Signature})
+		sig := rootFragment.Functions[i].Signature
+		if isSyntheticDispatchHubSignature(sig) {
+			continue
+		}
+		visit(graphNode{Component: root, Function: sig})
 	}
 	for len(queue) > 0 {
 		n := queue[0]

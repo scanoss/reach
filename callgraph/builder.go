@@ -369,6 +369,31 @@ func (b *Builder) BuildFromDirectories(packages, typeOnlyPackages []PackageDir) 
 
 	log.Info().Int("functions", len(graph.Functions)).Msg("Source parsing complete, building caller index")
 
+	// When the type resolver can preload bytecode/platform hierarchy before
+	// caller indexing (Java), do so now so dispatch expansion sees the full
+	// supertype graph and avoids false name_only fan-out on external bases.
+	var typeResolutionDuration time.Duration
+	var finishTypeResolution func(*CallGraph) error
+	type preparedTypeResolver interface {
+		PrepareTypes(graph *CallGraph, sourceRoots []PackageDir) (func(*CallGraph) error, error)
+	}
+	if preloader, ok := b.typeResolver.(preparedTypeResolver); ok {
+		allPackages := make([]PackageDir, 0, len(packages)+len(typeOnlyPackages))
+		allPackages = append(allPackages, packages...)
+		allPackages = append(allPackages, typeOnlyPackages...)
+		log.Info().Int("typePackages", len(allPackages)).Msg("Preloading type hierarchy from bytecode")
+		typeSpan := perf.Start("callgraph.build.type_resolution_preload")
+		var prepErr error
+		finishTypeResolution, prepErr = preloader.PrepareTypes(graph, allPackages)
+		typeResolutionDuration += typeSpan.End()
+		if prepErr != nil {
+			if strictResolver, ok := b.typeResolver.(StrictResolver); ok && strictResolver.StrictFailure() {
+				return nil, fmt.Errorf("type resolver failed: %w", prepErr)
+			}
+			log.Warn().Err(prepErr).Msg("Type resolver preload encountered errors (continuing with partial resolution)")
+		}
+	}
+
 	// Build the reverse caller index (includes interface dispatch and fluent fallback)
 	callerIndexStart := time.Now()
 	perf.Time("callgraph.build.caller_index", func() { b.indexCallers(graph) })
@@ -376,20 +401,31 @@ func (b *Builder) BuildFromDirectories(packages, typeOnlyPackages []PackageDir) 
 
 	// Phase 2: Type resolution from bytecode — index ALL packages (including type-only)
 	// so that fluent chain resolution has complete type information across all deps.
-	var typeResolutionDuration time.Duration
 	if b.typeResolver != nil {
-		allPackages := make([]PackageDir, 0, len(packages)+len(typeOnlyPackages))
-		allPackages = append(allPackages, packages...)
-		allPackages = append(allPackages, typeOnlyPackages...)
-		log.Info().Int("typePackages", len(allPackages)).Msg("Resolving types from bytecode")
-		typeSpan := perf.Start("callgraph.build.type_resolution")
-		err := b.typeResolver.ResolveTypes(graph, allPackages)
-		typeResolutionDuration = typeSpan.End()
-		if err != nil {
-			if strictResolver, ok := b.typeResolver.(StrictResolver); ok && strictResolver.StrictFailure() {
-				return nil, fmt.Errorf("type resolver failed: %w", err)
+		if finishTypeResolution != nil {
+			typeSpan := perf.Start("callgraph.build.type_resolution")
+			err := finishTypeResolution(graph)
+			typeResolutionDuration += typeSpan.End()
+			if err != nil {
+				if strictResolver, ok := b.typeResolver.(StrictResolver); ok && strictResolver.StrictFailure() {
+					return nil, fmt.Errorf("type resolver failed: %w", err)
+				}
+				log.Warn().Err(err).Msg("Type resolver encountered errors (continuing with partial resolution)")
 			}
-			log.Warn().Err(err).Msg("Type resolver encountered errors (continuing with partial resolution)")
+		} else if _, preloaded := b.typeResolver.(preparedTypeResolver); !preloaded {
+			allPackages := make([]PackageDir, 0, len(packages)+len(typeOnlyPackages))
+			allPackages = append(allPackages, packages...)
+			allPackages = append(allPackages, typeOnlyPackages...)
+			log.Info().Int("typePackages", len(allPackages)).Msg("Resolving types from bytecode")
+			typeSpan := perf.Start("callgraph.build.type_resolution")
+			err := b.typeResolver.ResolveTypes(graph, allPackages)
+			typeResolutionDuration += typeSpan.End()
+			if err != nil {
+				if strictResolver, ok := b.typeResolver.(StrictResolver); ok && strictResolver.StrictFailure() {
+					return nil, fmt.Errorf("type resolver failed: %w", err)
+				}
+				log.Warn().Err(err).Msg("Type resolver encountered errors (continuing with partial resolution)")
+			}
 		}
 	}
 
@@ -547,15 +583,18 @@ func (b *Builder) expandRetypedGoInterfaceCalls(graph *CallGraph, before map[str
 				continue
 			}
 			if idx == nil {
-				built := newDispatchIndexes(graph)
+				built := newSeededDispatchIndexes(graph, b.ecosystem)
 				idx = &built
 			}
-			for _, alias := range idx.expandInterfaceDispatchMemoized(b, calleeKey, graph) {
-				addCaller(graph.Callers, alias.CalleeKey, callerKey)
-				recordCallEdgeResolution(graph, callerKey, alias.CalleeKey, alias.kind(), alias.DeclaredType, call)
+			res := idx.expandInterfaceDispatchMemoized(b, calleeKey, graph)
+			if len(res.direct) > 0 || len(res.nameOnly) > 0 || res.sharedNameOnlyHub.Name != "" {
+				idx.emitInterfaceDispatchResult(graph, callerKey, calleeKey, call, res)
 				expanded++
 			}
 		}
+	}
+	if idx != nil {
+		idx.attachSyntheticHubs(graph)
 	}
 	if expanded > 0 {
 		log.Info().Int("expanded", expanded).Msg("Expanded interface dispatch of retyped Go calls")
@@ -1887,7 +1926,7 @@ func rewritePythonReExportedCallee(graph *CallGraph, callee *FunctionID, table m
 
 // buildCallerIndex builds the reverse index: for each callee, which functions call it.
 func (b *Builder) buildCallerIndex(graph *CallGraph) {
-	idx := newDispatchIndexes(graph)
+	idx := newDispatchIndexes(graph, b.ecosystem)
 	if b.ecosystem == ecosystemGo {
 		idx.goMethodsByType = indexGoMethodsByType(graph)
 	}
@@ -1915,20 +1954,32 @@ func (b *Builder) buildCallerIndex(graph *CallGraph) {
 			b.indexCallDispatch(graph, callerKey, &fn.ImplicitCalls[i], idx)
 		}
 	}
+	idx.attachSyntheticHubs(graph)
 }
 
-func newDispatchIndexes(graph *CallGraph) dispatchIndexes {
+func newDispatchIndexes(graph *CallGraph, ecosystem string) dispatchIndexes {
 	hierarchy := newDispatchHierarchy(graph)
+	byParamCount := indexMethodsByParamCount(graph)
+	classByRootArity := indexClassMethodsByRootArity(graph)
 	return dispatchIndexes{
-		methodsByName:           indexMethodsByName(graph),
-		methodsByQualifiedArity: indexMethodsByQualifiedArity(graph),
-		subclassByTypeName:      indexSubclassByTypeName(graph),
-		knownClassTypes:         indexKnownClassTypes(graph),
-		hierarchy:               hierarchy,
-		overloads:               newOverloadSelector(graph, hierarchy),
-		interfaceDispatchMemo:   make(map[string][]interfaceDispatchAlias),
-		abstractDispatchMemo:    make(map[string][]interfaceDispatchAlias),
-		callerSeen:              make(map[string]map[string]struct{}),
+		methodsByName:              indexMethodsByName(graph),
+		methodsByParamCount:        byParamCount,
+		methodsByOwnerArity:        indexMethodsByOwnerAndArity(graph),
+		classByRootArity:           classByRootArity,
+		incompleteByRootParamCount: indexIncompleteMethodsByRootParamCount(byParamCount, hierarchy),
+		incompleteClassByRootArity: indexIncompleteClassMethodsByRootArity(classByRootArity, hierarchy),
+		methodsByQualifiedArity:    indexMethodsByQualifiedArity(graph),
+		subclassByTypeName:         indexSubclassByTypeName(graph),
+		knownClassTypes:            indexKnownClassTypes(graph),
+		hierarchy:                  hierarchy,
+		overloads:                  newOverloadSelector(graph, hierarchy),
+		nonStaticSites:             countNonStaticCallSites(graph, ecosystem),
+		singleArtifact:             graph.artifacts.singleArtifact(),
+		interfaceDispatchMemo:      make(map[string]interfaceDispatchResult),
+		abstractDispatchMemo:       make(map[string]abstractDispatchResult),
+		syntheticHubs:              make(map[string]*FunctionDecl),
+		emittedHubs:                make(map[string]bool),
+		callerSeen:                 make(map[string]map[string]struct{}),
 	}
 }
 
@@ -1982,10 +2033,11 @@ func (b *Builder) reindexPythonRetypedCalls(graph *CallGraph) {
 	}
 	// Every stale site is gone before any call is indexed again, so dropping
 	// one site never removes an edge another call's new indexing drew.
-	idx := newSeededDispatchIndexes(graph)
+	idx := newSeededDispatchIndexes(graph, b.ecosystem)
 	for _, p := range reindex {
 		b.indexCallDispatch(graph, p.callerKey, p.call, idx)
 	}
+	idx.attachSyntheticHubs(graph)
 	for _, callers := range graph.Callers {
 		sort.Strings(callers)
 	}
@@ -2044,8 +2096,8 @@ func (idx *pythonSiteIndex) drop(graph *CallGraph, callerKey string, call *Funct
 // newSeededDispatchIndexes is newDispatchIndexes with the dedup set already
 // holding every edge graph.Callers has, for a pass that runs after the index
 // was built.
-func newSeededDispatchIndexes(graph *CallGraph) dispatchIndexes {
-	idx := newDispatchIndexes(graph)
+func newSeededDispatchIndexes(graph *CallGraph, ecosystem string) dispatchIndexes {
+	idx := newDispatchIndexes(graph, ecosystem)
 	for callee, callers := range graph.Callers {
 		set := make(map[string]struct{}, len(callers))
 		for _, c := range callers {
@@ -2071,15 +2123,24 @@ func newSeededDispatchIndexes(graph *CallGraph) dispatchIndexes {
 // can dedup in O(1) instead of addCaller's linear scan over fan-in slices.
 // Only buildCallerIndex uses it; later passes call addCaller at low volume.
 type dispatchIndexes struct {
-	methodsByName           map[string][]*FunctionDecl
-	methodsByQualifiedArity map[string][]string
-	subclassByTypeName      map[string][]*FunctionDecl
-	knownClassTypes         map[string]bool
-	hierarchy               *dispatchHierarchy
-	overloads               *overloadSelector
-	interfaceDispatchMemo   map[string][]interfaceDispatchAlias
-	abstractDispatchMemo    map[string][]interfaceDispatchAlias
-	callerSeen              map[string]map[string]struct{}
+	methodsByName              map[string][]*FunctionDecl
+	methodsByParamCount        map[string][]indexedMethod
+	methodsByOwnerArity        map[string]map[string][]indexedMethod
+	classByRootArity           map[nameArityRootKey][]indexedMethod
+	incompleteByRootParamCount map[nameArityRootKey][]indexedMethod
+	incompleteClassByRootArity map[nameArityRootKey][]indexedMethod
+	methodsByQualifiedArity    map[string][]string
+	subclassByTypeName         map[string][]*FunctionDecl
+	knownClassTypes            map[string]bool
+	hierarchy                  *dispatchHierarchy
+	overloads                  *overloadSelector
+	nonStaticSites             map[string]int
+	singleArtifact             bool
+	interfaceDispatchMemo      map[string]interfaceDispatchResult
+	abstractDispatchMemo       map[string]abstractDispatchResult
+	syntheticHubs              map[string]*FunctionDecl
+	emittedHubs                map[string]bool
+	callerSeen                 map[string]map[string]struct{}
 	// goMethodsByType holds a Go graph's methods by receiver type
 	// (indexGoMethodsByType); nil for other ecosystems.
 	goMethodsByType map[string][]string
@@ -2101,22 +2162,22 @@ func (idx dispatchIndexes) addCallerIndexed(callers map[string][]string, calleeK
 	callers[calleeKey] = append(callers[calleeKey], callerKey)
 }
 
-func (idx dispatchIndexes) expandInterfaceDispatchMemoized(b *Builder, calleeKey string, graph *CallGraph) []interfaceDispatchAlias {
-	if aliases, ok := idx.interfaceDispatchMemo[calleeKey]; ok {
-		return aliases
+func (idx dispatchIndexes) expandInterfaceDispatchMemoized(b *Builder, calleeKey string, graph *CallGraph) interfaceDispatchResult {
+	if res, ok := idx.interfaceDispatchMemo[calleeKey]; ok {
+		return res
 	}
-	aliases := b.expandInterfaceDispatch(calleeKey, graph, idx.methodsByName, idx.hierarchy)
-	idx.interfaceDispatchMemo[calleeKey] = aliases
-	return aliases
+	res := b.expandInterfaceDispatch(calleeKey, graph, idx)
+	idx.interfaceDispatchMemo[calleeKey] = res
+	return res
 }
 
-func (idx dispatchIndexes) expandAbstractClassDispatchMemoized(b *Builder, callee FunctionID, calleeKey string, graph *CallGraph) []interfaceDispatchAlias {
-	if aliases, ok := idx.abstractDispatchMemo[calleeKey]; ok {
-		return aliases
+func (idx dispatchIndexes) expandAbstractClassDispatchMemoized(b *Builder, callee FunctionID, calleeKey string, graph *CallGraph) abstractDispatchResult {
+	if res, ok := idx.abstractDispatchMemo[calleeKey]; ok {
+		return res
 	}
-	aliases := b.expandAbstractClassDispatch(callee, graph, idx)
-	idx.abstractDispatchMemo[calleeKey] = aliases
-	return aliases
+	res := b.expandAbstractClassDispatch(callee, graph, idx)
+	idx.abstractDispatchMemo[calleeKey] = res
+	return res
 }
 
 // indexCallDispatch records the direct edge for one call site plus every
@@ -2176,9 +2237,9 @@ func (b *Builder) indexCallDispatch(graph *CallGraph, callerKey string, call *Fu
 			// an interface or override in a subtype can be its target.
 			break
 		}
-		for _, alias := range idx.expandInterfaceDispatchMemoized(b, target, graph) {
-			idx.addCallerIndexed(graph.Callers, alias.CalleeKey, callerKey)
-			recordCallEdgeResolution(graph, callerKey, alias.CalleeKey, alias.kind(), alias.DeclaredType, call)
+		res := idx.expandInterfaceDispatchMemoized(b, target, graph)
+		if len(res.direct) > 0 || len(res.nameOnly) > 0 || res.sharedNameOnlyHub.Name != "" {
+			idx.emitInterfaceDispatchResult(graph, callerKey, target, call, res)
 		}
 		for _, alias := range b.expandPythonSubclassDispatch(target, graph, idx.subclassByTypeName) {
 			idx.addCallerIndexed(graph.Callers, alias.CalleeKey, callerKey)
@@ -2186,14 +2247,9 @@ func (b *Builder) indexCallDispatch(graph *CallGraph, callerKey string, call *Fu
 		}
 	}
 
-	abstractAliases := idx.expandAbstractClassDispatchMemoized(b, call.Callee, calleeKey, graph)
-	for _, alias := range selectInheritedOverloads(graph, call, graph.Functions[callerKey], abstractAliases, idx.overloads) {
-		if call.StaticReceiver && alias.Kind != EdgeKindExact {
-			// Only the declaration the type-qualified call inherits applies.
-			continue
-		}
-		idx.addCallerIndexed(graph.Callers, alias.CalleeKey, callerKey)
-		recordCallEdgeResolution(graph, callerKey, alias.CalleeKey, alias.kind(), alias.DeclaredType, call)
+	abstractRes := idx.expandAbstractClassDispatchMemoized(b, call.Callee, calleeKey, graph)
+	if len(abstractRes.inherited) > 0 || len(abstractRes.overrides) > 0 || len(abstractRes.heuristic) > 0 || abstractRes.sharedNameOnlyHub.Name != "" {
+		idx.emitAbstractDispatchResult(graph, callerKey, call.Callee, calleeKey, call, abstractRes)
 	}
 
 	if call.cpp != nil {
@@ -2508,6 +2564,9 @@ const goCrossPackageDispatchCap = 8
 // reaches the same overrides through an interface, and its abstract members
 // are the dispatch of the hierarchy as much as an interface's.
 func (b *Builder) dispatchesToOverrides(decl *FunctionDecl) bool {
+	if decl.Static {
+		return false
+	}
 	if decl.OwnerType == ownerTypeInterface {
 		return true
 	}
@@ -2535,52 +2594,104 @@ func (b *Builder) dispatchesToOverrides(decl *FunctionDecl) bool {
 func (b *Builder) expandInterfaceDispatch(
 	calleeKey string,
 	graph *CallGraph,
-	methodsByName map[string][]*FunctionDecl,
-	hierarchy *dispatchHierarchy,
-) []interfaceDispatchAlias {
+	idx dispatchIndexes,
+) interfaceDispatchResult {
 	calleeDecl, ok := graph.Functions[calleeKey]
 	if !ok || !b.dispatchesToOverrides(calleeDecl) {
-		return nil
+		return interfaceDispatchResult{}
 	}
 
-	targets := methodsByName[methodLookupName(calleeDecl.ID.Name)]
+	paramKey := methodParamCountKey(calleeDecl.ID.Name, len(calleeDecl.Parameters))
+	targets := idx.methodsByParamCount[paramKey]
 	if len(targets) == 0 {
-		return nil
+		return interfaceDispatchResult{}
 	}
 
+	hierarchy := idx.hierarchy
 	declaredType := interfaceDeclaredType(calleeDecl.ID)
 	baseRoot := namespaceRoot(calleeDecl.ID.Package)
+	methodName := BaseFunctionName(calleeDecl.ID.Name)
+	arity := functionArity(calleeDecl.ID.Name)
+	out := interfaceDispatchResult{
+		declaredType: declaredType,
+		methodName:   methodName,
+		arity:        arity,
+	}
+
+	// Non-Go single-artifact fast path: when the incomplete-hierarchy name_only
+	// pool for (baseRoot, paramKey) exceeds dispatchHubFanoutThreshold, route
+	// name_only through the shared hub and only scan proven subtypes / inherited
+	// providers for interface_dispatch edges.
+	useSharedNameOnly := b.ecosystem != ecosystemGo && idx.singleArtifact && hierarchy != nil &&
+		len(idx.incompleteByRootParamCount[nameArityRootKey{nsRoot: baseRoot, methodArity: paramKey}]) > dispatchHubFanoutThreshold
+
 	ownPackageOnly := b.ecosystem == ecosystemGo && hierarchy != nil && hierarchy.goInterfaceHasUnexportedMethod(calleeDecl.ID)
 	byOwner := make(map[string][]*FunctionDecl)
 	kindByOwner := make(map[string]EdgeKind)
-	for _, candidate := range targets {
-		if !b.dispatchCandidateInScope(candidate, calleeDecl, baseRoot, ownPackageOnly) {
-			continue
+
+	if useSharedNameOnly {
+		ifaceOwner := declOwnerFQN(calleeDecl.ID)
+		descendants := hierarchy.descendantSet(ifaceOwner)
+		inherited := hierarchy.inheritedProviders(ifaceOwner, calleeDecl)
+		for _, m := range targets {
+			if m.isIface || m.nsRoot != baseRoot {
+				continue
+			}
+			if !descendants[m.owner] && m.owner != ifaceOwner && !inherited[m.owner] {
+				continue
+			}
+			byOwner[m.owner] = append(byOwner[m.owner], m.decl)
+			kindByOwner[m.owner] = EdgeKindInterfaceDispatch
 		}
-		kind, ok := b.interfaceImplementationKind(hierarchy, candidate.ID, calleeDecl)
-		if !ok {
-			continue
+		out.sharedNameOnlyHub = sharedNameOnlyHubID("iface", baseRoot, paramKey, true)
+		out.sharedBaseRoot = baseRoot
+		out.sharedParamKey = paramKey
+	} else {
+		for _, m := range targets {
+			candidate := m.decl
+			if m.isIface {
+				continue
+			}
+			if ownPackageOnly && candidate.ID.Package != calleeDecl.ID.Package {
+				continue
+			}
+			if b.ecosystem == ecosystemGo {
+				if !b.artifacts.compilesAgainst(m.owner, declOwnerFQN(calleeDecl.ID)) {
+					continue
+				}
+			} else if m.nsRoot != baseRoot {
+				continue
+			}
+			kind, ok := b.interfaceImplementationKind(hierarchy, candidate.ID, calleeDecl)
+			if !ok {
+				continue
+			}
+			if kind == EdgeKindNameOnly && !b.artifacts.compilesAgainst(m.owner, declOwnerFQN(calleeDecl.ID)) {
+				continue
+			}
+			byOwner[m.owner] = append(byOwner[m.owner], candidate)
+			kindByOwner[m.owner] = kind
 		}
-		if kind == EdgeKindNameOnly && !b.artifacts.compilesAgainst(declOwnerFQN(candidate.ID), declOwnerFQN(calleeDecl.ID)) {
-			continue
-		}
-		owner := declOwnerFQN(candidate.ID)
-		byOwner[owner] = append(byOwner[owner], candidate)
-		kindByOwner[owner] = kind
 	}
 
 	if b.ecosystem == ecosystemGo {
 		demoteCrossPackageOverCap(byOwner, kindByOwner, calleeDecl.ID.Package)
 	}
 
-	var results []interfaceDispatchAlias
 	for owner, candidates := range byOwner {
+		kind := kindByOwner[owner]
 		for _, candidate := range overridingCandidates(calleeDecl, candidates) {
-			results = append(results, interfaceDispatchAlias{CalleeKey: candidate.ID.String(), DeclaredType: declaredType, Kind: kindByOwner[owner]})
+			alias := interfaceDispatchAlias{CalleeKey: candidate.ID.String(), DeclaredType: declaredType, Kind: kind}
+			if kind == EdgeKindNameOnly {
+				out.nameOnly = append(out.nameOnly, alias)
+			} else {
+				out.direct = append(out.direct, alias)
+			}
 		}
 	}
-	sort.Slice(results, func(i, j int) bool { return results[i].CalleeKey < results[j].CalleeKey })
-	return results
+	sort.Slice(out.direct, func(i, j int) bool { return out.direct[i].CalleeKey < out.direct[j].CalleeKey })
+	sort.Slice(out.nameOnly, func(i, j int) bool { return out.nameOnly[i].CalleeKey < out.nameOnly[j].CalleeKey })
+	return out
 }
 
 // demoteCrossPackageOverCap turns the interface_dispatch links to types of
@@ -2599,36 +2710,6 @@ func demoteCrossPackageOverCap(byOwner map[string][]*FunctionDecl, kindByOwner m
 	for _, owner := range cross {
 		kindByOwner[owner] = EdgeKindNameOnly
 	}
-}
-
-// dispatchCandidateInScope reports whether candidate is a same-arity,
-// non-interface method the interface call may fan out to. ownPackageOnly keeps
-// a Go interface with an unexported method to its own package.
-func (b *Builder) dispatchCandidateInScope(candidate, iface *FunctionDecl, ifaceRoot string, ownPackageOnly bool) bool {
-	if candidate.OwnerType == ownerTypeInterface || len(candidate.Parameters) != len(iface.Parameters) {
-		return false
-	}
-	if ownPackageOnly && candidate.ID.Package != iface.ID.Package {
-		return false
-	}
-	return b.dispatchScopeAllows(candidate.ID, iface.ID, ifaceRoot)
-}
-
-// dispatchScopeAllows bounds which implementers an interface call may fan out
-// to. Java and the other dotted-name ecosystems keep the candidate in the
-// interface's namespace root. A Go import path has no such root
-// (namespaceRoot keeps a whole slash-separated path, so an implementer in a
-// sibling package never matched), and a Go interface is routinely implemented
-// in a sibling package, so Go is bounded by artifact instead: the
-// implementer's artifact must be able to compile against the interface's (the
-// same artifact, the scanned project, or a declared dependency), and the
-// structural method-set check decides the rest. A dependency type never
-// becomes an implementer of a project interface.
-func (b *Builder) dispatchScopeAllows(candidate, iface FunctionID, ifaceRoot string) bool {
-	if b.ecosystem == ecosystemGo {
-		return b.artifacts.compilesAgainst(declOwnerFQN(candidate), declOwnerFQN(iface))
-	}
-	return namespaceRoot(candidate.Package) == ifaceRoot
 }
 
 // interfaceImplementationKind classifies the type owning candidate against the
@@ -2734,49 +2815,160 @@ func (b *Builder) expandAbstractClassDispatch(
 	callee FunctionID,
 	graph *CallGraph,
 	idx dispatchIndexes,
-) []interfaceDispatchAlias {
+) abstractDispatchResult {
 	if !abstractClassDispatchApplies(callee, graph, idx) {
-		return nil
-	}
-
-	targets := idx.methodsByName[methodLookupName(callee.Name)]
-	if len(targets) == 0 {
-		return nil
+		return abstractDispatchResult{}
 	}
 
 	declaredType := interfaceDeclaredType(callee)
 	calleeOwner := declOwnerFQN(callee)
+	baseRoot := namespaceRoot(callee.Package)
+	methodArity := methodArityKey(callee.Name)
+	arity := functionArity(callee.Name)
 	calleeComplete := idx.hierarchy.hierarchyComplete(calleeOwner)
-	c := classifyAbstractCandidates(targets, callee, idx.hierarchy, b.artifacts, calleeComplete, b.ecosystem == ecosystemNode)
-	overrides, heuristic := c.overrides, c.heuristic
 
 	own := ownOverloads(graph, callee, idx)
+	// In Java (JLS §8.4.8.2), a class cannot declare a 0-parameter static
+	// method while inheriting or being overridden by a 0-parameter instance
+	// method of the same name (all 0-arg methods are override-equivalent).
+	// Suppress virtual dispatch even when an external supertype leaves
+	// calleeComplete false (e.g. generated AWS SDK Model::builder references).
+	zeroArityStaticOnly := b.ecosystem == ecosystemJava && arity == 0 && len(own) > 0 && allStatic(own) && !javaObjectInstanceMethods[methodArity]
+
+	rk := nameArityRootKey{nsRoot: baseRoot, methodArity: methodArity}
+	var sharedNameOnlyHub FunctionID
+	useSharedNameOnly := false
+	if !zeroArityStaticOnly && idx.singleArtifact && idx.hierarchy != nil {
+		if !calleeComplete && len(idx.classByRootArity[rk]) > dispatchHubFanoutThreshold {
+			useSharedNameOnly = true
+			sharedNameOnlyHub = sharedNameOnlyHubID("abs", baseRoot, methodArity, false)
+		} else if calleeComplete && len(idx.incompleteClassByRootArity[rk]) > dispatchHubFanoutThreshold {
+			useSharedNameOnly = true
+			sharedNameOnlyHub = sharedNameOnlyHubID("abs", baseRoot, methodArity, true)
+		}
+	}
+
+	c := classifyAbstractCandidatesFast(callee, calleeOwner, baseRoot, methodArity, idx, b.artifacts, calleeComplete, b.ecosystem == ecosystemNode, useSharedNameOnly)
+	overrides, heuristic := c.overrides, c.heuristic
+
 	inherited := inheritedMethods(graph, idx.hierarchy, calleeOwner, c.inheritedByOwner, own)
 	// java.lang.Object's instance methods are inherited by every class but
 	// never appear among the graph's declarations.
-	nonStaticAncestor := c.nonStaticAncestor || (b.ecosystem == ecosystemJava && javaObjectInstanceMethods[methodArityKey(callee.Name)])
+	nonStaticAncestor := c.nonStaticAncestor || (b.ecosystem == ecosystemJava && javaObjectInstanceMethods[methodArity])
 	// A call on a class whose own overloads of this name are all static,
 	// whose ancestry is fully recorded, and none of whose ancestors (classes
 	// or interfaces) declares an instance method of this name and arity is
 	// bound at compile time: no subtype override can be the target. An
 	// incomplete ancestry may hide an inherited instance method (a JDK or
-	// library base class), so dispatch then proceeds as usual.
-	if len(own) > 0 && allStatic(own) && calleeComplete && !nonStaticAncestor {
+	// library base class), so dispatch then proceeds as usual (except for
+	// zero-arity static methods in Java per JLS §8.4.8.2 above).
+	if zeroArityStaticOnly || (len(own) > 0 && allStatic(own) && calleeComplete && !nonStaticAncestor) {
 		overrides, heuristic = nil, nil
+		useSharedNameOnly = false
+		sharedNameOnlyHub = FunctionID{}
 	}
 	sort.Strings(overrides)
 	sort.Strings(heuristic)
-	results := make([]interfaceDispatchAlias, 0, len(overrides)+len(heuristic)+len(inherited))
-	for _, k := range inherited {
-		results = append(results, interfaceDispatchAlias{CalleeKey: k, DeclaredType: declaredType, Kind: EdgeKindExact})
+	res := abstractDispatchResult{
+		declaredType: declaredType,
+		methodName:   BaseFunctionName(callee.Name),
+		arity:        arity,
 	}
-	for _, k := range overrides {
-		results = append(results, interfaceDispatchAlias{CalleeKey: k, DeclaredType: declaredType})
+	if len(inherited) > 0 {
+		res.inherited = make([]interfaceDispatchAlias, 0, len(inherited))
+		for _, k := range inherited {
+			res.inherited = append(res.inherited, interfaceDispatchAlias{CalleeKey: k, DeclaredType: declaredType, Kind: EdgeKindExact})
+		}
 	}
-	for _, k := range heuristic {
-		results = append(results, interfaceDispatchAlias{CalleeKey: k, DeclaredType: declaredType, Kind: EdgeKindNameOnly})
+	if len(overrides) > 0 {
+		res.overrides = make([]interfaceDispatchAlias, 0, len(overrides))
+		for _, k := range overrides {
+			res.overrides = append(res.overrides, interfaceDispatchAlias{CalleeKey: k, DeclaredType: declaredType})
+		}
 	}
-	return results
+	if useSharedNameOnly {
+		res.sharedNameOnlyHub = sharedNameOnlyHub
+		res.sharedNameOnlyIncomplete = calleeComplete
+		res.sharedNameOnlyBaseRoot = baseRoot
+		res.sharedNameOnlyKey = methodArity
+	} else if len(heuristic) > 0 {
+		res.heuristic = make([]interfaceDispatchAlias, 0, len(heuristic))
+		for _, k := range heuristic {
+			res.heuristic = append(res.heuristic, interfaceDispatchAlias{CalleeKey: k, DeclaredType: declaredType, Kind: EdgeKindNameOnly})
+		}
+	}
+	return res
+}
+
+// classifyAbstractCandidatesFast resolves inherited methods via ancestors,
+// proven subtype overrides via descendants, and name_only heuristic candidates
+// only when not delegated to a shared single-artifact hub.
+func classifyAbstractCandidatesFast(
+	callee FunctionID,
+	calleeOwner, baseRoot, methodArity string,
+	idx dispatchIndexes,
+	artifacts *artifactScope,
+	calleeComplete, moduleFiles, useSharedNameOnly bool,
+) abstractCandidates {
+	hierarchy := idx.hierarchy
+	ancestors := hierarchy.ancestorSet(calleeOwner)
+	c := abstractCandidates{inheritedByOwner: make(map[string][]string)}
+
+	// 1. Inherited methods from recorded ancestors: O(|ancestors|).
+	for anc := range ancestors {
+		for _, m := range idx.methodsByOwnerArity[anc][methodArity] {
+			c.inheritedByOwner[anc] = append(c.inheritedByOwner[anc], m.key)
+			c.nonStaticAncestor = c.nonStaticAncestor || !m.decl.Static
+		}
+	}
+
+	// 2. Proven subtype overrides via recorded descendants: O(|descendants|).
+	descendants := hierarchy.descendantSet(calleeOwner)
+	for sub := range descendants {
+		if ancestors[sub] {
+			continue
+		}
+		for _, m := range idx.methodsByOwnerArity[sub][methodArity] {
+			if !m.isClass {
+				continue
+			}
+			if m.decl.ID.Type == callee.Type && m.decl.ID.Package == callee.Package {
+				continue
+			}
+			sameRoot := m.nsRoot == baseRoot
+			if !sameRoot {
+				if !moduleFiles || !hierarchy.importProvenSubtype(m.owner, calleeOwner) {
+					continue
+				}
+			}
+			c.overrides = append(c.overrides, m.key)
+		}
+	}
+
+	if useSharedNameOnly {
+		return c
+	}
+
+	// 3. Heuristic (name_only) candidates in the same namespace root.
+	rk := nameArityRootKey{nsRoot: baseRoot, methodArity: methodArity}
+	var pool []indexedMethod
+	if calleeComplete {
+		pool = idx.incompleteClassByRootArity[rk]
+	} else {
+		pool = idx.classByRootArity[rk]
+	}
+	for _, m := range pool {
+		if ancestors[m.owner] || descendants[m.owner] {
+			continue
+		}
+		if m.decl.ID.Type == callee.Type && m.decl.ID.Package == callee.Package {
+			continue
+		}
+		if artifacts.related(m.owner, calleeOwner) {
+			c.heuristic = append(c.heuristic, m.key)
+		}
+	}
+	return c
 }
 
 // abstractCandidates sorts an abstract-class expansion's same-name candidates.
@@ -2785,73 +2977,6 @@ type abstractCandidates struct {
 	overrides         []string
 	heuristic         []string
 	nonStaticAncestor bool
-}
-
-// classifyAbstractCandidates splits the same-name, same-arity methods into
-// those the callee's class inherits (from classes and interfaces alike, an
-// interface's default or abstract method included), proven subtype overrides
-// and name_only candidates, noting whether any inherited one is an instance
-// method. A Node module is one file, so a subclass often sits outside the
-// callee's namespace root; with moduleFiles a candidate there is kept only
-// when the hierarchy proves it a subtype.
-func classifyAbstractCandidates(targets []*FunctionDecl, callee FunctionID, hierarchy *dispatchHierarchy, artifacts *artifactScope, calleeComplete, moduleFiles bool) abstractCandidates {
-	calleeOwner := declOwnerFQN(callee)
-	baseRoot := namespaceRoot(callee.Package)
-	arity := functionArity(callee.Name)
-	ancestors := hierarchy.ancestorSet(calleeOwner)
-	c := abstractCandidates{inheritedByOwner: make(map[string][]string)}
-	for _, candidate := range targets {
-		owner := declOwnerFQN(candidate.ID)
-		if ancestors[owner] && functionArity(candidate.ID.Name) == arity {
-			c.inheritedByOwner[owner] = append(c.inheritedByOwner[owner], candidate.ID.String())
-			c.nonStaticAncestor = c.nonStaticAncestor || !candidate.Static
-			continue
-		}
-		sameRoot := namespaceRoot(candidate.ID.Package) == baseRoot
-		if !abstractCandidateShape(candidate, callee, arity) || (!sameRoot && !moduleFiles) {
-			continue
-		}
-		switch abstractCandidateKindIn(hierarchy, owner, calleeOwner, calleeComplete, sameRoot) {
-		case EdgeKindInterfaceDispatch:
-			c.overrides = append(c.overrides, candidate.ID.String())
-		case EdgeKindNameOnly:
-			// The candidate may be a subtype of the callee's class, or an
-			// ancestor its record misses: either way one artifact must
-			// compile against the other's.
-			if artifacts.related(owner, calleeOwner) {
-				c.heuristic = append(c.heuristic, candidate.ID.String())
-			}
-		case EdgeKindExact, EdgeKindPythonSubclassDispatch:
-		}
-	}
-	return c
-}
-
-// abstractCandidateKindIn is abstractCandidateKind for a candidate in or out
-// of the callee's namespace root. Out of it, only a subtype the hierarchy
-// proves through import-resolved bases counts: a name_only candidate there is
-// no more than a method that shares a name.
-func abstractCandidateKindIn(hierarchy *dispatchHierarchy, owner, calleeOwner string, calleeComplete, sameRoot bool) EdgeKind {
-	kind := abstractCandidateKind(hierarchy, owner, calleeOwner, calleeComplete)
-	if sameRoot {
-		return kind
-	}
-	if kind == EdgeKindInterfaceDispatch && hierarchy.importProvenSubtype(owner, calleeOwner) {
-		return kind
-	}
-	return ""
-}
-
-// abstractCandidateShape reports whether candidate is a class method of the
-// callee's name and arity declared on another class.
-func abstractCandidateShape(candidate *FunctionDecl, callee FunctionID, arity int) bool {
-	if candidate.OwnerType != ownerTypeClass {
-		return false
-	}
-	if candidate.ID.Type == callee.Type && candidate.ID.Package == callee.Package {
-		return false
-	}
-	return functionArity(candidate.ID.Name) == arity
 }
 
 // abstractClassDispatchApplies gates expandAbstractClassDispatch to calls on a
@@ -2916,25 +3041,6 @@ func allStatic(decls []*FunctionDecl) bool {
 		}
 	}
 	return true
-}
-
-// abstractCandidateKind classifies a same-name candidate of an abstract-class
-// call that is not one of the callee's recorded ancestors: an override in a
-// subtype, a name_only candidate when either ancestry is only partly recorded
-// (it may be a subtype, or an ancestor the callee's record misses), or ""
-// when both ancestries are recorded and exclude it.
-func abstractCandidateKind(hierarchy *dispatchHierarchy, owner, calleeOwner string, calleeComplete bool) EdgeKind {
-	switch hierarchy.relation(owner, calleeOwner) {
-	case subtypeYes:
-		return EdgeKindInterfaceDispatch
-	case subtypeUnknown:
-		return EdgeKindNameOnly
-	case subtypeNo:
-		if !calleeComplete {
-			return EdgeKindNameOnly
-		}
-	}
-	return ""
 }
 
 // notOverridden keeps the keys of one ancestor level whose erased signature
@@ -4169,21 +4275,34 @@ func groupAmbiguousDispatchEdges(graph *CallGraph) map[dispatchAmbiguousGroupKey
 		return nil
 	}
 
-	edgesByCaller := interfaceDispatchEdgesByCaller(graph)
+	edgesByCaller, hubLinksByCaller := interfaceDispatchEdgesAndHubsByCaller(graph)
 	compactGroups := make(map[compactDispatchGroupKey][]edgeResolutionEntry)
 	for callerKey, candidate := range candidateSites {
 		entries := edgesByCaller[callerKey]
-		if len(entries) < 2 {
-			continue
+		if len(entries) >= 2 {
+			for i := range entries {
+				entry := entries[i]
+				res := entry.resolution
+				if !containsDispatchCallSite(candidate.sites, res.CallSite, res.StartCol, res.EndCol, res.MethodName, res.Arity) {
+					continue
+				}
+				gk := compactDispatchGroupKey{CallerID: candidate.id, CallSite: res.CallSite, StartCol: res.StartCol, EndCol: res.EndCol, MethodName: res.MethodName, Arity: res.Arity}
+				compactGroups[gk] = append(compactGroups[gk], entry)
+			}
 		}
-		for i := range entries {
-			entry := entries[i]
-			res := entry.resolution
-			if !containsDispatchCallSite(candidate.sites, res.CallSite, res.StartCol, res.EndCol, res.MethodName, res.Arity) {
+		for _, link := range hubLinksByCaller[callerKey] {
+			hubEntries := edgesByCaller[link.calleeKey]
+			if len(hubEntries) < 2 {
 				continue
 			}
-			gk := compactDispatchGroupKey{CallerID: candidate.id, CallSite: res.CallSite, StartCol: res.StartCol, EndCol: res.EndCol, MethodName: res.MethodName, Arity: res.Arity}
-			compactGroups[gk] = append(compactGroups[gk], entry)
+			method := hubEntries[0].resolution.MethodName
+			arity := hubEntries[0].resolution.Arity
+			res := link.resolution
+			if !containsDispatchCallSite(candidate.sites, res.CallSite, res.StartCol, res.EndCol, method, arity) {
+				continue
+			}
+			gk := compactDispatchGroupKey{CallerID: candidate.id, CallSite: res.CallSite, StartCol: res.StartCol, EndCol: res.EndCol, MethodName: method, Arity: arity}
+			compactGroups[gk] = append(compactGroups[gk], hubEntries...)
 		}
 	}
 
@@ -4204,12 +4323,17 @@ func groupAmbiguousDispatchEdges(graph *CallGraph) map[dispatchAmbiguousGroupKey
 	return groups
 }
 
-func interfaceDispatchEdgesByCaller(graph *CallGraph) map[string][]edgeResolutionEntry {
+func interfaceDispatchEdgesAndHubsByCaller(graph *CallGraph) (map[string][]edgeResolutionEntry, map[string][]edgeResolutionEntry) {
 	edgesByCaller := make(map[string][]edgeResolutionEntry)
+	hubLinksByCaller := make(map[string][]edgeResolutionEntry)
 	for key := range graph.EdgeResolutions {
 		res := graph.EdgeResolutions[key]
-		if res.Kind != EdgeKindInterfaceDispatch {
-			continue
+		isDispatch := res.Kind == EdgeKindInterfaceDispatch
+		isHubLink := res.Kind == EdgeKindExact && IsSyntheticDispatchHubKey(res.calleeKey)
+		if !isDispatch && !isHubLink {
+			if res.Kind != EdgeKindExact || res.calleeKey != "" || !IsSyntheticDispatchHubKey(key) {
+				continue
+			}
 		}
 		callerKey, calleeKey := res.callerKey, res.calleeKey
 		if callerKey == "" || calleeKey == "" {
@@ -4219,9 +4343,13 @@ func interfaceDispatchEdgesByCaller(graph *CallGraph) map[string][]edgeResolutio
 				continue
 			}
 		}
-		edgesByCaller[callerKey] = append(edgesByCaller[callerKey], edgeResolutionEntry{calleeKey: calleeKey, resolution: res})
+		if isDispatch {
+			edgesByCaller[callerKey] = append(edgesByCaller[callerKey], edgeResolutionEntry{calleeKey: calleeKey, resolution: res})
+		} else if IsSyntheticDispatchHubKey(calleeKey) {
+			hubLinksByCaller[callerKey] = append(hubLinksByCaller[callerKey], edgeResolutionEntry{calleeKey: calleeKey, resolution: res})
+		}
 	}
-	return edgesByCaller
+	return edgesByCaller, hubLinksByCaller
 }
 
 type dispatchCallSiteKey struct {

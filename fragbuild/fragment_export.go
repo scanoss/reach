@@ -862,6 +862,15 @@ func CallSignatureIndexForCaller(ctx *Context, callerKey string, callerDecl *cal
 // root is exported as given. The synthetic <clinit> function is relativized
 // too.
 func BuildGraphFragmentFunction(ctx *Context, id callgraph.FunctionID, decl *callgraph.FunctionDecl) graphfrag.GraphFragmentFunction {
+	if callgraph.IsSyntheticDispatchHub(id) {
+		return graphfrag.GraphFragmentFunction{
+			Key:      id.String(),
+			Package:  id.Package,
+			Type:     id.Type,
+			Name:     id.Name,
+			Abstract: true,
+		}
+	}
 	meta := BuildExportFunctionMetadata(ctx.Graph, id, decl)
 	fn := graphfrag.GraphFragmentFunction{
 		Key:                           id.String(),
@@ -930,7 +939,7 @@ func fragmentConstructs(ctx *Context, decl *callgraph.FunctionDecl) string {
 // callable signatures. The concrete declaration keeps its own canonical
 // signature; these are additional join keys for interface/override clients.
 func compatibleCanonicalSignatures(ctx *Context, id callgraph.FunctionID, decl *callgraph.FunctionDecl) []string {
-	if ctx == nil || ctx.Graph == nil || decl == nil || id.Package == "" || id.Type == "" {
+	if ctx == nil || ctx.Graph == nil || decl == nil || id.Package == "" || id.Type == "" || callgraph.IsSyntheticDispatchHub(id) {
 		return nil
 	}
 	method := callgraph.BaseFunctionName(id.Name)
@@ -938,7 +947,57 @@ func compatibleCanonicalSignatures(ctx *Context, id callgraph.FunctionID, decl *
 		return nil
 	}
 	owner := id.Package + "." + id.Type
-	return compatibleParentSignatures(ctx, hierarchyAncestors(combinedTypeHierarchy(ctx), owner), method, decl)
+	parents := cachedHierarchyAncestors(ctx, owner)
+	if len(parents) == 0 {
+		return nil
+	}
+	return compatibleParentSignatures(ctx, parents, method, decl)
+}
+
+func cachedHierarchyAncestors(ctx *Context, owner string) []string {
+	if ctx.ancestorsByOwner == nil {
+		ctx.ancestorsByOwner = make(map[string][]string)
+	}
+	if cached, ok := ctx.ancestorsByOwner[owner]; ok {
+		return cached
+	}
+	anc := hierarchyAncestors(combinedTypeHierarchy(ctx), owner)
+	ctx.ancestorsByOwner[owner] = anc
+	return anc
+}
+
+func ownerMethodLookupKey(owner, method string) string {
+	return owner + "\x00" + method
+}
+
+func ensureDeclsByOwnerMethod(ctx *Context) map[string][]*callgraph.FunctionDecl {
+	if ctx.declsByOwnerMethod != nil {
+		return ctx.declsByOwnerMethod
+	}
+	idx := make(map[string][]*callgraph.FunctionDecl, len(ctx.Graph.Functions))
+	for method, candidates := range ctx.DeclsByMethod {
+		for _, c := range candidates {
+			if c.Decl == nil || c.Decl.ID.Type == "" {
+				continue
+			}
+			key := ownerMethodLookupKey(c.Decl.ID.Package+"."+c.Decl.ID.Type, method)
+			idx[key] = append(idx[key], c.Decl)
+		}
+	}
+	ctx.declsByOwnerMethod = idx
+	return idx
+}
+
+func cachedParentCanonicalSignature(ctx *Context, parentDecl *callgraph.FunctionDecl) string {
+	if ctx.canonicalSigByDecl == nil {
+		ctx.canonicalSigByDecl = make(map[*callgraph.FunctionDecl]string)
+	}
+	if sig, ok := ctx.canonicalSigByDecl[parentDecl]; ok {
+		return sig
+	}
+	sig := BuildExportFunctionMetadata(ctx.Graph, parentDecl.ID, parentDecl).CanonicalSignature
+	ctx.canonicalSigByDecl[parentDecl] = sig
+	return sig
 }
 
 // combinedTypeHierarchy returns the bytecode hierarchy merged with edges
@@ -1123,17 +1182,21 @@ func hierarchyAncestors(hierarchy map[string][]string, owner string) []string {
 
 func compatibleParentSignatures(ctx *Context, parents []string, method string, decl *callgraph.FunctionDecl) []string {
 	arity := len(decl.Parameters)
-	compatible := make(map[string]bool)
+	byOwnerMethod := ensureDeclsByOwnerMethod(ctx)
+	var compatible map[string]bool
 	for _, parent := range parents {
+		candidates := byOwnerMethod[ownerMethodLookupKey(parent, method)]
+		if len(candidates) == 0 {
+			continue
+		}
 		var sameArity, sameParams []*callgraph.FunctionDecl
-		for _, candidate := range ctx.DeclsByMethod[method] {
-			candidateID := candidate.Decl.ID
-			if candidateID.Package+"."+candidateID.Type != parent || len(candidate.Decl.Parameters) != arity {
+		for _, candidateDecl := range candidates {
+			if len(candidateDecl.Parameters) != arity {
 				continue
 			}
-			sameArity = append(sameArity, candidate.Decl)
-			if sameErasedParameters(decl.Parameters, candidate.Decl.Parameters) {
-				sameParams = append(sameParams, candidate.Decl)
+			sameArity = append(sameArity, candidateDecl)
+			if sameErasedParameters(decl.Parameters, candidateDecl.Parameters) {
+				sameParams = append(sameParams, candidateDecl)
 			}
 		}
 		// An override has the parent's parameter types: when a parent overload
@@ -1142,8 +1205,11 @@ func compatibleParentSignatures(ctx *Context, parents []string, method string, d
 			sameArity = sameParams
 		}
 		for _, parentDecl := range sameArity {
-			signature := BuildExportFunctionMetadata(ctx.Graph, parentDecl.ID, parentDecl).CanonicalSignature
+			signature := cachedParentCanonicalSignature(ctx, parentDecl)
 			if signature != "" {
+				if compatible == nil {
+					compatible = make(map[string]bool)
+				}
 				compatible[signature] = true
 			}
 		}

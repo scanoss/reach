@@ -229,7 +229,11 @@ func goLinkedPackages(root ComponentKey, closure []ComponentKey, fragments map[C
 		visit(pkg)
 	}
 	for i := range rootFragment.Functions {
-		visit(goSignaturePackage(rootFragment.Functions[i].Signature))
+		sig := rootFragment.Functions[i].Signature
+		if isSyntheticDispatchHubSignature(sig) {
+			continue
+		}
+		visit(goSignaturePackage(sig))
 	}
 	for len(queue) > 0 {
 		pkg := queue[0]

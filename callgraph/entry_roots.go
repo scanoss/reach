@@ -50,7 +50,7 @@ func rootKindRank(kind RootKind) int {
 // the catalog entry that recognized it. isUserType tells whether a fully
 // qualified type belongs to the application.
 func (t *Tracer) entryMark(decl *FunctionDecl, isUserType func(string) bool) (EntryMark, bool) {
-	if decl == nil || isTestDeclaration(decl) {
+	if decl == nil || IsSyntheticDispatchHub(decl.ID) || isTestDeclaration(decl) {
 		return EntryMark{}, false
 	}
 	if decl.EntryKind != "" {

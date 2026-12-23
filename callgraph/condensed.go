@@ -117,7 +117,10 @@ func (t *Tracer) knownCallers(key, targetKey string, userPackages map[string]boo
 
 func (t *Tracer) isUserFunction(key string, userPackages map[string]bool) bool {
 	decl, ok := t.graph.Functions[key]
-	return ok && isUserPackage(decl.ID.Package, userPackages, t.pkgSep)
+	if !ok || IsSyntheticDispatchHub(decl.ID) {
+		return false
+	}
+	return isUserPackage(decl.ID.Package, userPackages, t.pkgSep)
 }
 
 // isUserType reports whether a fully qualified type belongs to the code whose
