@@ -9,6 +9,7 @@ pull requests.
 
 ### Added
 
+- New package `codeform`: tells whether a file holds a function as it was before a commit or as the commit left it. `Compile` keeps hashes of what tells the two bodies apart, never source; `Judge` and `Combine` answer old, new, mixed, undecided or absent. Reads C, C++ and Go.
 - Python graph builders can link statically registered CPython extension methods to native functions and local callbacks with AddCPythonExtensions. Python graph algorithm advances to graph-algo-py-51.
 
 ### Fixed
