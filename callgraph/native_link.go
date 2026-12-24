@@ -28,9 +28,13 @@ import (
 // links. The arguments are not read, so a call through a local function
 // pointer that has the name of a function links to it.
 //
+// A call of an undefined name that is a function-like macro links to what the
+// macro's body calls, one level deep. macros gives those names, as
+// cpreproc.FunctionMacros reads them; nil expands nothing.
+//
 // The graphs are not to be used afterwards: the result takes their
 // declarations and rewrites the callees of the calls it links.
-func LinkNative(graphs ...*CallGraph) *CallGraph {
+func LinkNative(macros map[string][]string, graphs ...*CallGraph) *CallGraph {
 	out := &CallGraph{
 		Functions:        map[string]*FunctionDecl{},
 		Callers:          map[string][]string{},
@@ -59,22 +63,45 @@ func LinkNative(graphs ...*CallGraph) *CallGraph {
 			definitions[name] = append(definitions[name], fn)
 		}
 	}
-	linked := map[string]string{} // the callee as called -> the key of its definition
+	unique := func(name string) *FunctionDecl {
+		if found := definitions[name]; name != "" && len(found) == 1 {
+			return found[0]
+		}
+		return nil
+	}
+	linked := map[string][]string{} // the callee as called -> the keys it links to
 	for _, fn := range out.Functions {
+		var expanded []FunctionCall
 		for i := range fn.Calls {
-			callee := &fn.Calls[i].Callee
-			from := callee.String()
-			if _, defined := out.Functions[from]; defined || callee.Linkage == LinkageInternal {
+			call := &fn.Calls[i]
+			from := call.Callee.String()
+			if _, defined := out.Functions[from]; defined || call.Callee.Linkage == LinkageInternal {
 				continue
 			}
-			if found := definitions[nativeSymbol(callee)]; len(found) == 1 {
-				*callee = found[0].ID
-				linked[from] = callee.String()
+			name := nativeSymbol(&call.Callee)
+			if to := unique(name); to != nil {
+				call.Callee = to.ID
+				linked[from] = appendNew(linked[from], []string{to.ID.String()})
+				continue
+			}
+			if len(definitions[name]) > 0 {
+				continue
+			}
+			for _, inner := range macros[name] {
+				if to := unique(inner); to != nil {
+					through := *call
+					through.Callee = to.ID
+					expanded = append(expanded, through)
+					linked[from] = appendNew(linked[from], []string{to.ID.String()})
+				}
 			}
 		}
+		fn.Calls = append(fn.Calls, expanded...)
 	}
-	for from, to := range linked {
-		out.Callers[to] = appendNew(out.Callers[to], out.Callers[from])
+	for from, targets := range linked {
+		for _, to := range targets {
+			out.Callers[to] = appendNew(out.Callers[to], out.Callers[from])
+		}
 		delete(out.Callers, from)
 	}
 	return out

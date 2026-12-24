@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/scanoss/reach/cpreproc"
 )
 
 // linkedChain builds the C and C++ graphs of files, links them and returns the
@@ -39,7 +41,11 @@ func linkedChain(t *testing.T, files map[string]string, target string) string {
 		}
 		graphs = append(graphs, g)
 	}
-	graph := LinkNative(graphs...)
+	macros, err := cpreproc.FunctionMacrosInDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	graph := LinkNative(macros, graphs...)
 	user := map[string]bool{}
 	var id FunctionID
 	for _, fn := range graph.Functions {
@@ -80,6 +86,12 @@ func TestLinkNative(t *testing.T) {
 				"src/main.cpp": "extern \"C\" int zed_decode(const char *b, int n);\nnamespace app {\nint run(const char *b, int n) {\n\treturn zed_decode(b, n);\n}\n}\n" +
 					"int main(int argc, char **argv) {\n\treturn app::run(argv[1], argc);\n}\n",
 			}, "copy", "main main run zed_decode copy",
+		},
+		"a call through a macro": {
+			map[string]string{
+				"lib/zed.c":  decode,
+				"src/main.c": "#define ZED(b, n) check(zed_decode((b), (n)))\nint main(int argc, char **argv) {\n\treturn ZED(argv[1], argc);\n}\n",
+			}, "copy", "main main zed_decode copy",
 		},
 		"two definitions of the name": {
 			map[string]string{"lib/zed.c": decode, "other/zed.c": "int zed_decode(const char *b, int n) {\n\treturn 0;\n}\n", "src/main.c": program}, "copy", "no_callers zed_decode copy",
