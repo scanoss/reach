@@ -14,6 +14,10 @@ pull requests.
 ### Changed
 
 - `codeform.Compile` pairs functions of one name, such as overloads, by likeness instead of reading only the first.
+- `callgraph.LinkNative` joins the C and C++ graphs of one project by symbol
+  name, so a walk back from a function reaches its callers in other
+  directories and in the other language, also when the call is written through
+  a macro. A name with several definitions is not linked.
 
 ## [0.85.0] - 2026-12-24
 
