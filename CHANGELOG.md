@@ -7,6 +7,8 @@ pull requests.
 
 ## [Unreleased]
 
+## [0.86.0] - 2026-12-24
+
 ### Added
 
 - `codeform` also reads Python, Java, JavaScript, TypeScript, Rust, Ruby and C#. A fix to TypeScript source is found in the JavaScript compiled from it, and a formatter's quotes and trailing commas do not count as a difference. A minified file is `ErrMinified`. Forms of C, C++ and Go keep their hashes.
