@@ -1,0 +1,22 @@
+schema_version: "1"
+language: java
+framework:
+  name: javafx
+  description: "JavaFX: start of an Application, initialize of a controller, and @FXML members the FXMLLoader wires."
+entries:
+  - shape: supertype
+    from: [javafx.application]
+    types: [Application]
+    names: [init, start, stop]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [javafx.fxml]
+    types: [Initializable]
+    names: [initialize]
+    root_kind: framework_entry
+    hook: true
+  - shape: decorator
+    from: [javafx.fxml]
+    names: [FXML]
+    root_kind: framework_entry
+    hook: true

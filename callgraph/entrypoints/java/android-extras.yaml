@@ -1,0 +1,44 @@
+schema_version: "1"
+language: java
+framework:
+  name: android-extras
+  description: "Android callbacks missing from the base catalog: legacy support-library namespaces, WorkManager, ViewModel, JobService, Firebase Messaging, JavascriptInterface and nested listener interfaces."
+entries:
+  - shape: supertype
+    from: [android.support.v7.app, android.support.v4.app, android.support.v4.app.FragmentActivity]
+    types: [AppCompatActivity, FragmentActivity, Fragment, DialogFragment]
+    names: [onCreate, onStart, onRestart, onResume, onPause, onStop, onDestroy, onNewIntent, onActivityResult,
+            onRequestPermissionsResult, onSaveInstanceState, onRestoreInstanceState, onConfigurationChanged,
+            onCreateOptionsMenu, onOptionsItemSelected, onBackPressed, onCreateView, onViewCreated, onAttach, onDetach,
+            onDestroyView, onCreateDialog]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [androidx.work]
+    types: [Worker, ListenableWorker, CoroutineWorker]
+    names: [doWork, startWork, onStopped]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [androidx.lifecycle]
+    types: [ViewModel, AndroidViewModel]
+    names: [onCleared]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [android.app.job]
+    types: [JobService]
+    names: [onStartJob, onStopJob]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [com.google.firebase.messaging]
+    types: [FirebaseMessagingService]
+    names: [onMessageReceived, onNewToken, onDeletedMessages, onMessageSent, onSendError]
+    root_kind: framework_entry
+  - shape: decorator
+    from: [android.webkit]
+    names: [JavascriptInterface]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [android.view]
+    types: [View]
+    names: [onClick, onLongClick, onTouch, onTouchEvent, onDraw, onMeasure, onLayout]
+    root_kind: framework_entry
+    hook: true

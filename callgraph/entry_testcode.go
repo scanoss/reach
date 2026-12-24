@@ -24,7 +24,7 @@ var testAnnotations = map[string]bool{
 // point (entry_scope.go), and a test doing crypto inline stays unreachable. Test sources are only in the graph under --include-tests.
 func isTestDeclaration(decl *FunctionDecl) bool {
 	for _, annotation := range decl.Annotations {
-		if testAnnotations[annotation] {
+		if testAnnotations[annotation] && !decl.javaForeignTests {
 			return true
 		}
 	}

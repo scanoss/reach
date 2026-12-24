@@ -1,0 +1,10 @@
+schema_version: "1"
+language: java
+framework:
+  name: spring-actuator
+  description: "Spring Boot Actuator custom endpoint operations."
+entries:
+  - shape: decorator
+    from: [org.springframework.boot.actuate.endpoint.annotation]
+    names: [ReadOperation, WriteOperation, DeleteOperation]
+    root_kind: framework_entry

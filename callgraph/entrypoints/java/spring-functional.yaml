@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: spring-functional
+  description: "Spring WebFlux and Spring MVC functional routes: the method references a RouterFunction is built from."
+entries:
+  - shape: registration_call
+    from: [org.springframework.web.reactive.function.server, org.springframework.web.servlet.function]
+    names: [GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, route, andRoute, filter, before, after, onError]
+    path: optional
+    root_kind: framework_entry

@@ -1,0 +1,532 @@
+=== asmx-webmethod
+want Hello csharp/asmx:decorator:WebMethod
+--- A.cs
+using System.Web.Services;
+namespace Acme { public class Svc : WebService { [WebMethod] public string Hello() => ""; } }
+=== authn-handler-override
+want HandleAuthenticateAsync csharp/aspnetcore-pipeline:supertype:HandleAuthenticateAsync
+--- A.cs
+using Microsoft.AspNetCore.Authentication;
+namespace Acme { public class H : AuthenticationHandler<AuthenticationSchemeOptions> { protected override System.Threading.Tasks.Task<AuthenticateResult> HandleAuthenticateAsync() => null; } }
+=== authz-handler-override
+want HandleRequirementAsync csharp/aspnetcore-pipeline:supertype:HandleRequirementAsync
+--- A.cs
+using Microsoft.AspNetCore.Authorization;
+namespace Acme { public class H : AuthorizationHandler<R> { protected override System.Threading.Tasks.Task HandleRequirementAsync(AuthorizationHandlerContext c, R r) => null; } public class R : IAuthorizationRequirement { } }
+=== aws-lambda-annotations
+want Hello csharp/aws-lambda:decorator:LambdaFunction
+--- A.cs
+using Amazon.Lambda.Annotations;
+namespace Acme { public class Fn { [LambdaFunction] public string Hello(string i) => i; } }
+=== aws-lambda-aspnetcoreserver
+want Init csharp/aws-lambda:supertype:Init
+--- A.cs
+using Amazon.Lambda.AspNetCoreServer;
+namespace Acme { public class LambdaEntry : APIGatewayProxyFunction { protected override void Init(Microsoft.AspNetCore.Hosting.IWebHostBuilder b) { } } }
+=== aws-lambda-convention-ctx
+want FunctionHandler aws-lambda/context-handler
+--- A.cs
+using Amazon.Lambda.Core;
+namespace Acme { public class Fn { public string FunctionHandler(string i, ILambdaContext ctx) => i; } }
+=== aws-lambda-static-handler
+want FunctionHandler aws-lambda/context-handler
+--- A.cs
+using Amazon.Lambda.Core;
+namespace Acme { public static class Fn { public static string FunctionHandler(string i, ILambdaContext ctx) => i; } }
+=== azfn-inprocess-static
+want Run csharp/azure-functions:decorator:FunctionName
+--- A.cs
+using Microsoft.Azure.WebJobs;
+namespace Acme { public static class Fn { [FunctionName("Fn")] public static void Run([HttpTrigger] object req) { } } }
+=== azfn-isolated-instance
+want Run csharp/azure-functions:decorator:Function
+--- A.cs
+using Microsoft.Azure.Functions.Worker;
+namespace Acme { public class Fn { [Function("Fn")] public void Run([HttpTrigger] object req) { } } }
+=== azfn-isolated-static
+want Run csharp/azure-functions:decorator:Function
+--- A.cs
+using Microsoft.Azure.Functions.Worker;
+namespace Acme { public static class Fn { [Function("Fn")] public static void Run([HttpTrigger] object req) { } } }
+=== base-controller
+want Get csharp/aspnetcore:supertype:*
+want H -
+--- A.cs
+using Microsoft.AspNetCore.Mvc;
+namespace Acme { public class C : ControllerBase { public int Get() => 1; private int H() => 1; } }
+=== base-hostedservice
+want ExecuteAsync csharp/hosting:supertype:ExecuteAsync
+--- A.cs
+using Microsoft.Extensions.Hosting;
+namespace Acme { public class W : BackgroundService { protected override System.Threading.Tasks.Task ExecuteAsync(System.Threading.CancellationToken t) => null; } }
+=== base-minimal-mapget
+want List csharp/aspnetcore:registration_call:MapGet
+--- A.cs
+using Microsoft.AspNetCore.Builder;
+namespace Acme { public static class R { public static void Setup(WebApplication app) { app.MapGet("/x", Handlers.List); } } public static class Handlers { public static string List() => ""; } }
+=== blazor-componentbase-override
+want OnAfterRender csharp/blazor:supertype:OnInitialized
+want OnInitialized csharp/blazor:supertype:OnInitialized
+want OnInitializedAsync csharp/blazor:supertype:OnInitialized
+--- A.cs
+using Microsoft.AspNetCore.Components;
+namespace Acme { public class Counter : ComponentBase { protected override void OnInitialized() { } protected override System.Threading.Tasks.Task OnInitializedAsync() => null; protected override void OnAfterRender(bool f) { } } }
+=== blazor-jsinvokable
+want Hello csharp/blazor:decorator:JSInvokable
+want Inst csharp/blazor:decorator:JSInvokable
+--- A.cs
+using Microsoft.JSInterop;
+namespace Acme { public class JsApi { [JSInvokable] public static string Hello() => ""; [JSInvokable("x")] public void Inst() { } } }
+=== cap-subscribe
+want On csharp/cap-dapr:decorator:CapSubscribe
+--- A.cs
+using DotNetCore.CAP;
+namespace Acme { public class S : ICapSubscribe { [CapSubscribe("t")] public void On(string m) { } } }
+=== cliFx
+want ExecuteAsync csharp/command-line:supertype:ExecuteAsync
+--- A.cs
+using CliFx;
+namespace Acme { public class C : ICommand { public System.Threading.Tasks.ValueTask ExecuteAsync(CliFx.Infrastructure.IConsole c) => default; } }
+=== commandlineparser-withparsed
+want Run csharp/command-line:registration_call:WithParsed
+--- A.cs
+using CommandLine;
+namespace Acme { public static class Cli { public static void Go(string[] a) { Parser.Default.ParseArguments<O>(a).WithParsed(Run); } public static void Run(O o) { } } public class O { } }
+=== cs-alias-using-base
+want Get csharp/aspnetcore:supertype:*
+--- A.cs
+using Mvc = Microsoft.AspNetCore.Mvc;
+namespace Acme { public class C : Mvc.ControllerBase { public int Get() => 1; } }
+=== cs-explicit-interface-impl
+want StartAsync csharp/hosting:supertype:StartAsync
+--- A.cs
+using Microsoft.Extensions.Hosting;
+namespace Acme { public class W : IHostedService { System.Threading.Tasks.Task IHostedService.StartAsync(System.Threading.CancellationToken t) => null; System.Threading.Tasks.Task IHostedService.StopAsync(System.Threading.CancellationToken t) => null; } }
+=== cs-fullname-base
+want Get csharp/aspnetcore:supertype:*
+--- A.cs
+namespace Acme { public class C : Microsoft.AspNetCore.Mvc.ControllerBase { public int Get() => 1; } }
+=== cs-generic-backgroundservice
+want ExecuteAsync csharp/hosting:supertype:ExecuteAsync
+--- A.cs
+using Microsoft.Extensions.Hosting;
+namespace Acme { public class W<T> : BackgroundService { protected override System.Threading.Tasks.Task ExecuteAsync(System.Threading.CancellationToken t) => null; } }
+=== cs-httpget-attr-no-controller-base
+want Get csharp/aspnetcore:decorator:ApiController
+want Helper -
+--- A.cs
+using Microsoft.AspNetCore.Mvc;
+namespace Acme { public class C { [HttpGet("x")] public int Get() => 1; public int Helper() => 2; } }
+=== cs-method-group-ctor-eventsub
+want OnX framework_entry
+--- A.cs
+namespace Acme { public class E { public event System.EventHandler X; public E() { X += OnX; } private void OnX(object s, System.EventArgs e) { } } }
+=== cs-minimal-mapget-via-var-lambda-method
+want List csharp/aspnetcore:registration_call:MapGet
+--- A.cs
+using Microsoft.AspNetCore.Builder;
+namespace Acme { public static class R { public static void Setup(WebApplication app) { var h = new Handlers(); app.MapGet("/x", h.List); } } public class Handlers { public string List() => ""; } }
+=== cs-nested-controller
+want Get csharp/aspnetcore:supertype:*
+--- A.cs
+using Microsoft.AspNetCore.Mvc;
+namespace Acme { public class Outer { public class C : ControllerBase { public int Get() => 1; } } }
+=== cs-partial-base-in-other-part
+want Get csharp/aspnetcore:supertype:*
+--- A.cs
+using Microsoft.AspNetCore.Mvc;
+namespace Acme { public partial class C { public int Get() => 1; } public partial class C : ControllerBase { } }
+=== cs-primary-ctor-class
+want ExecuteAsync csharp/hosting:supertype:ExecuteAsync
+--- A.cs
+using Microsoft.Extensions.Hosting;
+namespace Acme { public class W(object l) : BackgroundService { protected override System.Threading.Tasks.Task ExecuteAsync(System.Threading.CancellationToken t) => null; } }
+=== cs-static-xunit-fact
+want X -
+--- A.cs
+namespace Acme { public class T { [Xunit.Fact] public static void X() { } } }
+=== dapr-topic
+want On csharp/cap-dapr:decorator:Topic
+--- A.cs
+using Dapr;
+namespace Acme { public class C { [Topic("pubsub", "orders")] public void On(string m) { } } }
+=== delegatinghandler
+want SendAsync csharp/framework-callbacks:supertype:SendAsync
+--- A.cs
+using System.Net.Http;
+namespace Acme { public class D : DelegatingHandler { protected override System.Threading.Tasks.Task<HttpResponseMessage> SendAsync(HttpRequestMessage r, System.Threading.CancellationToken t) => null; } }
+=== ef-dbcontext-override
+want OnConfiguring csharp/efcore:supertype:OnModelCreating
+want OnModelCreating csharp/efcore:supertype:OnModelCreating
+--- A.cs
+using Microsoft.EntityFrameworkCore;
+namespace Acme { public class Db : DbContext { protected override void OnModelCreating(ModelBuilder b) { } protected override void OnConfiguring(DbContextOptionsBuilder o) { } } }
+=== ef-ientitytypeconfiguration
+want Configure csharp/efcore:supertype:OnModelCreating
+--- A.cs
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+namespace Acme { public class E { } public class C : IEntityTypeConfiguration<E> { public void Configure(EntityTypeBuilder<E> b) { } } }
+=== ef-migration
+want Up csharp/efcore:supertype:Up
+--- A.cs
+using Microsoft.EntityFrameworkCore.Migrations;
+namespace Acme { public class M : Migration { protected override void Up(MigrationBuilder b) { } } }
+=== event-subscription-handler
+want OnX framework_entry
+--- A.cs
+namespace Acme { public class E { public static event System.EventHandler X; static void Wire() { X += OnX; } static void OnX(object s, System.EventArgs e) { } } }
+=== filter-actionfilterattribute-override
+want OnActionExecuting csharp/aspnetcore-filters:supertype:OnActionExecuting
+--- A.cs
+using Microsoft.AspNetCore.Mvc.Filters;
+namespace Acme { public class F : ActionFilterAttribute { public override void OnActionExecuting(ActionExecutingContext c) { } } }
+=== filter-iactionfilter
+want OnActionExecuting csharp/aspnetcore-filters:supertype:OnActionExecuting
+--- A.cs
+using Microsoft.AspNetCore.Mvc.Filters;
+namespace Acme { public class F : IActionFilter { public void OnActionExecuting(ActionExecutingContext c) { } public void OnActionExecuted(ActionExecutedContext c) { } } }
+=== filter-iauthorizationfilter
+want OnAuthorization csharp/aspnetcore-filters:supertype:OnActionExecuting
+--- A.cs
+using Microsoft.AspNetCore.Mvc.Filters;
+namespace Acme { public class F : IAuthorizationFilter { public void OnAuthorization(AuthorizationFilterContext c) { } } }
+=== filter-iexceptionfilter
+want OnException csharp/aspnetcore-filters:supertype:OnActionExecuting
+--- A.cs
+using Microsoft.AspNetCore.Mvc.Filters;
+namespace Acme { public class F : IExceptionFilter { public void OnException(ExceptionContext c) { } } }
+=== fluentvalidation
+want Check csharp/fluentvalidation:registration_call:Must
+--- A.cs
+using FluentValidation;
+namespace Acme { public class V : AbstractValidator<string> { public V() { RuleFor(x => x).Must(Check); } private bool Check(string s) => true; } }
+=== globalasax
+want Application_BeginRequest csharp/aspnet-system-web:supertype:Application_Start
+want Application_Start csharp/aspnet-system-web:supertype:Application_Start
+--- A.cs
+using System.Web;
+namespace Acme { public class Global : HttpApplication { protected void Application_Start() { } protected void Application_BeginRequest() { } protected void Application_Error() { } } }
+=== grpc-csharp-base
+want SayHello framework_entry
+--- A.cs
+using Grpc.Core;
+namespace Acme { public class GreeterService : Greeter.GreeterBase { public override System.Threading.Tasks.Task<HelloReply> SayHello(HelloRequest rq, ServerCallContext c) => null; } }
+=== grpc-csharp-interceptor
+want UnaryServerHandler csharp/grpc-csharp-interceptors:supertype:UnaryServerHandler
+--- A.cs
+using Grpc.Core.Interceptors;
+namespace Acme { public class I : Interceptor { public override System.Threading.Tasks.Task<R> UnaryServerHandler<Q,R>(Q rq, Grpc.Core.ServerCallContext c, Grpc.Core.UnaryServerMethod<Q,R> n) => null; } }
+=== healthcheck
+want CheckHealthAsync csharp/aspnetcore-pipeline:supertype:CheckHealthAsync
+--- A.cs
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+namespace Acme { public class H : IHealthCheck { public System.Threading.Tasks.Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext c, System.Threading.CancellationToken t) => null; } }
+=== idisposable-container
+want Dispose -
+--- A.cs
+namespace Acme { public class E : System.IDisposable { public void Dispose() { } } }
+=== iexceptionhandler
+want TryHandleAsync csharp/aspnetcore-pipeline:supertype:TryHandleAsync
+--- A.cs
+using Microsoft.AspNetCore.Diagnostics;
+namespace Acme { public class E : IExceptionHandler { public System.Threading.Tasks.ValueTask<bool> TryHandleAsync(Microsoft.AspNetCore.Http.HttpContext c, System.Exception e, System.Threading.CancellationToken t) => default; } }
+=== ihttphandler
+want ProcessRequest csharp/aspnet-system-web:supertype:ProcessRequest
+--- A.cs
+using System.Web;
+namespace Acme { public class H : IHttpHandler { public bool IsReusable => false; public void ProcessRequest(HttpContext c) { } } }
+=== ihttpmodule
+want Init csharp/aspnet-system-web:supertype:ProcessRequest
+--- A.cs
+using System.Web;
+namespace Acme { public class M : IHttpModule { public void Init(HttpApplication a) { } public void Dispose() { } } }
+=== iserializable-ctor
+want GetObjectData csharp/runtime-attributes:supertype:GetObjectData
+--- A.cs
+using System.Runtime.Serialization;
+namespace Acme { [System.Serializable] public class E : System.Exception, ISerializable { protected E(SerializationInfo i, StreamingContext c) { } public void GetObjectData(SerializationInfo i, StreamingContext c) { } } }
+=== jsonconverter-stj
+want Read csharp/framework-callbacks:supertype:Read
+want Write csharp/framework-callbacks:supertype:Read
+--- A.cs
+using System.Text.Json.Serialization;
+namespace Acme { public class J : JsonConverter<string> { public override string Read(ref System.Text.Json.Utf8JsonReader r, System.Type t, System.Text.Json.JsonSerializerOptions o) => null; public override void Write(System.Text.Json.Utf8JsonWriter w, string v, System.Text.Json.JsonSerializerOptions o) { } } }
+=== main-async-task
+want P2.Main main
+--- A.cs
+namespace Acme { public static class P2 { public static async System.Threading.Tasks.Task Main(string[] a) { } } }
+=== main-in-nonstatic-class-private
+want P3.Main main
+--- A.cs
+namespace Acme { class P3 { static void Main() { } } }
+=== main-instance
+want P2.Main -
+--- A.cs
+namespace Acme { public class P2 { public void Main() { } } }
+=== mapget-without-aspnet-using
+want List -
+--- A.cs
+namespace Acme { public static class R { public static void Setup(Other app) { app.MapGet("/x", Handlers.List); } } public class Other { public void MapGet(string p, System.Action a) { } } public static class Handlers { public static void List() { } } }
+=== masstransit-consumer
+want Consume csharp/masstransit:supertype:Consume
+--- A.cs
+using MassTransit;
+namespace Acme { public class OC : IConsumer<Msg> { public System.Threading.Tasks.Task Consume(ConsumeContext<Msg> c) => null; } public class Msg { } }
+=== maui-app-override
+want CreateWindow csharp/desktop-apps:supertype:CreateWindow
+--- A.cs
+using Microsoft.Maui.Controls;
+namespace Acme { public class App : Application { protected override Window CreateWindow(Microsoft.Maui.IActivationState s) => null; } }
+=== maui-mauiprogram
+want MainApplication.CreateMauiApp framework_entry
+want MauiProgram.CreateMauiApp maui/program
+--- A.cs
+using Microsoft.Maui.Hosting;
+namespace Acme { public static class MauiProgram { public static MauiApp CreateMauiApp() => null; } public class MainApplication : Microsoft.Maui.MauiApplication { protected override MauiApp CreateMauiApp() => MauiProgram.CreateMauiApp(); } }
+=== mcmaster-onexecute
+want OnExecute mcmaster/on-execute
+--- A.cs
+using McMaster.Extensions.CommandLineUtils;
+namespace Acme { [Command("x")] public class C { private int OnExecute() => 0; } }
+=== mediatr-notification
+want Handle csharp/mediatr:supertype:Handle
+--- A.cs
+using MediatR;
+namespace Acme { public class H : INotificationHandler<N> { public System.Threading.Tasks.Task Handle(N n, System.Threading.CancellationToken t) => null; } public class N : INotification { } }
+=== mediatr-pipeline
+want Handle csharp/mediatr:supertype:Handle
+--- A.cs
+using MediatR;
+namespace Acme { public class B<TReq,TRes> : IPipelineBehavior<TReq,TRes> where TReq : notnull { public System.Threading.Tasks.Task<TRes> Handle(TReq r, RequestHandlerDelegate<TRes> next, System.Threading.CancellationToken t) => next(); } }
+=== mediatr-requesthandler
+want Handle csharp/mediatr:supertype:Handle
+--- A.cs
+using MediatR;
+namespace Acme { public class H : IRequestHandler<Req, string> { public System.Threading.Tasks.Task<string> Handle(Req r, System.Threading.CancellationToken t) => null; } public class Req : IRequest<string> { } }
+=== middleware-convention
+want InvokeAsync aspnetcore/middleware
+--- A.cs
+using Microsoft.AspNetCore.Http;
+namespace Acme { public class Mw { private readonly RequestDelegate _n; public Mw(RequestDelegate n) { _n = n; } public System.Threading.Tasks.Task InvokeAsync(HttpContext ctx) => _n(ctx); } }
+=== middleware-imiddleware
+want InvokeAsync aspnetcore/middleware
+--- A.cs
+using Microsoft.AspNetCore.Http;
+namespace Acme { public class Mw : IMiddleware { public System.Threading.Tasks.Task InvokeAsync(HttpContext ctx, RequestDelegate next) => next(ctx); } }
+=== minimal-endpointroutebuilder
+want List csharp/aspnetcore:registration_call:MapGet
+--- A.cs
+using Microsoft.AspNetCore.Routing;
+namespace Acme { public static class R { public static void Setup(IEndpointRouteBuilder e) { e.MapGet("/x", Handlers.List); } } public static class Handlers { public static string List() => ""; } }
+=== minimal-mapfallback-map
+want Fb csharp/minimal-api-extras:registration_call:MapFallback
+want Last csharp/minimal-api-extras:registration_call:MapFallback
+want Z csharp/minimal-api-extras:registration_call:Map
+--- A.cs
+using Microsoft.AspNetCore.Builder;
+namespace Acme { public static class R { public static void Setup(WebApplication app) { app.MapFallback(Handlers.Fb); app.Map("/z", Handlers.Z); app.Run(Handlers.Last); } } public static class Handlers { public static string Fb() => ""; public static string Z() => ""; public static string Last(Microsoft.AspNetCore.Http.HttpContext c) => ""; } }
+=== minimal-mapget-lambda-only
+want Setup -
+--- A.cs
+using Microsoft.AspNetCore.Builder;
+namespace Acme { public static class R { public static void Setup(WebApplication app) { app.MapGet("/x", () => Handlers.List()); } } public static class Handlers { public static string List() => ""; } }
+=== minimal-mapgroup
+want Create csharp/aspnetcore:registration_call:MapGet
+want List csharp/aspnetcore:registration_call:MapGet
+--- A.cs
+using Microsoft.AspNetCore.Builder;
+namespace Acme { public static class R { public static void Setup(WebApplication app) { var g = app.MapGroup("/api"); g.MapGet("/x", Handlers.List); g.MapPost("/y", Handlers.Create); } } public static class Handlers { public static string List() => ""; public static string Create() => ""; } }
+=== modelbinder
+want BindModelAsync csharp/aspnetcore-pipeline:supertype:BindModelAsync
+--- A.cs
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+namespace Acme { public class B : IModelBinder { public System.Threading.Tasks.Task BindModelAsync(ModelBindingContext c) => null; } }
+=== moduleinitializer-static
+want Init csharp/runtime-attributes:decorator:ModuleInitializer
+--- A.cs
+using System.Runtime.CompilerServices;
+namespace Acme { public static class M { [ModuleInitializer] internal static void Init() { } } }
+=== mvc5-controller
+want Index csharp/aspnet-mvc5:supertype:*
+--- A.cs
+using System.Web.Mvc;
+namespace Acme { public class HomeController : Controller { public ActionResult Index() => null; } }
+=== nservicebus-handler
+want Handle csharp/nservicebus:supertype:Handle
+--- A.cs
+using NServiceBus;
+namespace Acme { public class H : IHandleMessages<Msg> { public System.Threading.Tasks.Task Handle(Msg m, IMessageHandlerContext c) => null; } public class Msg { } }
+=== onserialized-callback
+want Fix csharp/runtime-attributes:decorator:OnDeserialized
+--- A.cs
+using System.Runtime.Serialization;
+namespace Acme { public class E { [OnDeserialized] private void Fix(StreamingContext c) { } } }
+=== orleans-grain
+want Hello csharp/actors-and-services:supertype:*
+--- A.cs
+using Orleans;
+namespace Acme { public class G : Grain, IG { public System.Threading.Tasks.Task<string> Hello() => null; } public interface IG : IGrainWithStringKey { } }
+=== quartz-ijob
+want Execute csharp/quartznet:supertype:Execute
+--- A.cs
+using Quartz;
+namespace Acme { public class J : IJob { public System.Threading.Tasks.Task Execute(IJobExecutionContext c) => null; } }
+=== razorpages-pagefilter-override
+want OnPageHandlerExecuting csharp/razor-pages:supertype:OnGet*
+--- A.cs
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.Mvc.Filters;
+namespace Acme { public class IndexModel : PageModel { public override void OnPageHandlerExecuting(PageHandlerExecutingContext c) { } } }
+=== razorpages-pagemodel
+want Helper -
+want OnGet csharp/razor-pages:supertype:OnGet*
+want OnPostAsync csharp/razor-pages:supertype:OnGet*
+want OnPostDeleteAsync csharp/razor-pages:supertype:OnGet*
+--- A.cs
+using Microsoft.AspNetCore.Mvc.RazorPages;
+namespace Acme { public class IndexModel : PageModel { public void OnGet() { } public System.Threading.Tasks.Task<Microsoft.AspNetCore.Mvc.IActionResult> OnPostAsync() => null; public void OnPostDeleteAsync(int id) { } private void Helper() { } } }
+=== rebus-handler
+want Handle csharp/rebus:supertype:Handle
+--- A.cs
+using Rebus.Handlers;
+namespace Acme { public class H : IHandleMessages<Msg> { public System.Threading.Tasks.Task Handle(Msg m) => null; } public class Msg { } }
+=== servicefabric-runasync
+want RunAsync csharp/actors-and-services:supertype:RunAsync
+--- A.cs
+using Microsoft.ServiceFabric.Services.Runtime;
+namespace Acme { public class S : StatelessService { protected override System.Threading.Tasks.Task RunAsync(System.Threading.CancellationToken t) => null; } }
+=== signalr-hub
+want H -
+want OnConnectedAsync csharp/signalr:supertype:*
+want Send csharp/signalr:supertype:*
+--- A.cs
+using Microsoft.AspNetCore.SignalR;
+namespace Acme { public class ChatHub : Hub { public System.Threading.Tasks.Task Send(string m) => null; public override System.Threading.Tasks.Task OnConnectedAsync() => null; private void H() { } } }
+=== signalr-hub-generic
+want Send csharp/signalr:supertype:*
+--- A.cs
+using Microsoft.AspNetCore.SignalR;
+namespace Acme { public interface IC { } public class ChatHub : Hub<IC> { public System.Threading.Tasks.Task Send(string m) => null; } }
+=== spectre-command
+want Execute csharp/spectre-console-cli:supertype:Execute
+--- A.cs
+using Spectre.Console.Cli;
+namespace Acme { public class C : Command<S> { public override int Execute(CommandContext c, S s) => 0; } public class S : CommandSettings { } }
+=== startup-convention
+want Configure aspnetcore/startup
+want ConfigureServices aspnetcore/startup
+--- A.cs
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+namespace Acme { public class Startup { public void ConfigureServices(IServiceCollection s) { } public void Configure(IApplicationBuilder app) { } } }
+=== systemcommandline-setaction
+want Run csharp/command-line:registration_call:SetAction
+--- A.cs
+using System.CommandLine;
+namespace Acme { public static class Cli { public static void Setup(RootCommand root) { root.SetAction(Run); } public static void Run(ParseResult p) { } } }
+=== systemcommandline-sethandler
+want Run csharp/command-line:registration_call:SetAction
+--- A.cs
+using System.CommandLine;
+namespace Acme { public static class Cli { public static void Setup(RootCommand root) { root.SetHandler(Run); } public static void Run() { } } }
+=== taghelper-override
+want Process csharp/aspnetcore-pipeline:supertype:Process
+--- A.cs
+using Microsoft.AspNetCore.Razor.TagHelpers;
+namespace Acme { public class T : TagHelper { public override void Process(TagHelperContext c, TagHelperOutput o) { } } }
+=== unmanagedcallersonly
+want F csharp/runtime-attributes:decorator:UnmanagedCallersOnly
+--- A.cs
+using System.Runtime.InteropServices;
+namespace Acme { public static class M { [UnmanagedCallersOnly(EntryPoint = "f")] public static int F(int x) => x; } }
+=== validationattribute
+want IsValid csharp/framework-callbacks:supertype:IsValid
+--- A.cs
+using System.ComponentModel.DataAnnotations;
+namespace Acme { public class V : ValidationAttribute { protected override ValidationResult IsValid(object v, ValidationContext c) => null; } }
+=== wcf-operationcontract
+want Svc.Do csharp/wcf:decorator:OperationContract
+--- A.cs
+using System.ServiceModel;
+namespace Acme { [ServiceContract] public interface ISvc { [OperationContract] string Do(string x); } public class Svc : ISvc { public string Do(string x) => x; } }
+=== wcf-servicebehavior-class
+want Do csharp/wcf:decorator:OperationContract
+--- A.cs
+using System.ServiceModel;
+namespace Acme { [ServiceBehavior] public class Svc { public string Do(string x) => x; } }
+=== webapi2-apicontroller
+want Get csharp/aspnet-webapi2:supertype:*
+--- A.cs
+using System.Web.Http;
+namespace Acme { public class V : ApiController { public string Get() => ""; } }
+=== webapi2-route-attr
+want Get csharp/aspnet-webapi2:decorator:HttpGet
+--- A.cs
+using System.Web.Http;
+namespace Acme { public class V { [Route("x")] [HttpGet] public string Get() => ""; } }
+=== webforms-page-load
+want Button1_Click framework_entry
+want Page_Load framework_entry
+--- A.cs
+using System.Web.UI;
+namespace Acme { public partial class Default : Page { protected void Page_Load(object s, System.EventArgs e) { } protected void Button1_Click(object s, System.EventArgs e) { } } }
+=== wide-controller-names-star
+want Intl -
+want OnActionExecuting csharp/aspnetcore:supertype:*
+want Prot -
+want Util csharp/aspnetcore:supertype:*
+--- A.cs
+using Microsoft.AspNetCore.Mvc;
+namespace Acme { public class C : Controller { public int Util() => 1; public override void OnActionExecuting(Microsoft.AspNetCore.Mvc.Filters.ActionExecutingContext c) { } protected int Prot() => 1; internal int Intl() => 1; } }
+=== wide-controller-nonaction-public-helper
+want Prop -
+want Stat -
+--- A.cs
+using Microsoft.AspNetCore.Mvc;
+namespace Acme { public class C : ControllerBase { public static int Stat() => 1; public int Prop { get; set; } public C() { } } }
+=== wide-hosting-startasync-any
+want StartAsync csharp/hosting:supertype:StartAsync
+--- A.cs
+using Microsoft.Extensions.Hosting;
+namespace Acme { public class W : IHostedService { public System.Threading.Tasks.Task StartAsync(System.Threading.CancellationToken t) => null; public System.Threading.Tasks.Task StopAsync(System.Threading.CancellationToken t) => null; } }
+=== wide-override-tostring-exception
+want ToString -
+--- A.cs
+namespace Acme { public class E : System.Exception { public override string ToString() => ""; } }
+=== wide-route-attr-on-nonController
+want Util csharp/aspnetcore:decorator:ApiController
+--- A.cs
+using Microsoft.AspNetCore.Mvc;
+namespace Acme { [Route("x")] public class Helper { public int Util() => 1; } }
+=== windows-service
+want OnStart csharp/actors-and-services:supertype:OnStart
+want OnStop csharp/actors-and-services:supertype:OnStart
+--- A.cs
+using System.ServiceProcess;
+namespace Acme { public class S : ServiceBase { protected override void OnStart(string[] a) { } protected override void OnStop() { } } }
+=== winforms-form-handler
+want OnClick framework_entry
+--- A.cs
+using System.Windows.Forms;
+namespace Acme { public partial class F : Form { private void InitializeComponent() { this.b.Click += new System.EventHandler(this.OnClick); } private void OnClick(object s, System.EventArgs e) { } private System.Windows.Forms.Button b; } }
+=== winforms-form-override
+want OnLoad csharp/desktop-apps:supertype:OnLoad
+--- A.cs
+using System.Windows.Forms;
+namespace Acme { public class F : Form { protected override void OnLoad(System.EventArgs e) { } } }
+=== wpf-application-override
+want OnStartup csharp/desktop-apps:supertype:OnStartup
+--- A.cs
+using System.Windows;
+namespace Acme { public partial class App : Application { protected override void OnStartup(StartupEventArgs e) { } } }
+=== wpf-window-handler
+want Button_Click framework_entry
+--- A.cs
+using System.Windows;
+namespace Acme { public partial class MainWindow : Window { public MainWindow() { } private void Button_Click(object s, RoutedEventArgs e) { } } }
+=== xamarin-activity
+want OnCreate csharp/desktop-apps:supertype:OnCreate
+--- A.cs
+using Android.App;
+namespace Acme { [Activity] public class MainActivity : Activity { protected override void OnCreate(Android.OS.Bundle b) { } } }

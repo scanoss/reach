@@ -1,0 +1,19 @@
+schema_version: "1"
+language: java
+framework:
+  name: micronaut-extras
+  description: "Micronaut messaging and HTTP server filters."
+entries:
+  - shape: decorator
+    from: [io.micronaut.configuration.kafka.annotation]
+    names: [Topic]
+    root_kind: framework_entry
+  - shape: decorator
+    from: [io.micronaut.rabbitmq.annotation]
+    names: [Queue]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [io.micronaut.http.filter]
+    types: [HttpServerFilter, HttpFilter]
+    names: [doFilter]
+    root_kind: framework_entry

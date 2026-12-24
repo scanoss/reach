@@ -1,0 +1,21 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: command-line
+  description: "Command line libraries: System.CommandLine SetAction, CommandLineParser WithParsed, CliFx ExecuteAsync."
+entries:
+  - shape: registration_call
+    from: [System.CommandLine]
+    names: [SetAction, SetHandler]
+    path: optional
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [CommandLine]
+    names: [WithParsed, WithParsedAsync]
+    path: optional
+    root_kind: framework_entry
+  - shape: supertype
+    from: [CliFx]
+    types: [ICommand]
+    names: [ExecuteAsync]
+    root_kind: framework_entry

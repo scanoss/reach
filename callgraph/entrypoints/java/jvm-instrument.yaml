@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: jvm-instrument
+  description: "JVM agents: transform of a ClassFileTransformer. premain and agentmain need a parser rule (static, Premain-Class manifest)."
+entries:
+  - shape: supertype
+    from: [java.lang.instrument]
+    types: [ClassFileTransformer]
+    names: [transform]
+    root_kind: framework_entry

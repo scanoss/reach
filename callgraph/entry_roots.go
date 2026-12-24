@@ -81,7 +81,11 @@ func isMainFunction(decl *FunctionDecl) bool {
 	if decl.ID.Type == "" {
 		return true
 	}
-	// Java: public static void main(String[] args).
+	if strings.HasSuffix(decl.FilePath, ".java") {
+		// static void main(String[] args), and since Java 25 (JEP 512) an
+		// instance main and one without parameters.
+		return !decl.Abstract && (len(decl.Parameters) == 0 || (len(decl.Parameters) == 1 && strings.HasPrefix(decl.Parameters[0].Type, "String")))
+	}
 	return decl.Static && len(decl.Parameters) == 1
 }
 
@@ -98,8 +102,11 @@ func (t *Tracer) javaCallbackEntryMark(decl *FunctionDecl, isUserType func(strin
 	if decl.ID.Package != "" {
 		owner = decl.ID.Package + "." + decl.ID.Type
 	}
+	if mark, ok := t.inheritedEntryMark(decl, owner, ".", map[string]bool{}); ok {
+		return mark, true
+	}
 	for _, annotation := range decl.Annotations {
-		if annotation == "Override" {
+		if annotation == "Override" && !javaObjectMethods[BaseFunctionName(decl.ID.Name)] {
 			if t.hasExternalSupertype(owner, isUserType, map[string]bool{}) {
 				return EntryMark{Kind: RootKindFrameworkEntry}, true
 			}
@@ -110,7 +117,8 @@ func (t *Tracer) javaCallbackEntryMark(decl *FunctionDecl, isUserType func(strin
 }
 
 // hasExternalSupertype reports whether typeName extends or implements, directly
-// or through application supertypes, a type outside the application. An
+// or through application supertypes, a type outside the application, other
+// than the JDK types application code calls itself (javaPlainPackages). An
 // @Override method of such a type is a callback the outside code invokes.
 func (t *Tracer) hasExternalSupertype(typeName string, isUserType func(string) bool, seen map[string]bool) bool {
 	if seen[typeName] {
@@ -120,7 +128,11 @@ func (t *Tracer) hasExternalSupertype(typeName string, isUserType func(string) b
 	supertypes := t.graph.SourceSupertypes[typeName]
 	supertypes = append(supertypes[:len(supertypes):len(supertypes)], t.graph.TypeHierarchy[typeName]...)
 	for _, entry := range supertypes {
-		for _, candidate := range strings.Split(entry, javaSupertypeAlternatives) {
+		alternatives := strings.Split(entry, javaSupertypeAlternatives)
+		if t.javaPlainSupertype(alternatives) {
+			continue
+		}
+		for _, candidate := range alternatives {
 			switch {
 			case candidate == "" || candidate == javaObjectType || candidate == javaUnresolvableSupertype:
 				continue

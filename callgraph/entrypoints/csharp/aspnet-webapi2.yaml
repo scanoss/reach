@@ -1,0 +1,15 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: aspnet-webapi2
+  description: "ASP.NET Web API 2 (System.Web.Http): the public actions of an ApiController and methods carrying an HTTP verb or route attribute."
+entries:
+  - shape: supertype
+    from: [System.Web.Http]
+    types: [ApiController]
+    names: ["*"]
+    root_kind: framework_entry
+  - shape: decorator
+    from: [System.Web.Http]
+    names: [HttpGet, HttpPost, HttpPut, HttpDelete, HttpPatch, HttpHead, HttpOptions, AcceptVerbs, Route]
+    root_kind: framework_entry

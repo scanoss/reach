@@ -1,0 +1,16 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: aspnetcore-filters
+  description: "ASP.NET Core MVC and Razor Pages filters: the On* methods of filter attributes and filter interfaces."
+entries:
+  - shape: supertype
+    from: [Microsoft.AspNetCore.Mvc.Filters]
+    types: [ActionFilterAttribute, ResultFilterAttribute, ExceptionFilterAttribute, IActionFilter, IAsyncActionFilter,
+            IResultFilter, IAsyncResultFilter, IAuthorizationFilter, IAsyncAuthorizationFilter, IExceptionFilter,
+            IAsyncExceptionFilter, IResourceFilter, IAsyncResourceFilter, IPageFilter, IAsyncPageFilter]
+    names: [OnActionExecuting, OnActionExecuted, OnActionExecutionAsync, OnResultExecuting, OnResultExecuted,
+            OnResultExecutionAsync, OnAuthorization, OnAuthorizationAsync, OnException, OnExceptionAsync,
+            OnResourceExecuting, OnResourceExecuted, OnResourceExecutionAsync, OnPageHandlerSelected,
+            OnPageHandlerExecuting, OnPageHandlerExecuted, OnPageHandlerSelectionAsync, OnPageHandlerExecutionAsync]
+    root_kind: framework_entry

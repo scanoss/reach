@@ -1,0 +1,10 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: asmx
+  description: "ASP.NET Web Services (ASMX): a method carrying [WebMethod]."
+entries:
+  - shape: decorator
+    from: [System.Web.Services]
+    names: [WebMethod]
+    root_kind: framework_entry

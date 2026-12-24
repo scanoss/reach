@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: jms
+  description: "JMS: onMessage of a MessageListener, javax and jakarta namespaces."
+entries:
+  - shape: supertype
+    from: [javax.jms, jakarta.jms]
+    types: [MessageListener]
+    names: [onMessage]
+    root_kind: framework_entry

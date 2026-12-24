@@ -1,0 +1,16 @@
+schema_version: "1"
+language: java
+framework:
+  name: spark-java
+  description: "Spark Java micro framework: handle of a Route or Filter, often written without @Override."
+entries:
+  - shape: supertype
+    from: [spark]
+    types: [Route, Filter, TemplateViewRoute]
+    names: [handle, render]
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [spark]
+    names: [get, post, put, patch, delete, head, options, before, after, afterAfter, exception, notFound, internalServerError]
+    path: optional
+    root_kind: framework_entry

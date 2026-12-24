@@ -77,6 +77,11 @@ var manifestFiles = []string{
 	"Cargo.toml", "pyproject.toml", "setup.py", "setup.cfg",
 }
 
+// packedProject matches a .NET project file that is built into a package
+// others install. Only such a project is a module of its own: the other
+// projects of a solution are parts of the program it builds.
+var packedProject = regexp.MustCompile(`(?i)<(?:PackageId>|(?:IsPackable|GeneratePackageOnBuild)>\s*true)`)
+
 var identifierPattern = regexp.MustCompile(`[A-Za-z_$][A-Za-z0-9_$]*`)
 
 // rootScopeCache holds one rootScope per user package set. Forks of a tracer
@@ -144,6 +149,7 @@ func (t *Tracer) buildRootScope(userPackages map[string]bool) *rootScope {
 	candidates := map[string][]*FunctionDecl{}
 	declared := map[string]int{}
 	var instanceMethods []*FunctionDecl
+	bound := map[string]bool{}
 	for key, decl := range t.graph.Functions {
 		if decl == nil || !t.isUserFunction(key, userPackages) {
 			continue
@@ -152,6 +158,9 @@ func (t *Tracer) buildRootScope(userPackages map[string]bool) *rootScope {
 		scope.moduleOf[key] = module
 		declared[BaseFunctionName(decl.ID.Name)]++
 		mark, isEntry := t.entryMark(decl, isUserType)
+		if isEntry && strings.HasSuffix(decl.FilePath, ".java") {
+			signatureTypes(decl, bound)
+		}
 		switch {
 		case isEntry && establishesEntry(decl, mark, stop):
 			scope.entryModules[module] = true
@@ -164,7 +173,7 @@ func (t *Tracer) buildRootScope(userPackages map[string]bool) *rootScope {
 	if len(scope.entryModules) == 0 {
 		return scope
 	}
-	scope.addUnliveInstanceMethods(candidates, instanceMethods, stop)
+	scope.addUnliveInstanceMethods(candidates, instanceMethods, bound, stop)
 	if len(candidates) == 0 {
 		return scope
 	}
@@ -196,7 +205,7 @@ func (t *Tracer) markDead(scope *rootScope, candidates map[string][]*FunctionDec
 		}
 		for _, decl := range decls {
 			name := BaseFunctionName(decl.ID.Name)
-			if !isTestDeclaration(decl) && (mentions[name] > declared[name] || decorated(lines, decl.StartLine) || nodeValueFunction(lines, decl)) {
+			if !isTestDeclaration(decl) && (mentions[name] > declared[name] || decorated(lines, decl.StartLine) || csharpRegistered(decl) || nodeValueFunction(lines, decl)) {
 				continue
 			}
 			if nativeNames[name] && !isTestDeclaration(decl) && (public[name] || nativeExportedByDefinition(lines, decl)) {
@@ -348,6 +357,9 @@ var configExtensions = map[string]bool{
 	".yaml": true, ".yml": true, ".xml": true, ".json": true, ".toml": true,
 	".cfg": true, ".ini": true, ".properties": true, ".conf": true,
 	".factories": true, ".imports": true,
+	".jsp": true, ".jspx": true, ".xhtml": true, ".tld": true, ".gradle": true,
+	".cshtml": true, ".razor": true, ".xaml": true, ".aspx": true, ".ascx": true, ".config": true,
+	".tf": true, ".bicep": true,
 }
 
 // configSkipDirs are directories that hold dependencies or build output, not
@@ -563,6 +575,22 @@ func hasManifest(dir string) bool {
 	for _, name := range manifestFiles {
 		if info, err := os.Stat(filepath.Join(dir, name)); err == nil && !info.IsDir() {
 			return true
+		}
+	}
+	return hasPackedProject(dir)
+}
+
+func hasPackedProject(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, entry := range entries {
+		switch strings.ToLower(filepath.Ext(entry.Name())) {
+		case ".csproj", ".fsproj", ".vbproj":
+			if src, err := os.ReadFile(filepath.Join(dir, entry.Name())); err == nil && packedProject.Match(src) {
+				return true
+			}
 		}
 	}
 	return false

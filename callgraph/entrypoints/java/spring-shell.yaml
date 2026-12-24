@@ -1,0 +1,14 @@
+schema_version: "1"
+language: java
+framework:
+  name: spring-shell
+  description: "Spring Shell commands: a method carrying @ShellMethod or, since version 3, @Command."
+entries:
+  - shape: decorator
+    from: [org.springframework.shell.standard]
+    names: [ShellMethod, ShellMethodAvailability]
+    root_kind: framework_entry
+  - shape: decorator
+    from: [org.springframework.shell.command.annotation]
+    names: [Command, ExceptionResolver]
+    root_kind: framework_entry

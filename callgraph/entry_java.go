@@ -4,6 +4,7 @@
 package callgraph
 
 import (
+	"slices"
 	"strings"
 
 	sitter "github.com/smacker/go-tree-sitter"
@@ -81,6 +82,11 @@ func markJavaConstructionEntries(node *sitter.Node, src []byte, analysis *FileAn
 // in javac's lookup order.
 func javaAnnotationPackages(written string, analysis *FileAnalysis) []string {
 	if dot := strings.LastIndex(written, "."); dot >= 0 {
+		// @CommandLine.Command is a member of the imported CommandLine.
+		head, _, _ := strings.Cut(written, ".")
+		if pkg, ok := analysis.Imports[head]; ok {
+			return []string{pkg + "." + written[:dot]}
+		}
 		return []string{written[:dot]}
 	}
 	if pkg, ok := analysis.Imports[written]; ok {
@@ -104,7 +110,8 @@ func (t *Tracer) javaSupertypeEntryMark(decl *FunctionDecl, owner string, isUser
 		if dot < 0 {
 			continue
 		}
-		if entry, ok := catalog.Match(entryLanguageJava, entrypoints.ShapeSupertype, external[:dot], external[dot+1:], name); ok {
+		if entry, ok := catalog.Match(entryLanguageJava, entrypoints.ShapeSupertype, external[:dot], external[dot+1:], name); ok &&
+			(decl.Visibility == "public" || !slices.Contains(entry.Names, entrypoints.AnyName)) {
 			return catalogEntryMark(&entry), true
 		}
 	}

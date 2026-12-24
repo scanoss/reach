@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: eventbus
+  description: "In-process event buses: @Subscribe methods called when an event is posted (greenrobot EventBus, Guava EventBus)."
+entries:
+  - shape: decorator
+    from: [org.greenrobot.eventbus, com.google.common.eventbus]
+    names: [Subscribe]
+    root_kind: framework_entry
+    hook: true

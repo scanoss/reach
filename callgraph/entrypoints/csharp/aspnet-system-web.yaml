@@ -1,0 +1,22 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: aspnet-system-web
+  description: "Classic ASP.NET (System.Web): HTTP handlers and modules, Global.asax events, WebForms page lifecycle."
+entries:
+  - shape: supertype
+    from: [System.Web]
+    types: [IHttpHandler, HttpTaskAsyncHandler, IHttpModule]
+    names: [ProcessRequest, ProcessRequestAsync, Init, Dispose]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [System.Web]
+    types: [HttpApplication]
+    names: [Application_Start, Application_End, Application_Error, Application_BeginRequest, Application_EndRequest,
+            Application_AuthenticateRequest, Session_Start, Session_End]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [System.Web.UI]
+    types: [Page, UserControl, MasterPage]
+    names: [Page_Load, Page_Init, Page_PreRender, Page_Unload, OnInit, OnLoad, OnPreRender]
+    root_kind: framework_entry

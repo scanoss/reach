@@ -37,13 +37,21 @@ func (t *Tracer) csharpSupertypeEntryMark(decl *FunctionDecl, isUserType func(st
 	if decl.Static || decl.ID.Type == "" || decl.FunctionType != "method" {
 		return EntryMark{}, false
 	}
+	owner := csharpJoin(decl.ID.Package, decl.ID.Type)
+	if mark, ok := t.inheritedEntryMark(decl, owner, csharpSeparator, map[string]bool{}); ok {
+		return mark, true
+	}
 	catalog := entryCatalog()
 	name := BaseFunctionName(decl.ID.Name)
-	if !catalog.Named(entryLanguageCSharp, entrypoints.ShapeSupertype, name) {
+	named := catalog.Named(entryLanguageCSharp, entrypoints.ShapeSupertype, name)
+	if !named && !decl.csharpOverride {
 		return EntryMark{}, false
 	}
-	owner := csharpJoin(decl.ID.Package, decl.ID.Type)
-	for _, external := range t.csharpExternalSupertypes(owner, isUserType, map[string]bool{}) {
+	externals := t.csharpExternalSupertypes(owner, isUserType, map[string]bool{})
+	for _, external := range externals {
+		if !named {
+			break
+		}
 		dot := strings.LastIndex(external, csharpSeparator)
 		if dot < 0 {
 			continue
@@ -51,6 +59,34 @@ func (t *Tracer) csharpSupertypeEntryMark(decl *FunctionDecl, isUserType func(st
 		entry, ok := catalog.Match(entryLanguageCSharp, entrypoints.ShapeSupertype, external[:dot], external[dot+1:], name)
 		if ok && (slices.Contains(entry.Names, name) || csharpIsAction(decl)) {
 			return catalogEntryMark(&entry), true
+		}
+	}
+	return csharpOverrideEntryMark(decl, externals)
+}
+
+// inheritedEntryMark returns the mark of the method decl implements in an
+// interface or a base class of the application, owner's: a JAX-RS or Spring
+// MVC interface whose methods carry the annotations, a WCF contract.
+func (t *Tracer) inheritedEntryMark(decl *FunctionDecl, owner, separator string, seen map[string]bool) (EntryMark, bool) {
+	if seen[owner] {
+		return EntryMark{}, false
+	}
+	seen[owner] = true
+	for _, entry := range t.graph.SourceSupertypes[owner] {
+		for _, supertype := range strings.Split(entry, javaSupertypeAlternatives) {
+			if _, declared := t.graph.SourceSupertypes[supertype]; !declared {
+				continue
+			}
+			id := FunctionID{Type: supertype, Name: decl.ID.Name}
+			if dot := strings.LastIndex(supertype, separator); dot >= 0 {
+				id.Package, id.Type = supertype[:dot], supertype[dot+1:]
+			}
+			if base := t.graph.Functions[id.String()]; base != nil && base.EntryKind != "" && base.Abstract {
+				return EntryMark{Kind: base.EntryKind, Rule: base.EntryRule, Route: base.EntryRoute, Framework: base.EntryFramework, HTTP: base.EntryHTTP}, true
+			}
+			if mark, ok := t.inheritedEntryMark(decl, supertype, separator, seen); ok {
+				return mark, true
+			}
 		}
 	}
 	return EntryMark{}, false

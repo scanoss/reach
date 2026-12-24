@@ -347,6 +347,14 @@ type FunctionDecl struct {
 	// which calls of any arity from its fixed count up may run; its key names
 	// one arity.
 	javaVariadic bool
+	// javaForeignTests marks a Java method whose annotations are named like a
+	// test library's but come from another one (AspectJ's @Before).
+	javaForeignTests bool
+	// csharpOverride marks a C# method declared override.
+	csharpOverride bool
+	// csharpMethodGroups are the methods the body may hand over by name, until
+	// the builder links them.
+	csharpMethodGroups []csharpMethodGroup
 	// localBindings counts how many times the body binds each local name
 	// (see countLocalBindings), for resolveConstructedReceivers.
 	localBindings map[string]int
@@ -621,6 +629,9 @@ type FunctionCall struct {
 	// from a factory, a constructor chain) changes the key, and the builder
 	// moves the call's edge from this key to the new one.
 	pythonUntyped string
+	// javaMethodReference marks a call read from a Java method reference
+	// (this::list), whose callee has no arity: it may be any overload.
+	javaMethodReference bool
 	// nodeModuleValue marks a Node call of an imported module value itself:
 	// a default or namespace import, `const f = require('m')` with `f(..)`, or
 	// `require('m')(..)`. The callee is then m.default whatever the local

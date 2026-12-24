@@ -5,8 +5,7 @@ package callgraph
 
 import "testing"
 
-func cParser() Parser   { return NewCParser() }
-func cppParser() Parser { return NewCPPParser() }
+func cParser() Parser { return NewCParser() }
 
 // A C or C++ function a loader, a host program or the runtime calls by name
 // or attribute is an entry point next to a main, not dead code.

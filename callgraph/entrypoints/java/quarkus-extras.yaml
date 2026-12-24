@@ -1,0 +1,19 @@
+schema_version: "1"
+language: java
+framework:
+  name: quarkus-extras
+  description: "Quarkus: REST server filters and mappers, Funqy functions and the QuarkusApplication main."
+entries:
+  - shape: decorator
+    from: [org.jboss.resteasy.reactive.server]
+    names: [ServerRequestFilter, ServerResponseFilter, ServerExceptionMapper]
+    root_kind: framework_entry
+  - shape: decorator
+    from: [io.quarkus.funqy]
+    names: [Funq]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [io.quarkus.runtime]
+    types: [QuarkusApplication]
+    names: [run]
+    root_kind: framework_entry

@@ -260,6 +260,8 @@ type csharpFields struct {
 	// staticCalls are the calls the type's static field initializers make,
 	// instanceCalls those of its instance fields.
 	staticCalls, instanceCalls []FunctionCall
+	// methodGroups are the method groups of both.
+	methodGroups []csharpMethodGroup
 }
 
 func (f *csharpFields) literals() map[string]string {

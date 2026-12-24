@@ -6,8 +6,10 @@ package callgraph
 import (
 	"context"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -57,6 +59,9 @@ type javaClassInfo struct {
 	simple      string
 	kind        string
 	annotations []string
+	// fields holds the simple names of the types of its fields and record
+	// components, type arguments included.
+	fields []string
 	// supertypes holds, for each type the class extends or implements, the
 	// fully qualified names it may resolve to.
 	supertypes [][]string
@@ -129,7 +134,11 @@ func newJavaClassFacts(sources, configs []string) *javaClassFacts {
 // addUnliveInstanceMethods adds to candidates the Java instance methods
 // whose class is not live. stop is the directory standing for code in no
 // module.
-func (s *rootScope) addUnliveInstanceMethods(candidates map[string][]*FunctionDecl, methods []*FunctionDecl, stop string) {
+//
+// bound holds the simple names of the types in the signatures of the entry
+// points: the framework creates and reads those objects (a request body, a
+// JSON response), and the objects in their fields.
+func (s *rootScope) addUnliveInstanceMethods(candidates map[string][]*FunctionDecl, methods []*FunctionDecl, bound map[string]bool, stop string) {
 	if len(methods) == 0 {
 		return
 	}
@@ -141,10 +150,49 @@ func (s *rootScope) addUnliveInstanceMethods(candidates map[string][]*FunctionDe
 	if facts.incomplete {
 		return
 	}
+	facts.nameBound(bound)
 	for _, decl := range methods {
 		if !facts.live(javaOwner(decl)) {
 			candidates[decl.FilePath] = append(candidates[decl.FilePath], decl)
 		}
+	}
+}
+
+// nameBound names the types in bound and, through the fields of the classes
+// among them, every type a framework builds along with them.
+func (f *javaClassFacts) nameBound(bound map[string]bool) {
+	bySimple := map[string][]*javaClassInfo{}
+	for _, info := range f.classes {
+		bySimple[info.simple] = append(bySimple[info.simple], info)
+	}
+	queue := slices.Collect(maps.Keys(bound))
+	seen := map[string]bool{}
+	for len(queue) > 0 {
+		name := queue[0]
+		queue = queue[1:]
+		if seen[name] || bySimple[name] == nil {
+			continue
+		}
+		seen[name], f.named[name] = true, true
+		for _, info := range bySimple[name] {
+			queue = append(queue, info.fields...)
+		}
+	}
+}
+
+// signatureTypes adds the simple names of the types in decl's signature.
+func signatureTypes(decl *FunctionDecl, out map[string]bool) {
+	var add func(ref TypeRef)
+	add = func(ref TypeRef) {
+		name := strings.TrimSuffix(ref.Name, "[]")
+		out[name[strings.LastIndex(name, ".")+1:]] = true
+		for _, argument := range ref.GenericParameters {
+			add(argument)
+		}
+	}
+	add(decl.ReturnTypeRef)
+	for i := range decl.Parameters {
+		add(decl.Parameters[i].TypeRef)
 	}
 }
 
@@ -259,6 +307,13 @@ func (r *javaFileReader) read(node *sitter.Node, enclosing []string) {
 			}
 			enclosing = append(enclosing[:len(enclosing):len(enclosing)], fqn)
 		}
+	case "field_declaration", "formal_parameter":
+		// A formal parameter outside a method is a record component.
+		if len(enclosing) > 0 && (node.Type() == "field_declaration" || (node.Parent() != nil && node.Parent().Parent() != nil && node.Parent().Parent().Type() == javaNodeRecordDeclaration)) {
+			if info := r.facts.classes[enclosing[len(enclosing)-1]]; info != nil {
+				info.fields = append(info.fields, r.typeNames(node.ChildByFieldName("type"))...)
+			}
+		}
 	case javaNodeObjectCreation:
 		if created := node.ChildByFieldName("type"); created != nil {
 			r.nameTypes(created)
@@ -302,6 +357,22 @@ func (r *javaFileReader) nameTypes(node *sitter.Node) {
 	for i := 0; i < int(node.NamedChildCount()); i++ {
 		r.nameTypes(node.NamedChild(i))
 	}
+}
+
+// typeNames lists the simple names a type is written with, its type
+// arguments' included.
+func (r *javaFileReader) typeNames(node *sitter.Node) []string {
+	if node == nil {
+		return nil
+	}
+	if node.Type() == javaNodeTypeIdentifier {
+		return []string{node.Content(r.src)}
+	}
+	var out []string
+	for i := 0; i < int(node.NamedChildCount()); i++ {
+		out = append(out, r.typeNames(node.NamedChild(i))...)
+	}
+	return out
 }
 
 // supertypes returns, for each type a declaration extends or implements,

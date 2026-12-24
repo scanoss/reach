@@ -1,0 +1,18 @@
+schema_version: "1"
+language: java
+framework:
+  name: jdk-runnables
+  description: "Runnable, Thread and TimerTask run, Callable call, written without @Override. Hook only: none of them makes a module a program."
+entries:
+  - shape: supertype
+    from: [java.lang, java.util]
+    types: [Runnable, Thread, TimerTask]
+    names: [run]
+    root_kind: framework_entry
+    hook: true
+  - shape: supertype
+    from: [java.util.concurrent]
+    types: [Callable, ForkJoinTask, RecursiveTask, RecursiveAction]
+    names: [call, compute]
+    root_kind: framework_entry
+    hook: true

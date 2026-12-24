@@ -1,0 +1,21 @@
+schema_version: "1"
+language: java
+framework:
+  name: jsf
+  description: "JavaServer Faces: converters, validators, phase listeners and action listeners the Faces runtime calls, often written without @Override. javax and jakarta namespaces."
+entries:
+  - shape: supertype
+    from: [javax.faces.convert, jakarta.faces.convert]
+    types: [Converter]
+    names: [getAsObject, getAsString]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [javax.faces.validator, jakarta.faces.validator]
+    types: [Validator]
+    names: [validate]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [javax.faces.event, jakarta.faces.event]
+    types: [PhaseListener, ActionListener, ValueChangeListener, SystemEventListener]
+    names: [beforePhase, afterPhase, getPhaseId, processAction, processValueChange, processEvent, isListenerForSource]
+    root_kind: framework_entry

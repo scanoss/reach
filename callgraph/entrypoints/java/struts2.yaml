@@ -1,0 +1,20 @@
+schema_version: "1"
+language: java
+framework:
+  name: struts2
+  description: "Apache Struts 2: execute of an action, intercept of an interceptor, and a method carrying a convention-plugin @Action."
+entries:
+  - shape: supertype
+    from: [com.opensymphony.xwork2]
+    types: [Action, ActionSupport]
+    names: [execute, input, validate, prepare]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [com.opensymphony.xwork2.interceptor]
+    types: [Interceptor, AbstractInterceptor, MethodFilterInterceptor]
+    names: [intercept, init, destroy, doIntercept]
+    root_kind: framework_entry
+  - shape: decorator
+    from: [org.apache.struts2.convention.annotation]
+    names: [Action, Actions]
+    root_kind: framework_entry

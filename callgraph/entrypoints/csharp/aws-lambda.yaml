@@ -1,0 +1,15 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: aws-lambda
+  description: "AWS Lambda (.NET): a method carrying [LambdaFunction] and the ASP.NET Core hosting functions."
+entries:
+  - shape: decorator
+    from: [Amazon.Lambda.Annotations]
+    names: [LambdaFunction]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [Amazon.Lambda.AspNetCoreServer]
+    types: [APIGatewayProxyFunction, APIGatewayHttpApiV2ProxyFunction, ApplicationLoadBalancerFunction]
+    names: [Init, FunctionHandlerAsync]
+    root_kind: framework_entry

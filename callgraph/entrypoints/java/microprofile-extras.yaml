@@ -1,0 +1,15 @@
+schema_version: "1"
+language: java
+framework:
+  name: microprofile-extras
+  description: "MicroProfile GraphQL operations and health checks."
+entries:
+  - shape: decorator
+    from: [org.eclipse.microprofile.graphql]
+    names: [Query, Mutation, Subscription]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [org.eclipse.microprofile.health]
+    types: [HealthCheck]
+    names: [call]
+    root_kind: framework_entry

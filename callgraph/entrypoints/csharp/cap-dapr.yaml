@@ -1,0 +1,14 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: cap-dapr
+  description: "CAP and Dapr subscriber methods."
+entries:
+  - shape: decorator
+    from: [DotNetCore.CAP]
+    names: [CapSubscribe]
+    root_kind: framework_entry
+  - shape: decorator
+    from: [Dapr]
+    names: [Topic]
+    root_kind: framework_entry

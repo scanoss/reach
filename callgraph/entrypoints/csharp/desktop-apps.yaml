@@ -1,0 +1,26 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: desktop-apps
+  description: "WPF, WinForms, MAUI and Xamarin.Android entry callbacks the UI framework calls."
+entries:
+  - shape: supertype
+    from: [System.Windows]
+    types: [Application, Window]
+    names: [OnStartup, OnExit, OnActivated, OnClosing, OnClosed, OnInitialized]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [System.Windows.Forms]
+    types: [Form, UserControl, Control]
+    names: [OnLoad, OnShown, OnClosing, OnFormClosing, OnClick, OnPaint]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [Microsoft.Maui.Controls]
+    types: [Application, ContentPage, Page]
+    names: [CreateWindow, OnStart, OnSleep, OnResume, OnAppearing, OnDisappearing]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [Android.App]
+    types: [Activity, Service, Application]
+    names: [OnCreate, OnStart, OnResume, OnPause, OnStop, OnDestroy, OnStartCommand, OnBind]
+    root_kind: framework_entry

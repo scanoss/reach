@@ -109,7 +109,7 @@ const (
 // catalog entry in any other shape would be silently ignored, so the loader
 // rejects it.
 var shapesByLanguage = map[string][]Shape{
-	"java":   {ShapeDecorator, ShapeSupertype, ShapeManagedType},
+	"java":   {ShapeDecorator, ShapeRegistrationCall, ShapeSupertype, ShapeManagedType},
 	"node":   {ShapeDecorator, ShapeRegistrationCall, ShapeSupertype, ShapeFileConvention},
 	"python": {ShapeDecorator, ShapeRegistrationCall, ShapeSupertype, ShapeFileConvention},
 	"go":     {ShapeRegistrationCall, ShapeHandlerField, ShapeSupertype, ShapeInterfaceMethod, ShapeServerRegistration},

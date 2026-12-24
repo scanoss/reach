@@ -1,0 +1,24 @@
+schema_version: "1"
+language: java
+framework:
+  name: spring-lifecycle
+  description: "Spring container callbacks: application events, bean initialization, destruction and post-processors, often written without @Override."
+entries:
+  - shape: supertype
+    from: [org.springframework.context]
+    types: [ApplicationListener, SmartLifecycle, Lifecycle]
+    names: [onApplicationEvent, start, stop, isRunning]
+    root_kind: framework_entry
+    hook: true
+  - shape: supertype
+    from: [org.springframework.beans.factory]
+    types: [InitializingBean, DisposableBean]
+    names: [afterPropertiesSet, destroy]
+    root_kind: framework_entry
+    hook: true
+  - shape: supertype
+    from: [org.springframework.beans.factory.config]
+    types: [BeanPostProcessor]
+    names: [postProcessBeforeInitialization, postProcessAfterInitialization]
+    root_kind: framework_entry
+    hook: true

@@ -1,0 +1,18 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: efcore
+  description: "Entity Framework Core: OnModelCreating, OnConfiguring, entity type configurations and migrations, which tooling and the runtime call. Hook only."
+entries:
+  - shape: supertype
+    from: [Microsoft.EntityFrameworkCore]
+    types: [DbContext, IEntityTypeConfiguration]
+    names: [OnModelCreating, OnConfiguring, ConfigureConventions, Configure]
+    root_kind: framework_entry
+    hook: true
+  - shape: supertype
+    from: [Microsoft.EntityFrameworkCore.Migrations]
+    types: [Migration]
+    names: [Up, Down, BuildTargetModel]
+    root_kind: framework_entry
+    hook: true

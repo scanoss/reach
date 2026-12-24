@@ -15,8 +15,21 @@ pull requests.
   directories and in the other language, also when the call is written through
   a macro. A name with several definitions is not linked.
 
+- More than 200 more frameworks and libraries in the entry-point catalog, in Go, Rust, C, C++, Node.js, Python, Java and C#: serverless handlers, message consumers, job queues, CLI libraries, GUI toolkits, GraphQL servers, plugins and AI tools among them.
+- Entry points the catalog alone cannot name:
+  - Node.js: routes registered on an app another module creates or a function receives, React server actions, files started as workers or child processes.
+  - Python: routes and commands registered on another module's app, WSGI and ASGI callables, Django middleware, entry-point groups of `pyproject.toml`, `__main__.py`.
+  - Java: method references handed to a router (Vert.x, Javalin, functional routes of Spring), CDI observers, JVM agents, Lambda handlers without an interface, an instance `main`, and a method that implements an annotated interface of the application.
+  - C#: overrides of a type outside the application, convention middleware, `Startup`, Lambda handlers, event handlers, WCF contracts.
+- Catalog: the `supertype` shape for Node.js, `registration_call` for Java, `anchored` for file conventions.
+- A Java method reference and a C# method group (`X += OnX`, `Task.Run(Work)`) are calls of the method they name.
+
 ### Changed
 
+- A Java `@Override` of `java.lang.Object`, `Comparable`, `Iterator`, `Supplier` and other JDK types application code calls itself no longer reads as a framework entry point.
+- The getters and setters of a type in the signature of a Java entry point are not dead code: the framework calls them.
+- AspectJ's `@Before` and `@After` do not read as JUnit's.
+- A packaged Python project or .NET library keeps its uncalled public functions as roots next to the command it installs.
 - `codeform.Compile` pairs functions of one name, such as overloads, by likeness instead of reading only the first.
 
 ## [0.85.0] - 2026-12-24

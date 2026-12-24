@@ -1,0 +1,15 @@
+schema_version: "1"
+language: java
+framework:
+  name: gradle-plugin
+  description: "Gradle plugins and tasks: a method carrying @TaskAction, and apply of a Plugin."
+entries:
+  - shape: decorator
+    from: [org.gradle.api.tasks]
+    names: [TaskAction]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [org.gradle.api]
+    types: [Plugin]
+    names: [apply]
+    root_kind: framework_entry

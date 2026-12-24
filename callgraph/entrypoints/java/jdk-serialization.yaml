@@ -1,0 +1,18 @@
+schema_version: "1"
+language: java
+framework:
+  name: jdk-serialization
+  description: "Java serialization hooks the runtime calls on Serializable and Externalizable types. Hook only."
+entries:
+  - shape: supertype
+    from: [java.io]
+    types: [Serializable]
+    names: [readObject, writeObject, readResolve, writeReplace, readObjectNoData]
+    root_kind: framework_entry
+    hook: true
+  - shape: supertype
+    from: [java.io]
+    types: [Externalizable]
+    names: [readExternal, writeExternal]
+    root_kind: framework_entry
+    hook: true

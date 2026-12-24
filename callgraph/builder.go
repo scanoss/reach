@@ -1940,6 +1940,7 @@ func (b *Builder) buildCallerIndex(graph *CallGraph) {
 		for i := range fn.Calls {
 			b.indexCallDispatch(graph, callerKey, &fn.Calls[i], idx)
 		}
+		b.indexCSharpMethodGroups(graph, callerKey, fn, idx)
 		joinRustPublicPathCalls(graph, callerKey, fn, idx)
 		for i := range fn.ImplicitCalls {
 			if call := &fn.ImplicitCalls[i]; call.pythonImport || call.pythonClassValue {
@@ -2224,7 +2225,10 @@ func (b *Builder) indexCallDispatch(graph *CallGraph, callerKey string, call *Fu
 	}
 
 	overloadTargets := b.expandOverloadCandidates(call.Callee, idx.methodsByQualifiedArity)
-	if _, declared := graph.Functions[calleeKey]; !declared {
+	if call.javaMethodReference {
+		overloadTargets = referencedOverloads(call.Callee, idx.methodsByName)
+	}
+	if _, declared := graph.Functions[calleeKey]; !declared && !call.javaMethodReference {
 		overloadTargets = idx.overloads.selectOverloads(graph, call, graph.Functions[callerKey], overloadTargets)
 	}
 	resolvedTargets := make([]string, 1, 1+len(overloadTargets))
@@ -2533,6 +2537,20 @@ func qualifiedMethodArityKey(pkg, typ, name string) string {
 
 func (b *Builder) expandOverloadCandidates(callee FunctionID, methodsByQualifiedArity map[string][]string) []string {
 	return methodsByQualifiedArity[qualifiedMethodArityKey(callee.Package, callee.Type, callee.Name)]
+}
+
+// referencedOverloads returns the methods a method reference may name:
+// the interface it converts to picks the overload, and the reference does not
+// say which.
+func referencedOverloads(callee FunctionID, methodsByName map[string][]*FunctionDecl) []string {
+	var out []string
+	for _, fn := range methodsByName[methodLookupName(callee.Name)] {
+		if fn.ID.Package == callee.Package && fn.ID.Type == callee.Type && BaseFunctionName(fn.ID.Name) == callee.Name {
+			out = append(out, fn.ID.String())
+		}
+	}
+	sort.Strings(out)
+	return out
 }
 
 // interfaceDispatchAlias is one synthesized interface-dispatch edge target plus

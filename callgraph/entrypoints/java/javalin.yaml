@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: javalin
+  description: "Javalin: the method references its routes and filters are given (app.get(path, this::list))."
+entries:
+  - shape: registration_call
+    from: [io.javalin]
+    names: [get, post, put, patch, delete, head, options, before, after, beforeMatched, afterMatched, addHandler, addHttpHandler, exception, error, sse]
+    path: optional
+    root_kind: framework_entry
