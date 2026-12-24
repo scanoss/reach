@@ -21,6 +21,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 )
 
@@ -169,7 +170,8 @@ type Form struct {
 func (f Form) Decides() bool { return f.Gone.Count >= minRuns && f.Came.Count >= minRuns }
 
 // Compile returns the form of every function that both versions of a file
-// have and whose bodies differ, in the order of the old file.
+// have and whose bodies differ, in the order of the old file. Of functions with
+// one name, such as overloads, the ones that changed are paired by likeness.
 func Compile(path string, before, after []byte) ([]Form, error) {
 	was, err := Functions(path, before)
 	if err != nil {
@@ -179,39 +181,72 @@ func Compile(path string, before, after []byte) ([]Form, error) {
 	if err != nil {
 		return nil, err
 	}
-	next := map[string]Function{}
+	next := map[string][]Function{}
 	for _, f := range is {
-		if _, dup := next[f.Name]; !dup {
-			next[f.Name] = f
-		}
+		next[f.Name] = append(next[f.Name], f)
 	}
+	names := map[string]int{}
+	for _, f := range was {
+		names[f.Name]++
+	}
+	// The ones that did not change go first, so that none is paired with another.
+	was = slices.DeleteFunc(was, func(o Function) bool {
+		same := func(n Function) bool { return maps.Equal(o.runs, n.runs) }
+		if i := slices.IndexFunc(next[o.Name], same); i >= 0 {
+			next[o.Name] = slices.Delete(next[o.Name], i, i+1)
+			return true
+		}
+		return false
+	})
 	var out []Form
-	seen := map[string]bool{}
 	for _, o := range was {
-		n, ok := next[o.Name]
-		if o.Name == "" || seen[o.Name] || !ok {
+		if o.Name == "" {
 			continue
 		}
-		seen[o.Name] = true
-		common, gone, came := map[uint32]struct{}{}, map[uint32]struct{}{}, map[uint32]struct{}{}
-		for h := range o.runs {
-			if _, ok := n.runs[h]; ok {
-				common[h] = struct{}{}
-			} else {
-				gone[h] = struct{}{}
+		best, shared := -1, 0
+		if names[o.Name] > 1 || len(next[o.Name]) > 1 {
+			for i, n := range next[o.Name] {
+				if c := common(o, n); c > shared {
+					best, shared = i, c
+				}
 			}
+		} else if len(next[o.Name]) == 1 {
+			best = 0
 		}
-		for h := range n.runs {
-			if _, ok := o.runs[h]; !ok {
-				came[h] = struct{}{}
-			}
-		}
-		if len(gone)+len(came) == 0 {
+		if best < 0 {
 			continue
 		}
-		out = append(out, Form{Function: o.Name, File: path, Common: newRuns(common, maxCommon), Gone: newRuns(gone, maxDistinct), Came: newRuns(came, maxDistinct)})
+		out = append(out, form(path, o, next[o.Name][best]))
+		next[o.Name] = slices.Delete(next[o.Name], best, best+1)
 	}
 	return out, nil
+}
+
+func common(a, b Function) int {
+	n := 0
+	for h := range a.runs {
+		if _, ok := b.runs[h]; ok {
+			n++
+		}
+	}
+	return n
+}
+
+func form(path string, o, n Function) Form {
+	common, gone, came := map[uint32]struct{}{}, map[uint32]struct{}{}, map[uint32]struct{}{}
+	for h := range o.runs {
+		if _, ok := n.runs[h]; ok {
+			common[h] = struct{}{}
+		} else {
+			gone[h] = struct{}{}
+		}
+	}
+	for h := range n.runs {
+		if _, ok := o.runs[h]; !ok {
+			came[h] = struct{}{}
+		}
+	}
+	return Form{Function: o.Name, File: path, Common: newRuns(common, maxCommon), Gone: newRuns(gone, maxDistinct), Came: newRuns(came, maxDistinct)}
 }
 
 // Match is a form's state in a file, and where its copy is. Function, StartLine

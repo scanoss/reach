@@ -221,7 +221,7 @@ func TestLargeFunctionsAreSampled(t *testing.T) {
 }
 
 func TestOtherLanguagesAreRefused(t *testing.T) {
-	if _, err := Functions("a.py", nil); !errors.Is(err, ErrLanguage) || Supported("a.py") {
+	if _, err := Functions("a.php", nil); !errors.Is(err, ErrLanguage) || Supported("a.php") {
 		t.Fatalf("err = %v", err)
 	}
 	if !Supported("A.CPP") {
@@ -263,7 +263,7 @@ func TestReadFile(t *testing.T) {
 		"no id":                    func(f *File) { f.ID = "" },
 		"no forms and no reason":   func(f *File) { f.Forms = nil },
 		"forms and a reason":       func(f *File) { f.None = "no_function" },
-		"a language it can't read": func(f *File) { f.Forms = []Form{{Function: "f", File: "a.py"}} },
+		"a language it can't read": func(f *File) { f.Forms = []Form{{Function: "f", File: "a.php"}} },
 	} {
 		f := good
 		change(&f)

@@ -29,16 +29,22 @@ type Function struct {
 type grammar struct {
 	language  *sitter.Language
 	functions map[string]bool // node types that are a function with a body
+
+	// For the languages read from their syntax tree (trees.go):
+	whole  map[string]bool // node types that are one token
+	skip   map[string]bool // node types that are no token
+	script bool            // JavaScript or TypeScript
 }
 
 var (
-	cGrammar   = grammar{c.GetLanguage(), map[string]bool{"function_definition": true}}
-	cppGrammar = grammar{cpp.GetLanguage(), map[string]bool{"function_definition": true}}
-	goGrammar  = grammar{golang.GetLanguage(), map[string]bool{"function_declaration": true, "method_declaration": true}}
+	cGrammar   = grammar{language: c.GetLanguage(), functions: map[string]bool{"function_definition": true}}
+	cppGrammar = grammar{language: cpp.GetLanguage(), functions: map[string]bool{"function_definition": true}}
+	goGrammar  = grammar{language: golang.GetLanguage(), functions: map[string]bool{"function_declaration": true, "method_declaration": true}}
 )
 
 func grammarOf(name string) (grammar, bool) {
-	switch strings.ToLower(path.Ext(name)) {
+	ext := strings.ToLower(path.Ext(name))
+	switch ext {
 	case ".c":
 		return cGrammar, true
 	case ".h", ".cc", ".cpp", ".cxx", ".c++", ".cp", ".hh", ".hpp", ".hxx", ".h++", ".inl":
@@ -46,7 +52,11 @@ func grammarOf(name string) (grammar, bool) {
 	case ".go":
 		return goGrammar, true
 	}
-	return grammar{}, false
+	if same := sameGrammar[ext]; same != "" {
+		ext = same
+	}
+	g, ok := treeGrammars[ext]
+	return g, ok
 }
 
 // Supported reports whether codeform reads the language of the file name.
@@ -56,12 +66,15 @@ func Supported(name string) bool {
 }
 
 // Functions reads the functions of a file. The language comes from the
-// extension of name; any other is ErrLanguage. A file that does not parse
-// whole gives the functions that do.
+// extension of name; any other is ErrLanguage, and a minified file ErrMinified.
+// A file that does not parse whole gives the functions that do.
 func Functions(name string, src []byte) ([]Function, error) {
 	g, ok := grammarOf(name)
 	if !ok {
 		return nil, fmt.Errorf("%w: %s", ErrLanguage, path.Ext(name))
+	}
+	if g.script && minified(src) {
+		return nil, fmt.Errorf("%w: %s", ErrMinified, name)
 	}
 	parser := sitter.NewParser()
 	defer parser.Close()
@@ -71,6 +84,9 @@ func Functions(name string, src []byte) ([]Function, error) {
 		return nil, fmt.Errorf("codeform: parse %s: %w", name, err)
 	}
 	defer tree.Close()
+	if g.whole != nil {
+		return g.treeFunctions(tree.RootNode(), src), nil
+	}
 	var out []Function
 	var walk func(n *sitter.Node)
 	walk = func(n *sitter.Node) {

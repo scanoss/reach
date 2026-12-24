@@ -44,7 +44,7 @@ and [docs/NEW_DOMAIN.md](docs/NEW_DOMAIN.md).
 | Decide what an application reaches in its dependencies | `appreach` | Stitches an application's call sites over its pinned closure's fragments and serves one verdict per finding |
 | Serve crypto findings of an application's dependencies | `cryptoreach` | The SCANOSS API's application reachability response over `appreach`: request validation, findings, conditioned rules, PQC classification, classical security assessment |
 | Decide whether an application reaches an advisory's vulnerable function | `vulnreach` | Vulnerability cards (affected ranges, targets, conditions) over `appreach`: one fail-closed verdict per dependency and advisory; see [docs/VULNREACH.md](docs/VULNREACH.md) |
-| Tell which side of a change a copied function is on | `codeform` | Hashes of the two bodies of each changed function; answers old, new, mixed, undecided or absent. C, C++ and Go |
+| Tell which side of a change a copied function is on | `codeform` | Hashes of the two bodies of each changed function; answers old, new, mixed, undecided or absent. C, C++, Go, Python, Java, JavaScript, TypeScript, Rust, Ruby and C# |
 | Match a ruleset against call sites | `cardmatch` | Card files and rules supplied by the application; see [docs/CARDMATCH.md](docs/CARDMATCH.md) |
 
 ## Packages
