@@ -7,6 +7,13 @@ pull requests.
 
 ## [Unreleased]
 
+### Added
+
+- `callgraph.LinkNative` joins the C and C++ graphs of one project by symbol
+  name, so a walk back from a function reaches its callers in other
+  directories and in the other language. A name with several definitions is
+  not linked.
+
 ## [0.85.0] - 2026-12-24
 
 ### Added
