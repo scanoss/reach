@@ -1,0 +1,11 @@
+schema_version: "1"
+language: go
+framework:
+  name: watermill
+  description: "Watermill message routers: the handler function passed to Router.AddHandler or Router.AddNoPublisherHandler."
+entries:
+  - shape: registration_call
+    from: [github.com/ThreeDotsLabs/watermill/message]
+    names: [AddHandler, AddNoPublisherHandler]
+    path: required
+    root_kind: framework_entry

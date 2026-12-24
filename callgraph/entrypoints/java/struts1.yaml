@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: struts1
+  description: "Apache Struts 1: execute of an Action or DispatchAction."
+entries:
+  - shape: supertype
+    from: [org.apache.struts.action]
+    types: [Action, DispatchAction]
+    names: [execute]
+    root_kind: framework_entry

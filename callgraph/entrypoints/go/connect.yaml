@@ -1,0 +1,11 @@
+schema_version: "1"
+language: go
+framework:
+  name: connect
+  description: "connectrpc/connect-go services: every exported method of a type that embeds the Unimplemented<Service>Handler connect-go's protoc plugin generates."
+entries:
+  - shape: supertype
+    from: ["*"]
+    types: ["Unimplemented*Handler"]
+    names: ["*"]
+    root_kind: framework_entry

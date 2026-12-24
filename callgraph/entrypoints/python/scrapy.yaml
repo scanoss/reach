@@ -1,0 +1,10 @@
+schema_version: "1"
+language: python
+framework:
+  name: scrapy
+  description: "Scrapy spiders, item pipelines and middleware: parse, start_requests, process_item, process_request, process_response, process_exception, from_crawler, open_spider, close_spider, which the crawler engine calls."
+entries:
+  - shape: supertype
+    from: [scrapy]
+    names: [parse, parse_item, start_requests, start, process_item, process_request, process_response, process_exception, process_spider_input, process_spider_output, process_spider_exception, process_start_requests, from_crawler, open_spider, close_spider, spider_opened, spider_closed]
+    root_kind: framework_entry

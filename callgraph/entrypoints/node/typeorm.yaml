@@ -1,0 +1,11 @@
+schema_version: "1"
+language: node
+framework:
+  name: typeorm
+  description: "TypeORM entity listener methods: @BeforeInsert(), @AfterInsert(), @BeforeUpdate(), @AfterUpdate(), @BeforeRemove(), @AfterRemove(), @AfterLoad()."
+entries:
+  - shape: decorator
+    from: [typeorm]
+    names: [BeforeInsert, AfterInsert, BeforeUpdate, AfterUpdate, BeforeRemove, AfterRemove, AfterLoad, BeforeSoftRemove, AfterSoftRemove, BeforeRecover, AfterRecover]
+    hook: true
+    root_kind: framework_entry

@@ -1,0 +1,10 @@
+schema_version: "1"
+language: python
+framework:
+  name: azure-functions
+  description: "Azure Functions Python v2 programming model: decorators on a FunctionApp or Blueprint (@app.route, @app.timer_trigger, @app.queue_trigger, @app.blob_trigger, ...)."
+entries:
+  - shape: decorator
+    from: [azure.functions]
+    names: [route, function_name, timer_trigger, queue_trigger, service_bus_queue_trigger, service_bus_topic_trigger, blob_trigger, event_hub_message_trigger, event_grid_trigger, cosmos_db_trigger, schedule, durable_client_input, orchestration_trigger, activity_trigger, entity_trigger, generic_trigger, warm_up]
+    root_kind: framework_entry

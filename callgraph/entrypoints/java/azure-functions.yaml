@@ -1,0 +1,10 @@
+schema_version: "1"
+language: java
+framework:
+  name: azure-functions
+  description: "Azure Functions (Java): a method carrying @FunctionName, which the Functions host invokes."
+entries:
+  - shape: decorator
+    from: [com.microsoft.azure.functions.annotation]
+    names: [FunctionName]
+    root_kind: framework_entry

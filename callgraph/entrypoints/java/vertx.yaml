@@ -1,0 +1,22 @@
+schema_version: "1"
+language: java
+framework:
+  name: vertx
+  description: "Eclipse Vert.x: start and stop of a verticle and handle of a Handler, often written without @Override."
+entries:
+  - shape: supertype
+    from: [io.vertx.core]
+    types: [AbstractVerticle, Verticle]
+    names: [start, stop]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [io.vertx.core]
+    types: [Handler]
+    names: [handle]
+    root_kind: framework_entry
+    hook: true
+  - shape: registration_call
+    from: [io.vertx]
+    names: [handler, blockingHandler, requestHandler, connectHandler, connectionHandler, webSocketHandler, failureHandler, errorHandler, consumer, localConsumer, setPeriodic]
+    path: optional
+    root_kind: framework_entry

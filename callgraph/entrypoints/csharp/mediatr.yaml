@@ -1,0 +1,16 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: mediatr
+  description: "MediatR: Handle of request, notification and stream handlers and pipeline behaviors; Process of pre and post processors."
+entries:
+  - shape: supertype
+    from: [MediatR]
+    types: [IRequestHandler, INotificationHandler, IPipelineBehavior, IStreamRequestHandler]
+    names: [Handle]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [MediatR.Pipeline]
+    types: [IRequestPreProcessor, IRequestPostProcessor]
+    names: [Process]
+    root_kind: framework_entry

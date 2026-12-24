@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: jpa-callbacks
+  description: "JPA entity lifecycle callbacks the persistence provider calls, javax and jakarta namespaces."
+entries:
+  - shape: decorator
+    from: [javax.persistence, jakarta.persistence]
+    names: [PrePersist, PostPersist, PreUpdate, PostUpdate, PreRemove, PostRemove, PostLoad]
+    root_kind: framework_entry
+    hook: true

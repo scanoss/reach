@@ -1,0 +1,24 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: framework-callbacks
+  description: "Callbacks .NET libraries call on user types: validation attributes, DelegatingHandler, JsonConverter, IValidatableObject. Hook only."
+entries:
+  - shape: supertype
+    from: [System.ComponentModel.DataAnnotations]
+    types: [ValidationAttribute, IValidatableObject]
+    names: [IsValid, Validate]
+    root_kind: framework_entry
+    hook: true
+  - shape: supertype
+    from: [System.Net.Http]
+    types: [DelegatingHandler, HttpMessageHandler]
+    names: [SendAsync, Send]
+    root_kind: framework_entry
+    hook: true
+  - shape: supertype
+    from: [System.Text.Json.Serialization]
+    types: [JsonConverter, JsonConverterFactory]
+    names: [Read, Write, CanConvert, CreateConverter]
+    root_kind: framework_entry
+    hook: true

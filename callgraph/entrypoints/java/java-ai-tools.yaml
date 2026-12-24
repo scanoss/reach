@@ -1,0 +1,18 @@
+schema_version: "1"
+language: java
+framework:
+  name: java-ai-tools
+  description: "AI agent tool methods a model or MCP client calls: LangChain4j and Spring AI @Tool, Spring AI MCP annotations, Semantic Kernel for Java."
+entries:
+  - shape: decorator
+    from: [dev.langchain4j.agent.tool, org.springframework.ai.tool.annotation]
+    names: [Tool]
+    root_kind: framework_entry
+  - shape: decorator
+    from: [org.springaicommunity.mcp.annotation]
+    names: [McpTool, McpResource, McpPrompt]
+    root_kind: framework_entry
+  - shape: decorator
+    from: [com.microsoft.semantickernel.semanticfunctions.annotations]
+    names: [DefineKernelFunction]
+    root_kind: framework_entry

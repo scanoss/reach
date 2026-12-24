@@ -1,0 +1,10 @@
+schema_version: "1"
+language: python
+framework:
+  name: flask-login
+  description: "Flask-Login callbacks: @login_manager.user_loader, request_loader, unauthorized_handler, header_loader."
+entries:
+  - shape: decorator
+    from: [flask_login]
+    names: [user_loader, request_loader, header_loader, unauthorized_handler, needs_refresh_handler]
+    root_kind: framework_entry

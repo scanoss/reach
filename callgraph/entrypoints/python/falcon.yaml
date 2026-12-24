@@ -1,0 +1,11 @@
+schema_version: "1"
+language: python
+framework:
+  name: falcon
+  description: Falcon resources. The responders (on_get, on_post) are recognized by their signature.
+entries:
+  - shape: registration_call
+    from: [falcon]
+    names: [add_route, add_sink, add_error_handler, App, API]
+    path: optional
+    root_kind: framework_entry

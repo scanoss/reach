@@ -2,9 +2,27 @@ schema_version: "1"
 language: python
 framework:
   name: celery
-  description: "Celery tasks: @shared_task, and @app.task on a Celery application."
+  description: "(Existing file, signals and Task methods added.) Celery tasks: @shared_task, and @app.task on a Celery application."
 entries:
   - shape: decorator
     from: [celery]
     names: [task, shared_task, periodic_task]
+    root_kind: framework_entry
+  # added: @task_failure.connect, @worker_ready.connect and the other celery.signals receivers.
+  - shape: decorator
+    from: [celery]
+    names: [connect]
+    hook: true
+    root_kind: framework_entry
+  # added: class-based tasks (class Mine(Task): def run(...)) and their callbacks.
+  - shape: supertype
+    from: [celery]
+    types: [Task]
+    names: [run, on_failure, on_success, on_retry, after_return, before_start]
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [celery.signals]
+    names: [connect]
+    path: optional
+    hook: true
     root_kind: framework_entry

@@ -1,0 +1,16 @@
+schema_version: "1"
+language: java
+framework:
+  name: spring-websocket-handlers
+  description: "Spring WebSocket handlers the container calls, often written without @Override."
+entries:
+  - shape: supertype
+    from: [org.springframework.web.socket.handler]
+    types: [TextWebSocketHandler, BinaryWebSocketHandler, AbstractWebSocketHandler]
+    names: [handleTextMessage, handleBinaryMessage, handlePongMessage, afterConnectionEstablished, afterConnectionClosed, handleTransportError]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [org.springframework.web.socket]
+    types: [WebSocketHandler]
+    names: [handleMessage, afterConnectionEstablished, afterConnectionClosed, handleTransportError]
+    root_kind: framework_entry

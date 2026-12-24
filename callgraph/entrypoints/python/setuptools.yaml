@@ -1,0 +1,11 @@
+schema_version: "1"
+language: python
+framework:
+  name: setuptools
+  description: Commands of a setup.py (cmdclass), which the build runs.
+entries:
+  - shape: supertype
+    from: [setuptools, distutils]
+    names: [run, initialize_options, finalize_options, build_extension, build_extensions]
+    hook: true
+    root_kind: framework_entry

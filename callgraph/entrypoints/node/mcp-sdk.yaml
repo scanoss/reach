@@ -1,0 +1,16 @@
+schema_version: "1"
+language: node
+framework:
+  name: mcp-sdk
+  description: "Model Context Protocol servers built with the TypeScript SDK: tools, resources and prompts an McpServer registers (server.registerTool('add', config, handler), and the older server.tool), and the request handlers of the low-level Server (server.setRequestHandler(CallToolRequestSchema, handler))."
+entries:
+  - shape: registration_call
+    from: ["@modelcontextprotocol/sdk", "@modelcontextprotocol/server"]
+    names: [tool, registerTool, resource, registerResource, prompt, registerPrompt]
+    path: required
+    root_kind: framework_entry
+  - shape: registration_call
+    from: ["@modelcontextprotocol/sdk", "@modelcontextprotocol/server"]
+    names: [setRequestHandler, setNotificationHandler]
+    path: optional
+    root_kind: framework_entry

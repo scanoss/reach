@@ -4,6 +4,8 @@
 package callgraph
 
 import (
+	"regexp"
+	"slices"
 	"strings"
 
 	sitter "github.com/smacker/go-tree-sitter"
@@ -27,6 +29,7 @@ const (
 	goNodeFunctionDecl      = "function_declaration"
 	goNodeTypeDeclaration   = "type_declaration"
 	goNodeVarDeclaration    = "var_declaration"
+	goNodeLiteralValue      = "literal_value"
 	goNodePackageIdentifier = "package_identifier"
 	// goOriginDepth bounds how many declarations goEntryScope.origin follows.
 	goOriginDepth = 8
@@ -99,8 +102,10 @@ func applyGoEntryRules(root *sitter.Node, src []byte, packagePath string, analys
 	scope := newGoEntryScope(root, src, analysis)
 	scope.packagePath = packagePath
 	scope.recordReturnedTypes(root)
+	program := analysis.PackageName == "main" && !goFileIgnored(analysis.FilePath)
 	for i := range analysis.Functions {
 		decl := &analysis.Functions[i]
+		decl.notProgram = !program
 		switch {
 		case decl.ID.Type == "" && (strings.HasPrefix(decl.ID.Name, "<init:") || strings.HasPrefix(decl.ID.Name, "<varinit:")):
 			markEntry(decl, EntryMark{Kind: RootKindMain})
@@ -110,8 +115,48 @@ func applyGoEntryRules(root *sitter.Node, src []byte, packagePath string, analys
 			}
 		}
 	}
+	scope.exportedToC(root)
 	scope.registeredHandlers(root, packagePath)
 	scope.callbackReferences(root, packagePath)
+}
+
+// exportedToC marks the functions a //export comment hands to C code: the
+// entry points of a c-shared or c-archive library, and the callbacks C calls.
+func (s *goEntryScope) exportedToC(root *sitter.Node) {
+	if s.analysis.Imports["C"] == "" {
+		return
+	}
+	for i := 0; i < int(root.NamedChildCount()); i++ {
+		node := root.NamedChild(i)
+		text, ok := strings.CutPrefix(node.Content(s.src), "//export ")
+		if node.Type() != "comment" || !ok {
+			continue
+		}
+		name, _, _ := strings.Cut(strings.TrimSpace(text), " ")
+		for next := node.NextNamedSibling(); next != nil; next = next.NextNamedSibling() {
+			if next.Type() == "comment" {
+				continue
+			}
+			if decl := s.declAt(next); decl != nil && name != "" {
+				markEntry(decl, EntryMark{Kind: RootKindFrameworkEntry})
+			}
+			break
+		}
+	}
+}
+
+// declAt is the declaration of a function or method node.
+func (s *goEntryScope) declAt(node *sitter.Node) *FunctionDecl {
+	if node.Type() != goNodeFunctionDecl && node.Type() != goNodeMethodDecl {
+		return nil
+	}
+	line := int(node.StartPoint().Row) + 1
+	for i := range s.analysis.Functions {
+		if decl := &s.analysis.Functions[i]; decl.StartLine == line && decl.EndLine == int(node.EndPoint().Row)+1 {
+			return decl
+		}
+	}
+	return nil
 }
 
 func newGoEntryScope(root *sitter.Node, src []byte, analysis *FileAnalysis) *goEntryScope {
@@ -210,7 +255,7 @@ func (s *goEntryScope) origin(expr *sitter.Node, depth int) goOrigin {
 	case goNodeSelectorExpression, goNodeQualifiedType:
 		return s.selectorOrigin(expr, depth)
 	case goNodeCallExpression:
-		return s.origin(expr.ChildByFieldName(goFieldFunction), depth+1)
+		return s.callOrigin(expr.ChildByFieldName(goFieldFunction), depth)
 	case goNodeCompositeLiteral, goNodeGenericType, goNodeTypeAssertion:
 		// `T{...}`, `G[T]`, and `x.(T)`: the type the expression states.
 		return s.origin(expr.ChildByFieldName(goFieldType), depth+1)
@@ -222,6 +267,31 @@ func (s *goEntryScope) origin(expr *sitter.Node, depth int) goOrigin {
 		}
 	}
 	return goOrigin{}
+}
+
+// goConstructedTypes names the type a framework's constructor returns, for
+// the frameworks with handler fields that are set on the value it returns
+// (`e := echo.New(); e.HTTPErrorHandler = f`).
+var goConstructedTypes = map[string]string{
+	"github.com/labstack/echo.New":            "Echo",
+	"github.com/julienschmidt/httprouter.New": "Router",
+	"github.com/gorilla/mux.NewRouter":        "Router",
+	"github.com/fasthttp/router.New":          "Router",
+}
+
+var goVersionedPath = regexp.MustCompile(`/v[0-9]+$`)
+
+// callOrigin is where the value a call returns comes from: the package of the
+// function, with the type goConstructedTypes says it returns.
+func (s *goEntryScope) callOrigin(function *sitter.Node, depth int) goOrigin {
+	origin := s.origin(function, depth+1)
+	if origin.pkg == "" || origin.typeName != "" || function.Type() != goNodeSelectorExpression {
+		return origin
+	}
+	if field := function.ChildByFieldName(goFieldField); field != nil {
+		origin.typeName = goConstructedTypes[goVersionedPath.ReplaceAllString(origin.pkg, "")+"."+field.Content(s.src)]
+	}
+	return origin
 }
 
 // identifierOrigin resolves a name to its declaration in the enclosing
@@ -484,29 +554,99 @@ func goRegistersPath(args *sitter.Node) bool {
 // handlerFields records the handlers of a catalog struct literal, as the
 // RunE of &cobra.Command{RunE: run}.
 func (s *goEntryScope) handlerFields(literal *sitter.Node, packagePath string) {
-	typ := literal.ChildByFieldName(goFieldType)
-	body := literal.ChildByFieldName("body")
-	if typ == nil || body == nil || typ.Type() != goNodeQualifiedType {
+	s.literalHandlerFields(literal.ChildByFieldName(goFieldType), literal.ChildByFieldName("body"), packagePath)
+}
+
+// literalHandlerFields reads the elements of a literal of type typ. A literal
+// inside a slice, an array or a map may leave its type out
+// (`[]*cli.Command{{Name: "sign", Action: sign}}`): it is the element type.
+func (s *goEntryScope) literalHandlerFields(typ, body *sitter.Node, packagePath string) {
+	if typ == nil || body == nil {
 		return
 	}
-	name := typ.ChildByFieldName("name")
-	if name == nil {
+	element := goElementType(typ)
+	entries := s.handlerFieldEntries(typ)
+	if element == nil && len(entries) == 0 {
 		return
 	}
-	pkg := s.origin(typ, 0).pkg
-	entries := entryCatalog().Entries(entryLanguageGo, entrypoints.ShapeHandlerField)
-	for i := range entries {
-		entry := &entries[i]
-		if !entry.Covers(pkg) || !entry.HasType(name.Content(s.src)) {
+	for i := 0; i < int(body.NamedChildCount()); i++ {
+		key, value := goLiteralElement(body.NamedChild(i))
+		if value == nil {
 			continue
 		}
-		for j := 0; j < int(body.NamedChildCount()); j++ {
-			element := body.NamedChild(j)
-			if element.Type() == "keyed_element" && element.NamedChildCount() == 2 && entry.HasName(element.NamedChild(0).Content(s.src)) {
-				s.analysis.EntryRefs = s.appendHandlerRef(s.analysis.EntryRefs, element.NamedChild(1), packagePath, catalogEntryMark(entry))
+		if value.Type() == goNodeLiteralValue {
+			s.literalHandlerFields(element, value, packagePath)
+			continue
+		}
+		for _, entry := range entries {
+			if key != nil && entry.HasName(key.Content(s.src)) {
+				s.analysis.EntryRefs = s.appendHandlerRef(s.analysis.EntryRefs, value, packagePath, catalogEntryMark(entry))
 			}
 		}
 	}
+}
+
+// handlerFieldEntries lists the catalog entries for a struct type written
+// pkg.Type or *pkg.Type.
+func (s *goEntryScope) handlerFieldEntries(typ *sitter.Node) []*entrypoints.Entry {
+	if typ != nil && typ.Type() == goNodePointerType && typ.NamedChildCount() > 0 {
+		typ = typ.NamedChild(0)
+	}
+	if typ == nil || typ.Type() != goNodeQualifiedType || typ.ChildByFieldName("name") == nil {
+		return nil
+	}
+	name := typ.ChildByFieldName("name").Content(s.src)
+	pkg := s.origin(typ, 0).pkg
+	var out []*entrypoints.Entry
+	entries := entryCatalog().Entries(entryLanguageGo, entrypoints.ShapeHandlerField)
+	for i := range entries {
+		if entry := &entries[i]; entry.Covers(pkg) && entry.HasType(name) {
+			out = append(out, entry)
+		}
+	}
+	return out
+}
+
+func handlerFieldNamed(entries []*entrypoints.Entry, name string) bool {
+	return slices.ContainsFunc(entries, func(entry *entrypoints.Entry) bool { return entry.HasName(name) })
+}
+
+// goElementType is the element type of a slice, array or map type, or nil.
+func goElementType(typ *sitter.Node) *sitter.Node {
+	if typ == nil {
+		return nil
+	}
+	switch typ.Type() {
+	case "slice_type", "array_type", "implicit_length_array_type":
+		return typ.ChildByFieldName("element")
+	case "map_type":
+		return typ.ChildByFieldName("value")
+	}
+	return nil
+}
+
+// goLiteralElement splits an element of a literal into its key, nil when it
+// has none, and its value.
+func goLiteralElement(element *sitter.Node) (key, value *sitter.Node) {
+	switch element.Type() {
+	case "keyed_element":
+		if element.NamedChildCount() != 2 {
+			return nil, nil
+		}
+		key, value = goUnwrapElement(element.NamedChild(0)), element.NamedChild(1)
+	case "comment":
+		return nil, nil
+	default:
+		value = element
+	}
+	return key, goUnwrapElement(value)
+}
+
+func goUnwrapElement(element *sitter.Node) *sitter.Node {
+	if element.Type() == "literal_element" && element.NamedChildCount() == 1 {
+		return element.NamedChild(0)
+	}
+	return element
 }
 
 // embeddedSupertypes records the methods of a struct type that embeds a
@@ -525,7 +665,13 @@ func (s *goEntryScope) embeddedSupertypes(spec *sitter.Node, packagePath string)
 		for i := range entries {
 			entry := &entries[i]
 			if entry.Covers(pkg) && entry.HasType(typeName) {
-				s.analysis.EntryRefs = append(s.analysis.EntryRefs, supertypeRefs(entry, FunctionID{Package: packagePath, Type: name.Content(s.src)})...)
+				refs := supertypeRefs(entry, FunctionID{Package: packagePath, Type: name.Content(s.src)})
+				if service, ok := strings.CutPrefix(typeName, "Unimplemented"); ok {
+					for j := range refs {
+						refs[j].EmbeddedInterface = FunctionID{Package: pkg, Type: service}
+					}
+				}
+				s.analysis.EntryRefs = append(s.analysis.EntryRefs, refs...)
 			}
 		}
 	}

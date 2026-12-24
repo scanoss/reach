@@ -1,0 +1,12 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: grpc-csharp-interceptors
+  description: "gRPC .NET interceptors: the protected overrides of Grpc.Core.Interceptors.Interceptor."
+entries:
+  - shape: supertype
+    from: [Grpc.Core.Interceptors]
+    types: [Interceptor]
+    names: [UnaryServerHandler, ClientStreamingServerHandler, ServerStreamingServerHandler, DuplexStreamingServerHandler,
+            AsyncUnaryCall, AsyncClientStreamingCall, AsyncServerStreamingCall, AsyncDuplexStreamingCall, BlockingUnaryCall]
+    root_kind: framework_entry

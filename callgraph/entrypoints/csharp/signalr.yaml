@@ -1,0 +1,11 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: signalr
+  description: "ASP.NET Core SignalR: the public methods of a Hub (and Hub<T>), which clients invoke, and its connection callbacks."
+entries:
+  - shape: supertype
+    from: [Microsoft.AspNetCore.SignalR]
+    types: [Hub]
+    names: ["*"]
+    root_kind: framework_entry

@@ -1,0 +1,10 @@
+schema_version: "1"
+language: python
+framework:
+  name: ray
+  description: "Ray remote functions and actors (@ray.remote, called as f.remote()) and Ray Serve deployments (@serve.deployment, @serve.ingress, @serve.batch)."
+entries:
+  - shape: decorator
+    from: [ray]
+    names: [remote, deployment, ingress, batch]
+    root_kind: framework_entry

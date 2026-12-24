@@ -1,0 +1,11 @@
+schema_version: "1"
+language: python
+framework:
+  name: mlflow
+  description: "MLflow pyfunc models: predict and load_context of a class extending mlflow.pyfunc.PythonModel, which mlflow models serve calls."
+entries:
+  - shape: supertype
+    from: [mlflow]
+    types: [PythonModel, ChatModel, ChatAgent, ResponsesAgent]
+    names: [predict, predict_stream, load_context]
+    root_kind: framework_entry

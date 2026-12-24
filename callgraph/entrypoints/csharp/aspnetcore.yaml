@@ -14,7 +14,7 @@ entries:
     names: [ApiController, Controller, Route, HttpGet, HttpPost, HttpPut, HttpDelete, HttpPatch, HttpHead, HttpOptions, AcceptVerbs]
     root_kind: framework_entry
   - shape: registration_call
-    from: [Microsoft.AspNetCore.Builder]
+    from: [Microsoft.AspNetCore.Builder, Microsoft.AspNetCore.Routing]
     names: [MapGet, MapPost, MapPut, MapDelete, MapPatch, MapMethods]
     path: required
     root_kind: framework_entry

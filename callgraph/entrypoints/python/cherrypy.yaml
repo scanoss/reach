@@ -1,0 +1,10 @@
+schema_version: "1"
+language: python
+framework:
+  name: cherrypy
+  description: "CherryPy exposed handlers: methods decorated @cherrypy.expose."
+entries:
+  - shape: decorator
+    from: [cherrypy]
+    names: [expose]
+    root_kind: framework_entry

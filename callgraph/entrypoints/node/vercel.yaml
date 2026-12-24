@@ -1,0 +1,12 @@
+schema_version: "1"
+language: node
+framework:
+  name: vercel
+  description: "Vercel Functions: files under api/ export a default handler or one function per HTTP method. A file counts only when the nearest package.json declares @vercel/node, @vercel/edge or @vercel/functions; plain api/ files with no such dependency need a parser change."
+entries:
+  - shape: file_convention
+    from: ["@vercel/node", "@vercel/edge", "@vercel/functions"]
+    directory: api
+    names: [default, GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS]
+    anchored: true
+    root_kind: framework_entry

@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: grpc-java-interceptors
+  description: "gRPC Java interceptors: interceptCall of a server or client interceptor, often written without @Override."
+entries:
+  - shape: supertype
+    from: [io.grpc]
+    types: [ServerInterceptor, ClientInterceptor]
+    names: [interceptCall]
+    root_kind: framework_entry

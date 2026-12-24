@@ -1,0 +1,11 @@
+schema_version: "1"
+language: node
+framework:
+  name: passport
+  description: "Passport session callbacks: passport.serializeUser(fn), passport.deserializeUser(fn). passport.use(new LocalStrategy(verify)) hands the verify callback to a constructor, which needs a parser change."
+entries:
+  - shape: registration_call
+    from: [passport]
+    names: [serializeUser, deserializeUser, use]
+    path: optional
+    root_kind: framework_entry

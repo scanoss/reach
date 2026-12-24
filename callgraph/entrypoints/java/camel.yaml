@@ -1,0 +1,16 @@
+schema_version: "1"
+language: java
+framework:
+  name: camel
+  description: "Apache Camel: configure of a RouteBuilder and process of a Processor."
+entries:
+  - shape: supertype
+    from: [org.apache.camel.builder, org.apache.camel.support.builder]
+    types: [RouteBuilder, EndpointRouteBuilder]
+    names: [configure]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [org.apache.camel]
+    types: [Processor]
+    names: [process]
+    root_kind: framework_entry

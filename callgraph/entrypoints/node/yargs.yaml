@@ -1,0 +1,11 @@
+schema_version: "1"
+language: node
+framework:
+  name: yargs
+  description: "yargs commands: yargs(hideBin(process.argv)).command('start', 'description', builder, handler)."
+entries:
+  - shape: registration_call
+    from: [yargs]
+    names: [command]
+    path: required
+    root_kind: framework_entry

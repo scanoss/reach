@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: gcp-functions
+  description: "Google Cloud Functions Java Functions Framework: service of an HttpFunction, accept of a background or CloudEvents function, often written without @Override."
+entries:
+  - shape: supertype
+    from: [com.google.cloud.functions]
+    types: [HttpFunction, BackgroundFunction, RawBackgroundFunction, CloudEventsFunction]
+    names: [service, accept]
+    root_kind: framework_entry

@@ -63,7 +63,18 @@ func goFileNeverBuilt(path string, minor int) bool {
 	if expr == nil {
 		return false
 	}
-	value, known := goConstraintValue(expr, minor)
+	value, known := goConstraintValue(expr, goReleaseTag(minor))
+	return known && !value
+}
+
+// goFileIgnored reports a file no build compiles because its constraint asks
+// for the ignore tag: a generator or an example run by hand.
+func goFileIgnored(path string) bool {
+	expr := goFileConstraint(path)
+	if expr == nil {
+		return false
+	}
+	value, known := goConstraintValue(expr, func(tag string) (bool, bool) { return false, tag == "ignore" })
 	return known && !value
 }
 
@@ -108,12 +119,37 @@ func goFileConstraint(path string) constraint.Expr {
 	return plus
 }
 
-// goConstraintValue evaluates expr with only the release tags known: known is
-// false when the value depends on a tag the scan cannot know.
-func goConstraintValue(expr constraint.Expr, minor int) (value, known bool) {
+// goConstraintValue evaluates expr with the tags tag knows: known is false
+// when the value depends on another one.
+func goConstraintValue(expr constraint.Expr, tag func(string) (value, known bool)) (value, known bool) {
 	switch e := expr.(type) {
 	case *constraint.TagExpr:
-		release, ok := strings.CutPrefix(e.Tag, "go1.")
+		return tag(e.Tag)
+	case *constraint.NotExpr:
+		value, known := goConstraintValue(e.X, tag)
+		return !value, known
+	case *constraint.AndExpr:
+		x, xKnown := goConstraintValue(e.X, tag)
+		y, yKnown := goConstraintValue(e.Y, tag)
+		if xKnown && !x || yKnown && !y {
+			return false, true
+		}
+		return true, xKnown && yKnown
+	case *constraint.OrExpr:
+		x, xKnown := goConstraintValue(e.X, tag)
+		y, yKnown := goConstraintValue(e.Y, tag)
+		if xKnown && x || yKnown && y {
+			return true, true
+		}
+		return false, xKnown && yKnown
+	}
+	return false, false
+}
+
+// goReleaseTag evaluates a release tag for a module at go 1.minor.
+func goReleaseTag(minor int) func(tag string) (value, known bool) {
+	return func(tag string) (value, known bool) {
+		release, ok := strings.CutPrefix(tag, "go1.")
 		if !ok {
 			return false, false
 		}
@@ -122,23 +158,5 @@ func goConstraintValue(expr constraint.Expr, minor int) (value, known bool) {
 			return false, false
 		}
 		return true, true
-	case *constraint.NotExpr:
-		value, known := goConstraintValue(e.X, minor)
-		return !value, known
-	case *constraint.AndExpr:
-		x, xKnown := goConstraintValue(e.X, minor)
-		y, yKnown := goConstraintValue(e.Y, minor)
-		if xKnown && !x || yKnown && !y {
-			return false, true
-		}
-		return true, xKnown && yKnown
-	case *constraint.OrExpr:
-		x, xKnown := goConstraintValue(e.X, minor)
-		y, yKnown := goConstraintValue(e.Y, minor)
-		if xKnown && x || yKnown && y {
-			return true, true
-		}
-		return false, xKnown && yKnown
 	}
-	return false, false
 }

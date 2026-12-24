@@ -1,0 +1,11 @@
+schema_version: "1"
+language: go
+framework:
+  name: temporal
+  description: "Temporal workers: the workflow and activity functions passed to worker.RegisterWorkflow and worker.RegisterActivity (and their WithOptions forms), which the Temporal worker runs."
+entries:
+  - shape: registration_call
+    from: [go.temporal.io/sdk/worker, go.temporal.io/sdk/internal]
+    names: [RegisterWorkflow, RegisterWorkflowWithOptions, RegisterActivity, RegisterActivityWithOptions]
+    path: optional
+    root_kind: framework_entry

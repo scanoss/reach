@@ -1,0 +1,11 @@
+schema_version: "1"
+language: node
+framework:
+  name: electron
+  description: "Electron main-process handlers: ipcMain.handle('channel', handler), ipcMain.on('channel', handler), app.on('ready', handler), app.whenReady().then(handler). Events arrive from renderer processes or the operating system, so no caller is visible."
+entries:
+  - shape: registration_call
+    from: [electron]
+    names: [handle, handleOnce, on, once]
+    path: required
+    root_kind: framework_entry

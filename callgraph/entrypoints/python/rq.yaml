@@ -8,3 +8,8 @@ entries:
     from: [rq]
     names: [job]
     root_kind: framework_entry
+  - shape: registration_call
+    from: [rq, django_rq, rq_scheduler]
+    names: [enqueue, enqueue_call, enqueue_at, enqueue_in, schedule, cron]
+    path: optional
+    root_kind: framework_entry

@@ -1,0 +1,12 @@
+schema_version: "1"
+language: node
+framework:
+  name: mongoose
+  description: "Mongoose schema middleware: schema.pre('save', hashPassword), schema.post('save', handler)."
+entries:
+  - shape: registration_call
+    from: [mongoose]
+    names: [pre, post]
+    path: required
+    hook: true
+    root_kind: framework_entry

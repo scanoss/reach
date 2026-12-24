@@ -1,0 +1,11 @@
+schema_version: "1"
+language: node
+framework:
+  name: graphql-servers
+  description: Resolvers handed to a GraphQL server or schema builder.
+entries:
+  - shape: registration_call
+    from: ["@apollo/server", "apollo-server", "apollo-server-express", "apollo-server-lambda", "@graphql-tools/schema", "graphql-yoga", "@apollo/subgraph", "graphql-tools", "mercurius"]
+    names: [ApolloServer, makeExecutableSchema, createSchema, createYoga, buildSubgraphSchema]
+    path: optional
+    root_kind: framework_entry

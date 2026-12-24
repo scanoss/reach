@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: jmh
+  description: "JMH microbenchmarks: @Benchmark, @Setup and @TearDown methods the harness calls. Hook only."
+entries:
+  - shape: decorator
+    from: [org.openjdk.jmh.annotations]
+    names: [Benchmark, Setup, TearDown]
+    root_kind: framework_entry
+    hook: true

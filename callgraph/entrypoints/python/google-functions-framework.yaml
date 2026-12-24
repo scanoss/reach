@@ -1,0 +1,10 @@
+schema_version: "1"
+language: python
+framework:
+  name: google-functions-framework
+  description: "Google Cloud Functions (Python): @functions_framework.http and @functions_framework.cloud_event."
+entries:
+  - shape: decorator
+    from: [functions_framework]
+    names: [http, cloud_event]
+    root_kind: framework_entry

@@ -1,0 +1,10 @@
+schema_version: "1"
+language: rust
+framework:
+  name: pyo3
+  description: "PyO3 exports: a function marked #[pyfunction], an impl block marked #[pymethods], and the module function marked #[pymodule], which Python calls."
+entries:
+  - shape: decorator
+    from: [pyo3]
+    names: [pyfunction, pymethods, pymodule]
+    root_kind: framework_entry

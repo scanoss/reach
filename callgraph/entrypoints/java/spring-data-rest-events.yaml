@@ -1,0 +1,10 @@
+schema_version: "1"
+language: java
+framework:
+  name: spring-data-rest-events
+  description: "Spring Data REST event handlers."
+entries:
+  - shape: decorator
+    from: [org.springframework.data.rest.core.annotation]
+    names: [HandleBeforeCreate, HandleAfterCreate, HandleBeforeSave, HandleAfterSave, HandleBeforeDelete, HandleAfterDelete]
+    root_kind: framework_entry

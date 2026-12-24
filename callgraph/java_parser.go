@@ -1170,7 +1170,12 @@ func (p *JavaParser) parseMethodDecl(
 	decl.Static = javaDeclaresModifier(node, src, "static")
 	decl.Abstract = body == nil && !javaDeclaresModifier(node, src, "native")
 	decl.Annotations = javaDeclaredAnnotations(node, src)
+	decl.javaForeignTests = javaForeignTestAnnotations(node, src, analysis)
 	if mark, ok := javaAnnotationEntryMark(node, src, analysis); ok {
+		markEntry(decl, mark)
+	} else if mark, ok := javaParameterEntryMark(node, src, analysis); ok {
+		markEntry(decl, mark)
+	} else if mark, ok := javaSignatureEntryMark(decl, analysis); ok {
 		markEntry(decl, mark)
 	}
 
@@ -2911,6 +2916,7 @@ func (p *JavaParser) walkForCalls(node *sitter.Node, src []byte, filePath string
 			p.anchors.set(call, node)
 			*calls = append(*calls, *call)
 		}
+		analysis.EntryRefs = append(analysis.EntryRefs, p.javaRegisteredHandlers(node, src, filePath, analysis, currentClass, varTypes)...)
 	case "object_creation_expression":
 		if call := p.parseObjectCreation(node, src, filePath, analysis, currentClass, varTypes, varOrigins); call != nil {
 			p.anchors.set(call, node)
@@ -3340,6 +3346,8 @@ func (p *JavaParser) parseMethodReference(node *sitter.Node, src []byte, filePat
 		StartCol: int(node.StartPoint().Column) + 1,
 		EndCol:   int(node.EndPoint().Column) + 1,
 		EndLine:  int(node.EndPoint().Row) + 1,
+
+		javaMethodReference: true,
 	}
 }
 

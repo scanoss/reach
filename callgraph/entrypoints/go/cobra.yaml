@@ -2,11 +2,28 @@ schema_version: "1"
 language: go
 framework:
   name: cobra
-  description: "cobra commands: the functions a cobra.Command literal runs."
+  description: "cobra commands: the functions a cobra.Command literal runs, its argument validator and completion function, and the hooks registered on a command (OnInitialize, SetHelpFunc, RegisterFlagCompletionFunc)."
 entries:
   - shape: handler_field
     from: [github.com/spf13/cobra]
     types: [Command]
     names: [Run, RunE, PreRun, PreRunE, PostRun, PostRunE,
-            PersistentPreRun, PersistentPreRunE, PersistentPostRun, PersistentPostRunE]
+            PersistentPreRun, PersistentPreRunE, PersistentPostRun, PersistentPostRunE,
+            Args, ValidArgsFunction]
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [github.com/spf13/cobra]
+    names: [OnInitialize, OnFinalize]
+    path: optional
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [github.com/spf13/cobra]
+    names: [SetHelpFunc, SetUsageFunc, SetFlagErrorFunc, SetVersionTemplate]
+    path: optional
+    hook: true
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [github.com/spf13/cobra]
+    names: [RegisterFlagCompletionFunc]
+    path: required
     root_kind: framework_entry

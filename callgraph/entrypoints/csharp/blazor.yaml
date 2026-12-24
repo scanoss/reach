@@ -1,0 +1,16 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: blazor
+  description: "Blazor: lifecycle overrides of a component and methods carrying [JSInvokable]."
+entries:
+  - shape: supertype
+    from: [Microsoft.AspNetCore.Components]
+    types: [ComponentBase, LayoutComponentBase, OwningComponentBase]
+    names: [OnInitialized, OnInitializedAsync, OnParametersSet, OnParametersSetAsync, OnAfterRender, OnAfterRenderAsync,
+            SetParametersAsync, ShouldRender, BuildRenderTree, Dispose, DisposeAsync]
+    root_kind: framework_entry
+  - shape: decorator
+    from: [Microsoft.JSInterop]
+    names: [JSInvokable]
+    root_kind: framework_entry

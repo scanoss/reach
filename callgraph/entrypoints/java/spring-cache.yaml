@@ -1,0 +1,12 @@
+schema_version: "1"
+language: java
+framework:
+  name: spring-cache
+  description: "Spring cache abstraction: generate of a KeyGenerator and resolveCaches of a CacheResolver."
+entries:
+  - shape: supertype
+    from: [org.springframework.cache.interceptor]
+    types: [KeyGenerator, CacheResolver]
+    names: [generate, resolveCaches]
+    root_kind: framework_entry
+    hook: true

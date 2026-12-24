@@ -1,0 +1,11 @@
+schema_version: "1"
+language: rust
+framework:
+  name: bevy
+  description: "Bevy systems: the function passed to App::add_systems or App::add_observer, which the scheduler runs."
+entries:
+  - shape: registration_call
+    from: [bevy]
+    names: [add_systems, add_observer]
+    path: optional
+    root_kind: framework_entry

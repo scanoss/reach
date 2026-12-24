@@ -120,6 +120,7 @@ func (p *CParser) parseFile(filePath, packagePath string) (*FileAnalysis, error)
 		p.walkFile(altRoot, altSrc, filePath, packagePath, staticFunctions, false, alt)
 		analysis.Functions = cMergeFunctions(analysis.Functions, cBrokenFunctionLines(root), alt.Functions)
 	}
+	markNativeLoadFunctions(root, src, analysis.Functions)
 	if varinit := cFileVarinit(root, src, filePath, packagePath, staticFunctions); varinit != nil {
 		analysis.Functions = append(analysis.Functions, *varinit)
 	}

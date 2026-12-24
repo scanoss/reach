@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: jakarta-interceptors
+  description: "Interceptor methods the container calls around a business method, timeout or constructor, javax and jakarta namespaces."
+entries:
+  - shape: decorator
+    from: [javax.interceptor, jakarta.interceptor]
+    names: [AroundInvoke, AroundTimeout, AroundConstruct]
+    root_kind: framework_entry
+    hook: true

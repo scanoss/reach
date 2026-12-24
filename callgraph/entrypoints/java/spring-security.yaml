@@ -1,0 +1,16 @@
+schema_version: "1"
+language: java
+framework:
+  name: spring-security
+  description: "Spring Security: loadUserByUsername of a UserDetailsService and authenticate of an AuthenticationProvider."
+entries:
+  - shape: supertype
+    from: [org.springframework.security.core.userdetails]
+    types: [UserDetailsService]
+    names: [loadUserByUsername]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [org.springframework.security.authentication]
+    types: [AuthenticationProvider]
+    names: [authenticate, supports]
+    root_kind: framework_entry

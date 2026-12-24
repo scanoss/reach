@@ -1,0 +1,937 @@
+=== android-activity-extra-callbacks
+want onCreate java/android:supertype:onCreate
+want onKeyDown java/android-activity-extras:supertype:onPostCreate
+want onPostCreate java/android-activity-extras:supertype:onPostCreate
+--- A.java
+package app;
+import android.app.Activity;
+public class A extends Activity {
+protected void onPostCreate(Object b) {} public boolean onKeyDown(int k, Object e) {
+return false; } protected void onCreate(Object b) {} }
+=== android-bottomsheet-noOverride
+want onViewCreated java/android-activity-extras:supertype:onCreateView
+--- A.java
+package app;
+import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
+public class A extends BottomSheetDialogFragment {
+public void onViewCreated(Object v, Object b) {} }
+=== android-fcm-noOverride
+want onMessageReceived java/android-extras:supertype:onMessageReceived
+--- A.java
+package app;
+import com.google.firebase.messaging.FirebaseMessagingService;
+public class A extends FirebaseMessagingService {
+public void onMessageReceived(Object m) {} }
+=== android-jobservice-noOverride
+want onStartJob java/android-extras:supertype:onStartJob
+--- A.java
+package app;
+import android.app.job.JobService;
+public class A extends JobService {
+public boolean onStartJob(Object p) {
+return false; } }
+=== android-jsinterface
+want get java/android-extras:decorator:JavascriptInterface
+--- A.java
+package app;
+import android.webkit.JavascriptInterface;
+public class A {
+@JavascriptInterface public String get() {
+return ""; } }
+=== android-legacy-support
+want onCreate java/android-extras:supertype:onCreate
+--- A.java
+package app;
+import android.support.v7.app.AppCompatActivity;
+public class A extends AppCompatActivity {
+protected void onCreate(Object b) {} }
+=== android-onclick-listener-noOverride
+want onClick java/android-view-listeners:supertype:onClick
+--- A.java
+package app;
+import android.view.View;
+public class A implements View.OnClickListener {
+public void onClick(View v) {} }
+=== android-viewmodel-noOverride
+want onCleared java/android-extras:supertype:onCleared
+--- A.java
+package app;
+import androidx.lifecycle.ViewModel;
+public class A extends ViewModel {
+protected void onCleared() {} }
+=== android-worker-noOverride
+want doWork java/android-extras:supertype:doWork
+--- A.java
+package app;
+import androidx.work.Worker;
+public class A extends Worker {
+public Object doWork() {
+return null; } }
+=== aws-lambda-events-handler
+want handleRequest java/aws-lambda:supertype:handleRequest
+--- A.java
+package app;
+import com.amazonaws.services.lambda.runtime.RequestStreamHandler;
+public class A implements RequestStreamHandler {
+public void handleRequest(java.io.InputStream i, java.io.OutputStream o, Object c) {} }
+=== aws-lambda-pojo
+want handle aws-lambda/context-handler
+--- A.java
+package app;
+import com.amazonaws.services.lambda.runtime.Context;
+public class A {
+public String handle(String in, Context ctx) {
+return in; } }
+=== aws-lambda-requesthandler
+want handleRequest java/aws-lambda:supertype:handleRequest
+--- A.java
+package app;
+import com.amazonaws.services.lambda.runtime.RequestHandler;
+public class A implements RequestHandler<Object,Object> {
+public Object handleRequest(Object i, Object c) {
+return null; } }
+=== azure-functions-java
+want run java/azure-functions:decorator:FunctionName
+--- A.java
+package app;
+import com.microsoft.azure.functions.annotation.FunctionName;
+public class A {
+@FunctionName("hello") public String run(String req) {
+return req; } }
+=== base-generic-override-runnable
+want run java/jdk-runnables:supertype:run
+--- A.java
+package app;
+public class A implements Runnable {
+@Override public void run() {} }
+=== base-servlet-doget-noOverride
+want doGet java/servlet:supertype:init
+--- A.java
+package app;
+import javax.servlet.http.HttpServlet;
+public class A extends HttpServlet {
+protected void doGet(Object a, Object b) {} }
+=== base-spring-getmapping
+want x java/spring:decorator:RequestMapping
+--- A.java
+package app;
+import org.springframework.web.bind.annotation.GetMapping;
+public class A {
+@GetMapping("/x") public String x() {
+return ""; } public void helper() {} }
+=== cdi-observes
+want onStart java/cdi-events:decorator:Observes
+--- A.java
+package app;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.event.Observes;
+@ApplicationScoped public class A {
+void onStart(@Observes Object ev) {} }
+=== cdi-produces
+want greeting java/cdi-producers:decorator:Produces
+--- A.java
+package app;
+import jakarta.enterprise.inject.Produces;
+public class A {
+@Produces public String greeting() {
+return "x"; } }
+=== dropwizard-healthcheck-noOverride
+want check java/dropwizard:supertype:check
+--- A.java
+package app;
+import com.codahale.metrics.health.HealthCheck;
+public class A extends HealthCheck {
+protected Object check() {
+return null; } }
+=== dropwizard-managed-noOverride
+want start java/dropwizard:supertype:start
+--- A.java
+package app;
+import io.dropwizard.lifecycle.Managed;
+public class A implements Managed {
+public void start() {} public void stop() {} }
+=== ejb-aroundinvoke
+want intercept java/jakarta-interceptors:decorator:AroundInvoke
+--- A.java
+package app;
+import jakarta.interceptor.AroundInvoke;
+public class A {
+@AroundInvoke public Object intercept(Object ctx) {
+return null; } }
+=== eventbus-greenrobot
+want onEvent java/eventbus:decorator:Subscribe
+--- A.java
+package app;
+import org.greenrobot.eventbus.Subscribe;
+public class A {
+@Subscribe public void onEvent(Object e) {} }
+=== eventbus-guava
+want onEvent java/eventbus:decorator:Subscribe
+--- A.java
+package app;
+import com.google.common.eventbus.Subscribe;
+public class A {
+@Subscribe public void onEvent(Object e) {} }
+=== externalizable-noOverride
+want readExternal java/jdk-serialization:supertype:readExternal
+--- A.java
+package app;
+import java.io.Externalizable;
+public class A implements Externalizable {
+public void readExternal(java.io.ObjectInput i) {} public void writeExternal(java.io.ObjectOutput o) {} }
+=== flink-map-override
+want map framework_entry
+--- A.java
+package app;
+import org.apache.flink.api.common.functions.MapFunction;
+public class A implements MapFunction<String,String> {
+@Override public String map(String v) {
+return v; } }
+=== flink-richmap-noOverride
+want map java/flink:supertype:map
+--- A.java
+package app;
+import org.apache.flink.api.common.functions.RichMapFunction;
+public class A extends RichMapFunction<String,String> {
+public String map(String v) {
+return v; } }
+=== funqy
+want greet java/quarkus-extras:decorator:Funq
+--- A.java
+package app;
+import io.quarkus.funqy.Funq;
+public class A {
+@Funq public String greet(String n) {
+return n; } }
+=== gcp-background-noOverride
+want accept java/gcp-functions:supertype:service
+--- A.java
+package app;
+import com.google.cloud.functions.BackgroundFunction;
+public class A implements BackgroundFunction<Object> {
+public void accept(Object p, Object c) {} }
+=== gcp-httpfunction-override
+want service framework_entry
+--- A.java
+package app;
+import com.google.cloud.functions.HttpFunction;
+public class A implements HttpFunction {
+@Override public void service(Object rq, Object rs) {} }
+=== gradle-plugin-apply-noOverride
+want apply java/gradle-plugin:supertype:apply
+--- A.java
+package app;
+import org.gradle.api.Plugin;
+import org.gradle.api.Project;
+public class A implements Plugin<Project> {
+public void apply(Project p) {} }
+=== gradle-taskaction
+want run java/gradle-plugin:decorator:TaskAction
+--- A.java
+package app;
+import org.gradle.api.DefaultTask;
+import org.gradle.api.tasks.TaskAction;
+public abstract class A extends DefaultTask {
+@TaskAction void run() {} }
+=== grpc-java-implbase-override
+want sayHello framework_entry
+--- A.java
+package app;
+import io.grpc.examples.GreeterGrpc;
+public class A extends GreeterGrpc.GreeterImplBase {
+@Override public void sayHello(Object rq, Object ro) {} }
+=== grpc-java-interceptor-noOverride
+want interceptCall java/grpc-java-interceptors:supertype:interceptCall
+--- A.java
+package app;
+import io.grpc.ServerInterceptor;
+public class A implements ServerInterceptor {
+public Object interceptCall(Object c, Object h, Object n) {
+return null; } }
+=== hadoop-mapper-noOverride
+want map java/hadoop-mapreduce:supertype:map
+want setup java/hadoop-mapreduce:supertype:map
+--- A.java
+package app;
+import org.apache.hadoop.mapreduce.Mapper;
+public class A extends Mapper<Object,Object,Object,Object> {
+protected void map(Object k, Object v, Object c) {} protected void setup(Object c) {} }
+=== jackson-jsoncreator-static
+want of java/jackson-annotations:decorator:JsonCreator
+--- A.java
+package app;
+import com.fasterxml.jackson.annotation.JsonCreator;
+public class A {
+@JsonCreator public static A of(String s) {
+return null; } }
+=== java-classfiletransformer
+want transform java/jvm-instrument:supertype:transform
+--- A.java
+package app;
+import java.lang.instrument.ClassFileTransformer;
+public class A implements ClassFileTransformer {
+public byte[] transform(ClassLoader l, String n, Class<?> c, Object d, byte[] b) {
+return b; } }
+=== java-foreach-iterator
+want A.iterator -
+--- A.java
+package app;
+public class A implements Iterable<String> {
+  public java.util.Iterator<String> iterator() { return null; }
+}
+--- B.java
+package app;
+public class B {
+  void run() { for (String s : new A()) { } }
+}
+=== java-main-varargs
+want A.main main
+--- A.java
+package app;
+public class A {
+public static void main(String... args) {
+} }
+=== java-try-with-resources-close
+want A.close -
+--- A.java
+package app;
+public class A implements AutoCloseable {
+  public void close() { }
+}
+--- B.java
+package app;
+public class B {
+  void run() throws Exception { try (A a = new A()) { } }
+}
+=== java21-instance-main
+want A.main main
+--- A.java
+package app;
+public class A {
+void main() {
+} }
+=== javafx-application-start-noOverride
+want start java/javafx:supertype:init
+--- A.java
+package app;
+import javafx.application.Application;
+public class A extends Application {
+public void start(Object stage) {} }
+=== javafx-fxml
+want onClick java/javafx:decorator:FXML
+--- A.java
+package app;
+import javafx.fxml.FXML;
+public class A {
+@FXML private void onClick(Object e) {} }
+=== javafx-initializable-noOverride
+want initialize java/javafx:supertype:initialize
+--- A.java
+package app;
+import javafx.fxml.Initializable;
+public class A implements Initializable {
+public void initialize(Object u, Object r) {} }
+=== javalin-methodref
+want list java/javalin:registration_call:get
+--- A.java
+package app;
+import io.javalin.Javalin;
+public class A {
+static void setup(Javalin app) {
+app.get("/x", A::list); } static void list(Object ctx) {
+} }
+=== jaxrs-containerfilter-noOverride
+want filter java/jaxrs-providers:supertype:filter
+--- A.java
+package app;
+import jakarta.ws.rs.container.ContainerRequestFilter;
+public class A implements ContainerRequestFilter {
+public void filter(Object c) {} }
+=== jaxrs-provider-noOverride
+want toResponse java/jaxrs-providers:supertype:toResponse
+--- A.java
+package app;
+import jakarta.ws.rs.ext.ExceptionMapper;
+import jakarta.ws.rs.ext.Provider;
+@Provider public class A implements ExceptionMapper<Exception> {
+public Object toResponse(Exception e) {
+return null; } }
+=== jetty-handler-noOverride
+want handle java/netty-undertow-jetty:supertype:handle
+--- A.java
+package app;
+import org.eclipse.jetty.server.handler.AbstractHandler;
+public class A extends AbstractHandler {
+public void handle(String t, Object b, Object r, Object s) {} }
+=== jmh-benchmark
+want b java/jmh:decorator:Benchmark
+--- A.java
+package app;
+import org.openjdk.jmh.annotations.Benchmark;
+public class A {
+@Benchmark public void b() {} }
+=== jms-messagelistener-noOverride
+want onMessage java/jms:supertype:onMessage
+--- A.java
+package app;
+import javax.jms.MessageListener;
+public class A implements MessageListener {
+public void onMessage(Object m) {} }
+=== jpa-prepersist
+want onCreate java/jpa-callbacks:decorator:PrePersist
+--- A.java
+package app;
+import jakarta.persistence.PrePersist;
+public class A {
+@PrePersist void onCreate() {} }
+=== jsf-facesconverter-noOverride
+want getAsObject java/jsf:supertype:getAsObject
+--- A.java
+package app;
+import javax.faces.convert.Converter;
+import javax.faces.convert.FacesConverter;
+@FacesConverter("c") public class A implements Converter {
+public Object getAsObject(Object a, Object b, String v) {
+return v; } }
+=== jsf-facesvalidator-noOverride
+want validate java/jsf:supertype:validate
+--- A.java
+package app;
+import javax.faces.validator.Validator;
+import javax.faces.validator.FacesValidator;
+@FacesValidator("v") public class A implements Validator {
+public void validate(Object a, Object b, Object c) {} }
+=== jvm-agent-agentmain
+want agentmain jvm/agent
+--- A.java
+package app;
+import java.lang.instrument.Instrumentation;
+public class A {
+public static void agentmain(String args, Instrumentation inst) {
+} }
+=== jvm-agent-premain
+want premain jvm/agent
+--- A.java
+package app;
+import java.lang.instrument.Instrumentation;
+public class A {
+public static void premain(String args, Instrumentation inst) {
+helper(); } static void helper() {} }
+=== kafka-callback-noOverride
+want onCompletion java/kafka-clients:supertype:onCompletion
+--- A.java
+package app;
+import org.apache.kafka.clients.producer.Callback;
+public class A implements Callback {
+public void onCompletion(Object md, Exception e) {} }
+=== kafka-rebalance-override
+want onPartitionsRevoked framework_entry
+--- A.java
+package app;
+import org.apache.kafka.clients.consumer.ConsumerRebalanceListener;
+public class A implements ConsumerRebalanceListener {
+@Override public void onPartitionsRevoked(Object p) {} }
+=== kafka-streams-processor-noOverride
+want process java/kafka-clients:supertype:init
+--- A.java
+package app;
+import org.apache.kafka.streams.processor.api.Processor;
+public class A implements Processor<String,String,String,String> {
+public void process(Object r) {} }
+=== maven-mojo-noOverride
+want execute java/maven-plugin:supertype:execute
+--- A.java
+package app;
+import org.apache.maven.plugin.AbstractMojo;
+import org.apache.maven.plugins.annotations.Mojo;
+@Mojo(name="g") public class A extends AbstractMojo {
+public void execute() {} }
+=== micronaut-filter-noOverride
+want doFilter java/micronaut-extras:supertype:doFilter
+--- A.java
+package app;
+import io.micronaut.http.filter.HttpServerFilter;
+public class A implements HttpServerFilter {
+public Object doFilter(Object r, Object c) {
+return null; } }
+=== micronaut-kafka-topic
+want on java/micronaut-extras:decorator:Topic
+--- A.java
+package app;
+import io.micronaut.configuration.kafka.annotation.KafkaListener;
+import io.micronaut.configuration.kafka.annotation.Topic;
+@KafkaListener public class A {
+@Topic("t") public void on(String s) {} }
+=== micronaut-rabbit-queue
+want on java/micronaut-extras:decorator:Queue
+--- A.java
+package app;
+import io.micronaut.rabbitmq.annotation.Queue;
+import io.micronaut.rabbitmq.annotation.RabbitListener;
+@RabbitListener public class A {
+@Queue("q") public void on(String s) {} }
+=== micronaut-startup-event
+want on java/micronaut:decorator:EventListener
+--- A.java
+package app;
+import io.micronaut.runtime.event.annotation.EventListener;
+import io.micronaut.runtime.server.event.ServerStartupEvent;
+public class A {
+@EventListener void on(ServerStartupEvent e) {} }
+=== microprofile-graphql-query
+want hello java/microprofile-extras:decorator:Query
+--- A.java
+package app;
+import org.eclipse.microprofile.graphql.Query;
+import org.eclipse.microprofile.graphql.GraphQLApi;
+@GraphQLApi public class A {
+@Query public String hello() {
+return "x"; } }
+=== microprofile-health-noOverride
+want call java/microprofile-extras:supertype:call
+--- A.java
+package app;
+import org.eclipse.microprofile.health.HealthCheck;
+public class A implements HealthCheck {
+public Object call() {
+return null; } }
+=== netty-handler-noOverride
+want channelRead java/netty-undertow-jetty:supertype:channelRead
+--- A.java
+package app;
+import io.netty.channel.ChannelInboundHandlerAdapter;
+public class A extends ChannelInboundHandlerAdapter {
+public void channelRead(Object c, Object m) {} }
+=== picocli-callable-override
+want call framework_entry
+--- A.java
+package app;
+import java.util.concurrent.Callable;
+import picocli.CommandLine.Command;
+@Command(name="x") public class A implements Callable<Integer> {
+@Override public Integer call() {
+return 0; } }
+=== picocli-option-setter
+want setX java/picocli:decorator:Command
+--- A.java
+package app;
+import picocli.CommandLine.Option;
+public class A {
+@Option(names="-x") void setX(int x) {} }
+=== picocli-qualified-annotation
+want sub java/picocli:decorator:Command
+--- A.java
+package app;
+import picocli.CommandLine;
+public class A {
+@CommandLine.Command(name="sub") void sub() {} }
+=== picocli-runnable-noOverride
+want run java/jdk-runnables:supertype:run
+--- A.java
+package app;
+import picocli.CommandLine.Command;
+@Command(name="x") public class A implements Runnable {
+public void run() {} }
+=== picocli-subcommand-method
+want sub java/picocli:decorator:Command
+--- A.java
+package app;
+import picocli.CommandLine.Command;
+public class A {
+@Command(name="sub") void sub() {} }
+=== play-controller
+want helper -
+want index java/play-framework:supertype:*
+--- A.java
+package app;
+import play.mvc.Controller;
+public class A extends Controller {
+public Object index() {
+return null; } private Object helper() {
+return null; } }
+=== quarkus-application-run
+want run java/quarkus-extras:supertype:run
+--- A.java
+package app;
+import io.quarkus.runtime.QuarkusApplication;
+public class A implements QuarkusApplication {
+public int run(String... args) {
+return 0; } }
+=== quarkus-serverrequestfilter
+want f java/quarkus-extras:decorator:ServerRequestFilter
+--- A.java
+package app;
+import org.jboss.resteasy.reactive.server.ServerRequestFilter;
+public class A {
+@ServerRequestFilter public void f(Object ctx) {} }
+=== quartz-job-noOverride
+want execute java/quartz:supertype:execute
+--- A.java
+package app;
+import org.quartz.Job;
+public class A implements Job {
+public void execute(Object ctx) {} }
+=== quartz-job-override
+want execute framework_entry
+--- A.java
+package app;
+import org.quartz.Job;
+public class A implements Job {
+@Override public void execute(Object ctx) {} }
+=== restlet-get
+want represent java/restlet:decorator:Get
+--- A.java
+package app;
+import org.restlet.resource.Get;
+import org.restlet.resource.ServerResource;
+public class A extends ServerResource {
+@Get public String represent() {
+return ""; } }
+=== serial-readobject
+want readObject java/jdk-serialization:supertype:readObject
+--- A.java
+package app;
+import java.io.Serializable;
+public class A implements Serializable {
+private void readObject(java.io.ObjectInputStream in) {
+} }
+=== serial-readresolve
+want readResolve java/jdk-serialization:supertype:readObject
+--- A.java
+package app;
+import java.io.Serializable;
+public class A implements Serializable {
+private Object readResolve() {
+return null; } }
+=== spark-function-noOverride
+want call java/spark-java-api:supertype:call
+--- A.java
+package app;
+import org.apache.spark.api.java.function.Function;
+public class A implements Function<String,String> {
+public String call(String v) {
+return v; } }
+=== spark-route-class
+want handle java/spark-java:supertype:handle
+--- A.java
+package app;
+import spark.Route;
+public class A implements Route {
+public Object handle(Object rq, Object rs) {
+return ""; } }
+=== spring-actuator-endpoint
+want info java/spring-actuator:decorator:ReadOperation
+--- A.java
+package app;
+import org.springframework.boot.actuate.endpoint.annotation.ReadOperation;
+public class A {
+@ReadOperation public String info() {
+return ""; } }
+=== spring-aop-around
+want around java/aspectj-advice:decorator:Around
+--- A.java
+package app;
+import org.aspectj.lang.annotation.Around;
+public class A {
+@Around("execution(* *(..))") public Object around(Object pjp) {
+return null; } }
+=== spring-aop-before
+want b java/aspectj-advice:decorator:Around
+--- A.java
+package app;
+import org.aspectj.lang.annotation.Before;
+public class A {
+@Before("execution(* *(..))") public void b() {
+} }
+=== spring-applicationlistener-noOverride
+want onApplicationEvent java/spring-lifecycle:supertype:onApplicationEvent
+--- A.java
+package app;
+import org.springframework.context.ApplicationListener;
+public class A implements ApplicationListener<Object> {
+public void onApplicationEvent(Object e) {} }
+=== spring-batch-beforestep
+want before java/spring-batch:decorator:BeforeStep
+--- A.java
+package app;
+import org.springframework.batch.core.annotation.BeforeStep;
+public class A {
+@BeforeStep public void before(Object se) {} }
+=== spring-batch-tasklet
+want execute java/spring-batch:supertype:execute
+--- A.java
+package app;
+import org.springframework.batch.core.step.tasklet.Tasklet;
+public class A implements Tasklet {
+public Object execute(Object a, Object b) {
+return null; } }
+=== spring-cache-keygenerator
+want generate java/spring-cache:supertype:generate
+--- A.java
+package app;
+import org.springframework.cache.interceptor.KeyGenerator;
+public class A implements KeyGenerator {
+public Object generate(Object t, java.lang.reflect.Method m, Object... p) {
+return null; } }
+=== spring-cloudfunction-bean
+want upper java/spring:decorator:Bean
+--- A.java
+package app;
+import org.springframework.context.annotation.Bean;
+public class A {
+@Bean public java.util.function.Function<String,String> upper() {
+return s -> s; } }
+=== spring-commandlinerunner-noOverride
+want run java/spring-boot-runners:supertype:run
+--- A.java
+package app;
+import org.springframework.boot.CommandLineRunner;
+public class A implements CommandLineRunner {
+public void run(String... a) {} }
+=== spring-data-restevent
+want h java/spring-data-rest-events:decorator:HandleBeforeCreate
+--- A.java
+package app;
+import org.springframework.data.rest.core.annotation.HandleBeforeCreate;
+public class A {
+@HandleBeforeCreate public void h(Object o) {} }
+=== spring-handlerinterceptor-noOverride
+want preHandle java/spring-mvc-interceptors:supertype:preHandle
+--- A.java
+package app;
+import org.springframework.web.servlet.HandlerInterceptor;
+public class A implements HandlerInterceptor {
+public boolean preHandle(Object a, Object b, Object c) {
+return true; } }
+=== spring-initializingbean-noOverride
+want afterPropertiesSet java/spring-lifecycle:supertype:afterPropertiesSet
+--- A.java
+package app;
+import org.springframework.beans.factory.InitializingBean;
+public class A implements InitializingBean {
+public void afterPropertiesSet() {} }
+=== spring-integration-transformer
+want t java/spring-integration-endpoints:decorator:Transformer
+--- A.java
+package app;
+import org.springframework.integration.annotation.Transformer;
+public class A {
+@Transformer public String t(String s) {
+return s; } }
+=== spring-messageexceptionhandler
+want h java/spring-messaging:decorator:MessageExceptionHandler
+--- A.java
+package app;
+import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
+public class A {
+@MessageExceptionHandler public void h(Exception e) {} }
+=== spring-pulsar
+want on java/spring-pulsar:decorator:PulsarListener
+--- A.java
+package app;
+import org.springframework.pulsar.annotation.PulsarListener;
+public class A {
+@PulsarListener(topics="t") public void on(String s) {} }
+=== spring-rabbit-class-level
+want h java/spring-amqp:decorator:RabbitListener
+--- A.java
+package app;
+import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.amqp.rabbit.annotation.RabbitHandler;
+@RabbitListener(queues="q") public class A {
+@RabbitHandler public void h(String s) {} }
+=== spring-security-userdetails-noOverride
+want loadUserByUsername java/spring-security:supertype:loadUserByUsername
+--- A.java
+package app;
+import org.springframework.security.core.userdetails.UserDetailsService;
+public class A implements UserDetailsService {
+public Object loadUserByUsername(String u) {
+return null; } }
+=== spring-shell
+want hello java/spring-shell:decorator:ShellMethod
+--- A.java
+package app;
+import org.springframework.shell.standard.ShellMethod;
+public class A {
+@ShellMethod("x") public String hello() {
+return ""; } }
+=== spring-websocket-handler-noOverride
+want handleTextMessage java/spring-websocket-handlers:supertype:handleTextMessage
+--- A.java
+package app;
+import org.springframework.web.socket.handler.TextWebSocketHandler;
+public class A extends TextWebSocketHandler {
+protected void handleTextMessage(Object s, Object m) {} }
+=== struts1-action-noOverride
+want execute java/struts1:supertype:execute
+--- A.java
+package app;
+import org.apache.struts.action.Action;
+public class A extends Action {
+public Object execute(Object m, Object f, Object rq, Object rs) {
+return null; } }
+=== struts2-action-annotation
+want login java/struts2:decorator:Action
+--- A.java
+package app;
+import org.apache.struts2.convention.annotation.Action;
+public class A {
+@Action("login") public String login() {
+return "ok"; } public String helper() {
+return ""; } }
+=== struts2-actionsupport-noOverride
+want execute java/struts2:supertype:execute
+--- A.java
+package app;
+import com.opensymphony.xwork2.ActionSupport;
+public class A extends ActionSupport {
+public String execute() {
+return "ok"; } }
+=== struts2-actionsupport-override
+want execute framework_entry
+--- A.java
+package app;
+import com.opensymphony.xwork2.ActionSupport;
+public class A extends ActionSupport {
+@Override public String execute() {
+return "ok"; } }
+=== struts2-interceptor-noOverride
+want intercept java/struts2:supertype:intercept
+--- A.java
+package app;
+import com.opensymphony.xwork2.interceptor.AbstractInterceptor;
+public class A extends AbstractInterceptor {
+public String intercept(Object inv) {
+return ""; } }
+=== swing-actionlistener-noOverride
+want actionPerformed java/jdk-listeners:supertype:actionPerformed
+--- A.java
+package app;
+import java.awt.event.ActionListener;
+public class A implements ActionListener {
+public void actionPerformed(Object e) {} }
+=== thread-run-override-anon
+want run java/jdk-runnables:supertype:run
+--- A.java
+package app;
+public class A {
+void s() {
+new Thread(new Runnable() {
+@Override public void run() {
+work(); } }).start(); } void work() {} }
+=== timer-task-noOverride
+want run java/jdk-runnables:supertype:run
+--- A.java
+package app;
+import java.util.TimerTask;
+public class A extends TimerTask {
+public void run() {} }
+=== undertow-handler-noOverride
+want handleRequest java/netty-undertow-jetty:supertype:handleRequest
+--- A.java
+package app;
+import io.undertow.server.HttpHandler;
+public class A implements HttpHandler {
+public void handleRequest(Object x) {} }
+=== vertx-handler-class-noOverride
+want handle java/vertx:supertype:handle
+--- A.java
+package app;
+import io.vertx.core.Handler;
+public class A implements Handler<Object> {
+public void handle(Object ctx) {} }
+=== vertx-router-methodref
+want list java/vertx:registration_call:handler
+--- A.java
+package app;
+import io.vertx.ext.web.Router;
+public class A {
+void setup(Router router) {
+router.get("/x").handler(this::list); } void list(Object ctx) {} }
+=== vertx-verticle-start-noOverride
+want start java/vertx:supertype:start
+--- A.java
+package app;
+import io.vertx.core.AbstractVerticle;
+public class A extends AbstractVerticle {
+public void start() {} }
+=== webflux-functional-methodref
+want list java/spring-functional:registration_call:GET
+--- A.java
+package app;
+import org.springframework.web.reactive.function.server.RouterFunctions;
+public class A {
+Object routes(A h) {
+return RouterFunctions.route().GET("/x", h::list).build(); } Object list(Object req) {
+return null; } }
+=== wide-inject-any-ctor-hook
+want <init> java/jakarta-inject:decorator:Inject
+--- A.java
+package app;
+import javax.inject.Inject;
+public class A {
+@Inject public A(Object o) {} }
+=== wide-managed-type-all-ctors
+want <init> java/spring:managed_type:Component
+--- A.java
+package app;
+import org.springframework.stereotype.Service;
+@Service public class A {
+public A() {} public A(int x) {} }
+=== wide-override-close
+want close -
+--- A.java
+package app;
+public class A implements AutoCloseable {
+@Override public void close() {
+} }
+=== wide-override-compareTo
+want compareTo -
+--- A.java
+package app;
+public class A implements Comparable<A> {
+@Override public int compareTo(A o) {
+return 0; } }
+=== wide-override-exception-getMessage
+want getMessage -
+--- A.java
+package app;
+public class A extends Exception {
+@Override public String getMessage() {
+return "x"; } }
+=== wide-override-hashcode-with-iface
+want compare -
+want hashCode -
+--- A.java
+package app;
+public class A implements java.util.Comparator<String> {
+@Override public int hashCode() {
+return 1; }
+@Override public int compare(String a, String b) {
+return 0; } }
+=== wide-override-tostring-serializable
+want toString -
+--- A.java
+package app;
+import java.io.Serializable;
+public class A implements Serializable {
+@Override public String toString() {
+return "x"; } }
+=== wide-spring-bean-managed-ctor
+want util -
+--- A.java
+package app;
+import org.springframework.stereotype.Component;
+@Component public class A {
+public A() {
+} public void util() {
+} }
+=== wide-supplier-get
+want get -
+--- A.java
+package app;
+import java.util.function.Supplier;
+public class A implements Supplier<String> {
+@Override public String get() {
+return "x"; } }

@@ -1,0 +1,16 @@
+schema_version: "1"
+language: node
+framework:
+  name: socket-io
+  description: "Socket.IO server listeners on the server object: io.on('connection', handler), io.use(middleware), io.of('/ns').on(...). Listeners on the per-connection socket (socket.on('msg', fn)) hang off an untyped callback parameter and need a parser change."
+entries:
+  - shape: registration_call
+    from: [socket.io]
+    names: [on, once]
+    path: required
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [socket.io]
+    names: [use]
+    path: optional
+    root_kind: framework_entry

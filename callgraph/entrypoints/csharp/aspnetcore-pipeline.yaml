@@ -1,0 +1,41 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: aspnetcore-pipeline
+  description: "ASP.NET Core extension points the framework calls: factory middleware, health checks, model binders, tag helpers, authorization and authentication handlers, exception handlers. The convention middleware (Invoke(HttpContext)) needs a parser rule."
+entries:
+  - shape: supertype
+    from: [Microsoft.AspNetCore.Http]
+    types: [IMiddleware]
+    names: [InvokeAsync]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [Microsoft.Extensions.Diagnostics.HealthChecks]
+    types: [IHealthCheck]
+    names: [CheckHealthAsync]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [Microsoft.AspNetCore.Mvc.ModelBinding]
+    types: [IModelBinder]
+    names: [BindModelAsync]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [Microsoft.AspNetCore.Razor.TagHelpers]
+    types: [TagHelper, ITagHelper]
+    names: [Process, ProcessAsync, Init]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [Microsoft.AspNetCore.Authorization]
+    types: [AuthorizationHandler, IAuthorizationHandler]
+    names: [HandleRequirementAsync, HandleAsync]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [Microsoft.AspNetCore.Authentication]
+    types: [AuthenticationHandler]
+    names: [HandleAuthenticateAsync, HandleChallengeAsync, HandleForbiddenAsync, InitializeHandlerAsync]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [Microsoft.AspNetCore.Diagnostics]
+    types: [IExceptionHandler]
+    names: [TryHandleAsync]
+    root_kind: framework_entry

@@ -2,7 +2,7 @@ schema_version: "1"
 language: python
 framework:
   name: django
-  description: "Django views a URL pattern names (path, re_path, url), the HTTP methods of class-based views, signal receivers, the class body of a migration under a migrations directory, management commands, template tags and filters, system checks, admin actions and list filters, form clean methods and AppConfig.ready."
+  description: "(Existing file, entries after the migration entry added.) Django views a URL pattern names (path, re_path, url), the HTTP methods of class-based views, signal receivers, the class body of a migration under a migrations directory, management commands, template tags and filters, system checks, admin actions and list filters, form clean methods and AppConfig.ready."
 entries:
   - shape: registration_call
     from: [django.urls, django.conf.urls]
@@ -59,5 +59,52 @@ entries:
     from: [django.apps]
     types: [AppConfig]
     names: [ready]
+    hook: true
+    root_kind: framework_entry
+  # added: ModelAdmin and AdminSite hooks the admin calls.
+  - shape: supertype
+    from: [django.contrib.admin]
+    types: [ModelAdmin, InlineModelAdmin, TabularInline, StackedInline, AdminSite]
+    names: [save_model, save_formset, save_related, delete_model, delete_queryset, get_queryset, get_urls, has_add_permission, has_change_permission, has_delete_permission, has_view_permission, has_module_permission, get_readonly_fields, get_list_display, get_list_filter, get_fields, get_fieldsets, get_form, get_exclude, get_actions, get_search_results, get_inline_instances, formfield_for_foreignkey, formfield_for_manytomany, log_addition, log_change, log_deletion, response_add, response_change, changelist_view, changeform_view]
+    hook: true
+    root_kind: framework_entry
+  # added: hooks of the generic class-based views (not the HTTP verbs, which the entry above has).
+  - shape: supertype
+    from: [django.views]
+    names: [get_context_data, get_queryset, get_object, get_form_kwargs, get_form_class, get_form, get_success_url, get_template_names, get_initial, form_valid, form_invalid, setup, http_method_not_allowed]
+    hook: true
+    root_kind: framework_entry
+  # added: pluggable authentication backends the AUTHENTICATION_BACKENDS setting names.
+  - shape: supertype
+    from: [django.contrib.auth.backends]
+    types: [BaseBackend, ModelBackend, RemoteUserBackend, AllowAllUsersModelBackend]
+    names: [authenticate, get_user, has_perm, has_module_perms, get_user_permissions, get_group_permissions, get_all_permissions, user_can_authenticate]
+    hook: true
+    root_kind: framework_entry
+  # added: old-style middleware (new-style middleware has no base class and needs a parser change).
+  - shape: supertype
+    from: [django.utils.deprecation]
+    types: [MiddlewareMixin]
+    names: [process_request, process_response, process_view, process_exception, process_template_response]
+    hook: true
+    root_kind: framework_entry
+  # added: model methods the ORM and admin call.
+  - shape: supertype
+    from: [django.db.models]
+    types: [Model]
+    names: [save, delete, clean, get_absolute_url]
+    hook: true
+    root_kind: framework_entry
+  - shape: supertype
+    from: [django.db.models]
+    types: [Manager, QuerySet]
+    names: [get_queryset]
+    hook: true
+    root_kind: framework_entry
+  # Receivers connected by call: post_save.connect(handler).
+  - shape: registration_call
+    from: [django.db.models.signals, django.core.signals, django.dispatch, django.contrib.auth.signals, django.test.signals, django.db.backends.signals]
+    names: [connect]
+    path: optional
     hook: true
     root_kind: framework_entry

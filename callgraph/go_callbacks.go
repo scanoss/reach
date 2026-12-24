@@ -49,9 +49,12 @@ var goCallbackAPIs = map[string]callbackAPI{
 func (s *goEntryScope) callbackReferences(root *sitter.Node, packagePath string) {
 	var walk func(node *sitter.Node)
 	walk = func(node *sitter.Node) {
-		if node.Type() == goNodeCallExpression {
+		switch node.Type() {
+		case goNodeCallExpression:
 			s.callbackReference(node, packagePath)
 			s.valueReferences(node, packagePath)
+		case goNodeCompositeLiteral, goNodeAssignmentStmt, goNodeShortVarDeclaration, goNodeVarSpec, "return_statement", "send_statement":
+			s.heldValueReferences(node, packagePath)
 		}
 		for i := 0; i < int(node.NamedChildCount()); i++ {
 			walk(node.NamedChild(i))
@@ -119,6 +122,103 @@ func (s *goEntryScope) valueReferences(call *sitter.Node, packagePath string) {
 	if args := call.ChildByFieldName("arguments"); args != nil && args.NamedChildCount() > 0 {
 		s.referenceArguments(call, args, packagePath, func(int) bool { return true })
 	}
+}
+
+// heldValueReferences adds a reference edge for each function a statement
+// stores or hands back instead of calling: an element of a literal
+// (`map[string]handler{"sign": sign}`), the right side of an assignment
+// (`s.verify = verify`), a returned or a sent value. As with an argument, the
+// function is as reachable as the code that hands it out. A handler field of a
+// catalog struct is left to the catalog: the framework calls it.
+func (s *goEntryScope) heldValueReferences(node *sitter.Node, packagePath string) {
+	var registrar *FunctionDecl
+	for _, value := range s.heldValues(node) {
+		target, ok := s.callbackTarget(value, packagePath)
+		if !ok {
+			continue
+		}
+		if registrar == nil {
+			if registrar = s.enclosingDecl(node); registrar == nil {
+				return
+			}
+		}
+		site := FunctionCall{
+			FilePath: registrar.FilePath,
+			Line:     int(value.StartPoint().Row) + 1,
+			StartCol: int(value.StartPoint().Column) + 1,
+			EndCol:   int(value.EndPoint().Column) + 1,
+			EndLine:  int(value.EndPoint().Row) + 1,
+		}
+		registrar.ImplicitCalls = appendCallbackReference(registrar.ImplicitCalls, callbackReference(&site, target, value.Content(s.src)))
+	}
+}
+
+// heldValues lists the expressions a statement or a literal holds as values.
+func (s *goEntryScope) heldValues(node *sitter.Node) []*sitter.Node {
+	switch node.Type() {
+	case goNodeCompositeLiteral:
+		return s.literalValues(node.ChildByFieldName(goFieldType), node.ChildByFieldName("body"))
+	case goNodeAssignmentStmt:
+		return s.assignedValues(node)
+	case goNodeShortVarDeclaration:
+		return goListElements(node.ChildByFieldName(goFieldRight))
+	case goNodeVarSpec:
+		return goListElements(node.ChildByFieldName("value"))
+	case "send_statement":
+		return goListElements(node.ChildByFieldName("value"))
+	default: // return_statement
+		if node.NamedChildCount() == 0 {
+			return nil
+		}
+		return goListElements(node.NamedChild(0))
+	}
+}
+
+func goListElements(list *sitter.Node) []*sitter.Node {
+	var out []*sitter.Node
+	for i := 0; ; i++ {
+		value := goListElement(list, i)
+		if value == nil {
+			return out
+		}
+		out = append(out, value)
+	}
+}
+
+// literalValues lists the element values of a composite literal, the ones of
+// the literals inside it that leave their type out included, without the
+// handler fields of a catalog struct.
+func (s *goEntryScope) literalValues(typ, body *sitter.Node) []*sitter.Node {
+	if body == nil {
+		return nil
+	}
+	entries := s.handlerFieldEntries(typ)
+	var out []*sitter.Node
+	for i := 0; i < int(body.NamedChildCount()); i++ {
+		key, value := goLiteralElement(body.NamedChild(i))
+		switch {
+		case value == nil:
+		case value.Type() == goNodeLiteralValue:
+			out = append(out, s.literalValues(goElementType(typ), value)...)
+		case key == nil || !handlerFieldNamed(entries, key.Content(s.src)):
+			out = append(out, value)
+		}
+	}
+	return out
+}
+
+// assignedValues lists the right sides of an assignment, without those
+// assigned to a handler field of a catalog struct.
+func (s *goEntryScope) assignedValues(assign *sitter.Node) []*sitter.Node {
+	left, right := assign.ChildByFieldName(goFieldLeft), assign.ChildByFieldName(goFieldRight)
+	var out []*sitter.Node
+	for i, value := range goListElements(right) {
+		if target := goListElement(left, i); target != nil && len(s.assignedFieldEntries(target)) > 0 {
+			continue
+		}
+		out = append(out, value)
+	}
+	return out
 }
 
 // referenceArguments gives the function whose body holds call a reference
@@ -196,13 +296,7 @@ func (s *goEntryScope) enclosingDecl(node *sitter.Node) *FunctionDecl {
 		if scope.Type() != goNodeFunctionDecl && scope.Type() != goNodeMethodDecl {
 			continue
 		}
-		line := int(scope.StartPoint().Row) + 1
-		for i := range s.analysis.Functions {
-			if decl := &s.analysis.Functions[i]; decl.StartLine == line && decl.EndLine == int(scope.EndPoint().Row)+1 {
-				return decl
-			}
-		}
-		return nil
+		return s.declAt(scope)
 	}
 	return nil
 }
@@ -244,24 +338,36 @@ func (s *goEntryScope) assignedHandlerFields(assign *sitter.Node, packagePath st
 	if left == nil || right == nil {
 		return
 	}
-	entries := entryCatalog().Entries(entryLanguageGo, entrypoints.ShapeHandlerField)
 	for i := 0; i < int(left.NamedChildCount()); i++ {
-		target := left.NamedChild(i)
 		value := goListElement(right, i)
-		if target.Type() != goNodeSelectorExpression || value == nil {
+		if value == nil {
 			continue
 		}
-		owner := s.origin(target.ChildByFieldName(goFieldOperand), 0)
-		field := target.ChildByFieldName(goFieldField)
-		if field == nil || owner.pkg == "" || owner.typeName == "" {
-			continue
-		}
-		for j := range entries {
-			if entry := &entries[j]; entry.Covers(owner.pkg) && entry.HasType(owner.typeName) && entry.HasName(field.Content(s.src)) {
-				s.analysis.EntryRefs = s.appendHandlerRef(s.analysis.EntryRefs, value, packagePath, catalogEntryMark(entry))
-			}
+		for _, entry := range s.assignedFieldEntries(left.NamedChild(i)) {
+			s.analysis.EntryRefs = s.appendHandlerRef(s.analysis.EntryRefs, value, packagePath, catalogEntryMark(entry))
 		}
 	}
+}
+
+// assignedFieldEntries lists the catalog entries whose handler field target,
+// the left side of an assignment, names.
+func (s *goEntryScope) assignedFieldEntries(target *sitter.Node) []*entrypoints.Entry {
+	if target.Type() != goNodeSelectorExpression {
+		return nil
+	}
+	field := target.ChildByFieldName(goFieldField)
+	owner := s.origin(target.ChildByFieldName(goFieldOperand), 0)
+	if field == nil || owner.pkg == "" || owner.typeName == "" {
+		return nil
+	}
+	var out []*entrypoints.Entry
+	entries := entryCatalog().Entries(entryLanguageGo, entrypoints.ShapeHandlerField)
+	for i := range entries {
+		if entry := &entries[i]; entry.Covers(owner.pkg) && entry.HasType(owner.typeName) && entry.HasName(field.Content(s.src)) {
+			out = append(out, entry)
+		}
+	}
+	return out
 }
 
 // inRegistration reports whether call is a catalog registration call, or a

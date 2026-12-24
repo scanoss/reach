@@ -1,0 +1,30 @@
+schema_version: "1"
+language: node
+framework:
+  name: angular
+  description: "Angular DOM event handlers: @HostListener('window:resize') onResize(). The lifecycle hooks (ngOnInit, ngOnDestroy, ...) and PipeTransform.transform are methods of a class carrying a class decorator or implementing an interface, which needs a parser change."
+entries:
+  - shape: decorator
+    from: ["@angular/core"]
+    names: [HostListener]
+    hook: true
+    root_kind: framework_entry
+  # Lifecycle hooks and services the Angular runtime calls by interface.
+  - shape: supertype
+    from: ["@angular/core"]
+    types: [OnInit, OnDestroy, OnChanges, DoCheck, AfterViewInit, AfterViewChecked, AfterContentInit, AfterContentChecked, PipeTransform, ErrorHandler]
+    names: [ngOnInit, ngOnDestroy, ngOnChanges, ngDoCheck, ngAfterViewInit, ngAfterViewChecked, ngAfterContentInit, ngAfterContentChecked, transform, handleError]
+    hook: true
+    root_kind: framework_entry
+  - shape: supertype
+    from: ["@angular/common/http"]
+    types: [HttpInterceptor]
+    names: [intercept]
+    hook: true
+    root_kind: framework_entry
+  - shape: supertype
+    from: ["@angular/router"]
+    types: [CanActivate, CanDeactivate, CanActivateChild, CanMatch, CanLoad, Resolve]
+    names: [canActivate, canDeactivate, canActivateChild, canMatch, canLoad, resolve]
+    hook: true
+    root_kind: framework_entry

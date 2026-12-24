@@ -1,0 +1,10 @@
+schema_version: "1"
+language: rust
+framework:
+  name: napi
+  description: "napi-rs exports: a function or impl block marked #[napi], which Node.js calls."
+entries:
+  - shape: decorator
+    from: [napi, napi_derive]
+    names: [napi]
+    root_kind: framework_entry

@@ -1,0 +1,26 @@
+schema_version: "1"
+language: go
+framework:
+  name: controller-runtime
+  description: "Kubernetes operators built on controller-runtime (kubebuilder, operator-sdk): the Reconcile method of a reconciler, called by the manager's work queue, and the admission webhook methods the manager's webhook server calls. context is in from because the first parameter is context.Context."
+entries:
+  - shape: interface_method
+    from: [context, sigs.k8s.io/controller-runtime]
+    names: [Reconcile]
+    parameter_types: [Context, Request]
+    root_kind: framework_entry
+  - shape: interface_method
+    from: [context, sigs.k8s.io/controller-runtime, k8s.io/apimachinery/pkg/runtime]
+    names: [ValidateCreate, ValidateDelete, Default]
+    parameter_types: [Context, Object]
+    root_kind: framework_entry
+  - shape: interface_method
+    from: [context, sigs.k8s.io/controller-runtime, k8s.io/apimachinery/pkg/runtime]
+    names: [ValidateUpdate]
+    parameter_types: [Context, Object, Object]
+    root_kind: framework_entry
+  - shape: interface_method
+    from: [context, sigs.k8s.io/controller-runtime]
+    names: [Handle]
+    parameter_types: [Context, Request]
+    root_kind: framework_entry

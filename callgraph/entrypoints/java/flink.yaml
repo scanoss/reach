@@ -1,0 +1,22 @@
+schema_version: "1"
+language: java
+framework:
+  name: flink
+  description: "Apache Flink DataStream and DataSet user functions the runtime calls: map, flatMap, filter, process, open, close, often written without @Override."
+entries:
+  - shape: supertype
+    from: [org.apache.flink.api.common.functions]
+    types: [MapFunction, FlatMapFunction, FilterFunction, ReduceFunction, RichFunction, RichMapFunction, RichFlatMapFunction,
+            RichFilterFunction, RichReduceFunction, AbstractRichFunction]
+    names: [map, flatMap, filter, reduce, open, close]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [org.apache.flink.streaming.api.functions]
+    types: [ProcessFunction]
+    names: [processElement, onTimer, open, close]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [org.apache.flink.streaming.api.functions.source, org.apache.flink.streaming.api.functions.sink]
+    types: [SourceFunction, RichSourceFunction, SinkFunction, RichSinkFunction]
+    names: [run, cancel, invoke, open, close]
+    root_kind: framework_entry

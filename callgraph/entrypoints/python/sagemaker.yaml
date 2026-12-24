@@ -1,0 +1,11 @@
+schema_version: "1"
+language: python
+framework:
+  name: sagemaker
+  description: "SageMaker inference scripts: model_fn, input_fn, predict_fn, output_fn in a file named inference, which the SageMaker inference toolkit calls. A file counts only when it imports one of the packages listed; many inference scripts import only the ML library, so the common ones are listed. The four names are specific to SageMaker, so the extra imports add little false-positive risk."
+entries:
+  - shape: file_convention
+    from: [sagemaker, sagemaker_inference, sagemaker_pytorch_serving_container, sagemaker_containers, torch, transformers, sklearn, joblib, xgboost, tensorflow, mxnet, numpy, pandas]
+    files: [inference]
+    names: [model_fn, input_fn, predict_fn, output_fn, transform_fn]
+    root_kind: framework_entry

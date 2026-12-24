@@ -1,0 +1,21 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: actors-and-services
+  description: "Orleans grains, Service Fabric services and Windows services: the methods the runtime calls."
+entries:
+  - shape: supertype
+    from: [Orleans]
+    types: [Grain]
+    names: ["*"]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [Microsoft.ServiceFabric.Services.Runtime]
+    types: [StatelessService, StatefulService]
+    names: [RunAsync, CreateServiceInstanceListeners, CreateServiceReplicaListeners, OnOpenAsync, OnCloseAsync]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [System.ServiceProcess]
+    types: [ServiceBase]
+    names: [OnStart, OnStop, OnPause, OnContinue, OnShutdown]
+    root_kind: framework_entry

@@ -2,16 +2,16 @@ schema_version: "1"
 language: go
 framework:
   name: chi
-  description: "go-chi routers: r.Get(\"/x\", h), r.Method(\"GET\", \"/x\", h), r.Use(mw)."
+  description: "go-chi routers: r.Get(\"/x\", h), r.Method(\"GET\", \"/x\", h), r.Mount(\"/x\", h), r.Route(\"/x\", fn), r.NotFound(h), r.Use(mw), r.With(mw)."
 entries:
   - shape: registration_call
-    from: [github.com/go-chi/chi]
+    from: [github.com/go-chi/chi, github.com/pressly/chi]
     names: [Get, Post, Put, Delete, Patch, Head, Options, Connect, Trace,
-            Handle, HandleFunc, Method, MethodFunc]
+            Handle, HandleFunc, Method, MethodFunc, Mount, Route]
     path: required
     root_kind: framework_entry
   - shape: registration_call
-    from: [github.com/go-chi/chi]
-    names: [Use]
+    from: [github.com/go-chi/chi, github.com/pressly/chi]
+    names: [Use, With, NotFound, MethodNotAllowed, Group]
     path: optional
     root_kind: framework_entry

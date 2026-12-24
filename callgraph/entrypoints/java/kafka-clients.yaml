@@ -1,0 +1,26 @@
+schema_version: "1"
+language: java
+framework:
+  name: kafka-clients
+  description: "Apache Kafka clients and Kafka Streams: processors, callbacks, rebalance listeners, serializers and punctuators the library calls, often written without @Override."
+entries:
+  - shape: supertype
+    from: [org.apache.kafka.streams.processor.api, org.apache.kafka.streams.processor]
+    types: [Processor, Punctuator, ProcessorSupplier]
+    names: [init, process, close, punctuate, get]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [org.apache.kafka.clients.producer]
+    types: [Callback, Partitioner, ProducerInterceptor]
+    names: [onCompletion, partition, onSend, onAcknowledgement]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [org.apache.kafka.clients.consumer]
+    types: [ConsumerRebalanceListener, OffsetCommitCallback, ConsumerInterceptor]
+    names: [onPartitionsRevoked, onPartitionsAssigned, onPartitionsLost, onComplete, onConsume, onCommit]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [org.apache.kafka.common.serialization]
+    types: [Serializer, Deserializer]
+    names: [serialize, deserialize, configure]
+    root_kind: framework_entry

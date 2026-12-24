@@ -1,0 +1,10 @@
+schema_version: "1"
+language: rust
+framework:
+  name: cloudflare-workers
+  description: "workers-rs: the function marked #[event(fetch)], #[event(scheduled)], #[event(queue)] or #[event(start)], and a Durable Object impl block marked #[durable_object]."
+entries:
+  - shape: decorator
+    from: [worker, worker_macros]
+    names: [event, durable_object]
+    root_kind: framework_entry

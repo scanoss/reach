@@ -1,0 +1,11 @@
+schema_version: "1"
+language: python
+framework:
+  name: torchserve
+  description: "TorchServe custom handlers: initialize, preprocess, inference, postprocess, handle and the other methods of a class extending BaseHandler, which the model server calls for each request."
+entries:
+  - shape: supertype
+    from: [ts]
+    types: [BaseHandler, VisionHandler, TextHandler, ObjectDetector, ImageClassifier, ImageSegmenter, TextClassifier]
+    names: [initialize, preprocess, inference, postprocess, handle, load_model, explain_handle, get_insights]
+    root_kind: framework_entry

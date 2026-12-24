@@ -2,9 +2,9 @@ schema_version: "1"
 language: rust
 framework:
   name: rocket
-  description: "Rocket 0.5 route, catcher and launch attributes (#[get(\"/\")], #[catch(404)], #[launch]), imported or brought in by #[macro_use] extern crate rocket."
+  description: "Rocket 0.5 route, catcher and launch attributes (#[get(\"/\")], #[catch(404)], #[launch]), imported or brought in by #[macro_use] extern crate rocket, and #[rocket::async_trait] on the impl block of a fairing, request guard or handler, whose methods Rocket calls."
 entries:
   - shape: decorator
     from: [rocket, rocket_codegen]
-    names: [get, post, put, delete, patch, head, options, route, catch, launch]
+    names: [get, post, put, delete, patch, head, options, route, catch, launch, async_trait]
     root_kind: framework_entry

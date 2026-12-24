@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: jackson-annotations
+  description: "Jackson: constructors, factories and accessors Jackson calls reflectively. Hook only."
+entries:
+  - shape: decorator
+    from: [com.fasterxml.jackson.annotation]
+    names: [JsonCreator, JsonProperty, JsonSetter, JsonGetter, JsonValue, JsonAnySetter, JsonAnyGetter]
+    root_kind: framework_entry
+    hook: true

@@ -1,0 +1,11 @@
+schema_version: "1"
+language: python
+framework:
+  name: fire
+  description: Functions and classes python-fire turns into a command line.
+entries:
+  - shape: registration_call
+    from: [fire]
+    names: [Fire]
+    path: optional
+    root_kind: framework_entry

@@ -1,0 +1,16 @@
+schema_version: "1"
+language: java
+framework:
+  name: servlet-extras
+  description: "Servlet container bootstrap: onStartup of a ServletContainerInitializer or Spring WebApplicationInitializer, and AsyncListener callbacks. javax and jakarta namespaces."
+entries:
+  - shape: supertype
+    from: [javax.servlet, jakarta.servlet, org.springframework.web]
+    types: [ServletContainerInitializer, WebApplicationInitializer]
+    names: [onStartup]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [javax.servlet, jakarta.servlet]
+    types: [AsyncListener]
+    names: [onComplete, onTimeout, onError, onStartAsync]
+    root_kind: framework_entry

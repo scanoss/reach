@@ -1,0 +1,11 @@
+schema_version: "1"
+language: node
+framework:
+  name: azure-functions
+  description: Triggers registered on the app of the Azure Functions v4 model.
+entries:
+  - shape: registration_call
+    from: ["@azure/functions"]
+    names: [http, get, post, put, patch, deleteRequest, timer, storageBlob, storageQueue, serviceBusQueue, serviceBusTopic, eventHub, eventGrid, cosmosDB, warmup, generic, webPubSub, sql, mySql]
+    path: required
+    root_kind: framework_entry

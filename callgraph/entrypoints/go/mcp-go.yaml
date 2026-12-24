@@ -1,0 +1,16 @@
+schema_version: "1"
+language: go
+framework:
+  name: mcp-go
+  description: "Go MCP servers: the tool, prompt and resource handlers passed to AddTool, AddPrompt, AddResource of mark3labs/mcp-go and of the official modelcontextprotocol/go-sdk."
+entries:
+  - shape: registration_call
+    from: [github.com/mark3labs/mcp-go, github.com/modelcontextprotocol/go-sdk]
+    names: [AddTool, AddPrompt, AddResource, AddResourceTemplate]
+    path: optional
+    root_kind: framework_entry
+  - shape: handler_field
+    from: [github.com/mark3labs/mcp-go]
+    types: [ServerTool, ServerPrompt, ServerResource]
+    names: [Handler]
+    root_kind: framework_entry

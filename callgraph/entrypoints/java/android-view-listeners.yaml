@@ -1,0 +1,12 @@
+schema_version: "1"
+language: java
+framework:
+  name: android-view-listeners
+  description: "Android view listeners (nested interfaces of View), written without @Override."
+entries:
+  - shape: supertype
+    from: [android.view.View]
+    types: [OnClickListener, OnLongClickListener, OnTouchListener, OnFocusChangeListener]
+    names: [onClick, onLongClick, onTouch, onFocusChange]
+    root_kind: framework_entry
+    hook: true

@@ -1,0 +1,21 @@
+schema_version: "1"
+language: go
+framework:
+  name: fasthttp
+  description: "valyala/fasthttp servers, and the fasthttp/router (and the older buaazp/fasthttprouter) routers built on them."
+entries:
+  - shape: registration_call
+    from: [github.com/fasthttp/router, github.com/buaazp/fasthttprouter]
+    names: [GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS, CONNECT, TRACE, ANY, Handle]
+    path: required
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [github.com/valyala/fasthttp]
+    names: [ListenAndServe, ListenAndServeTLS, ListenAndServeUNIX, Serve, ServeTLS]
+    path: required
+    root_kind: framework_entry
+  - shape: handler_field
+    from: [github.com/valyala/fasthttp]
+    types: [Server]
+    names: [Handler]
+    root_kind: framework_entry

@@ -1,0 +1,10 @@
+schema_version: "1"
+language: python
+framework:
+  name: dash
+  description: "Dash callbacks: @app.callback(Output(...), Input(...)) and @callback, @clientside_callback."
+entries:
+  - shape: decorator
+    from: [dash]
+    names: [callback, clientside_callback]
+    root_kind: framework_entry

@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: spring-boot-runners
+  description: "Spring Boot runners: run of a CommandLineRunner or ApplicationRunner, called after the context starts."
+entries:
+  - shape: supertype
+    from: [org.springframework.boot]
+    types: [CommandLineRunner, ApplicationRunner]
+    names: [run]
+    root_kind: framework_entry

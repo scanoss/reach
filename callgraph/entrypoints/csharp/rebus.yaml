@@ -1,0 +1,11 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: rebus
+  description: "Rebus: Handle of an IHandleMessages."
+entries:
+  - shape: supertype
+    from: [Rebus.Handlers]
+    types: [IHandleMessages]
+    names: [Handle]
+    root_kind: framework_entry

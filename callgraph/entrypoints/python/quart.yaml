@@ -1,0 +1,15 @@
+schema_version: "1"
+language: python
+framework:
+  name: quart
+  description: "Quart (async Flask) routes and hooks: @app.route, @bp.get, @app.websocket, @app.before_serving, @app.errorhandler."
+entries:
+  - shape: decorator
+    from: [quart]
+    names: [route, get, post, put, delete, patch, head, options, websocket, errorhandler, before_request, after_request, before_websocket, after_websocket, before_serving, after_serving, while_serving, teardown_request, teardown_websocket, teardown_appcontext, before_app_request, after_app_request, context_processor, template_filter]
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [quart]
+    names: [add_url_rule, add_websocket]
+    path: required
+    root_kind: framework_entry

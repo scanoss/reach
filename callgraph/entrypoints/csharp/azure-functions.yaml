@@ -1,0 +1,14 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: azure-functions
+  description: "Azure Functions (.NET): a method carrying [FunctionName] (in-process) or [Function] (isolated worker)."
+entries:
+  - shape: decorator
+    from: [Microsoft.Azure.WebJobs]
+    names: [FunctionName]
+    root_kind: framework_entry
+  - shape: decorator
+    from: [Microsoft.Azure.Functions.Worker]
+    names: [Function]
+    root_kind: framework_entry

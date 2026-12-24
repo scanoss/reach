@@ -1,0 +1,26 @@
+schema_version: "1"
+language: node
+framework:
+  name: aws-lambda-handlers
+  description: "AWS Lambda handlers found by convention when no serverless.yml or SAM template names them (CDK, Terraform, CloudFormation, console deploys): an export named handler in index, handler, lambda, main or app, or in a handlers, lambda or functions directory. A file counts only when the nearest package.json declares a Lambda package (types, runtime interface client, middy, serverless-http, powertools, CDK lambda-nodejs). NodejsFunction defaults to the export named handler."
+entries:
+  - shape: file_convention
+    from: ["@types/aws-lambda", "aws-lambda", "aws-lambda-ric", "@middy/core", "serverless-http", "@vendia/serverless-express", "@aws-lambda-powertools/logger", "@aws-lambda-powertools/tracer", "@aws-lambda-powertools/commons", "aws-cdk-lib"]
+    files: [index, handler, lambda, main, app]
+    names: [handler]
+    root_kind: framework_entry
+  - shape: file_convention
+    from: ["@types/aws-lambda", "aws-lambda", "aws-lambda-ric", "@middy/core", "serverless-http", "@vendia/serverless-express", "@aws-lambda-powertools/logger", "@aws-lambda-powertools/tracer", "@aws-lambda-powertools/commons", "aws-cdk-lib"]
+    directory: handlers
+    names: [handler]
+    root_kind: framework_entry
+  - shape: file_convention
+    from: ["@types/aws-lambda", "aws-lambda", "aws-lambda-ric", "@middy/core", "serverless-http", "@vendia/serverless-express", "@aws-lambda-powertools/logger", "@aws-lambda-powertools/tracer", "@aws-lambda-powertools/commons", "aws-cdk-lib"]
+    directory: lambda
+    names: [handler]
+    root_kind: framework_entry
+  - shape: file_convention
+    from: ["@types/aws-lambda", "aws-lambda", "aws-lambda-ric", "@middy/core", "serverless-http", "@vendia/serverless-express", "@aws-lambda-powertools/logger", "@aws-lambda-powertools/tracer", "@aws-lambda-powertools/commons", "aws-cdk-lib"]
+    directory: functions
+    names: [handler]
+    root_kind: framework_entry

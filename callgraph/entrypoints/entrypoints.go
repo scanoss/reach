@@ -109,8 +109,8 @@ const (
 // catalog entry in any other shape would be silently ignored, so the loader
 // rejects it.
 var shapesByLanguage = map[string][]Shape{
-	"java":   {ShapeDecorator, ShapeSupertype, ShapeManagedType},
-	"node":   {ShapeDecorator, ShapeRegistrationCall, ShapeFileConvention},
+	"java":   {ShapeDecorator, ShapeRegistrationCall, ShapeSupertype, ShapeManagedType},
+	"node":   {ShapeDecorator, ShapeRegistrationCall, ShapeSupertype, ShapeFileConvention},
 	"python": {ShapeDecorator, ShapeRegistrationCall, ShapeSupertype, ShapeFileConvention},
 	"go":     {ShapeRegistrationCall, ShapeHandlerField, ShapeSupertype, ShapeInterfaceMethod, ShapeServerRegistration},
 	"rust":   {ShapeDecorator, ShapeRegistrationCall},
@@ -152,6 +152,10 @@ type Entry struct {
 	// be empty). A Python supertype entry may also set Directory.
 	Directory string
 	Files     []string
+	// Anchored puts Directory, or the files when there is none, at the root of
+	// the application or under its src/, instead of anywhere in the path
+	// (node file_convention only).
+	Anchored bool
 	// AnyReceiver lets a registration call match by name alone when its
 	// receiver has no known origin, as a router passed in as a parameter:
 	// def setup_routes(app): app.router.add_get("/", index). Only names no
@@ -387,6 +391,7 @@ type yamlEntry struct {
 	ParameterTypes []string `yaml:"parameter_types"`
 	Directory      string   `yaml:"directory"`
 	Files          []string `yaml:"files"`
+	Anchored       bool     `yaml:"anchored"`
 	Receiver       string   `yaml:"receiver"`
 	Hook           bool     `yaml:"hook"`
 	RootKind       string   `yaml:"root_kind"`
@@ -565,7 +570,7 @@ func validateEntry(language string, raw *yamlEntry) (Entry, error) {
 	}
 	entry := Entry{
 		Language: language, Shape: raw.Shape, From: raw.From, Names: raw.Names, Types: raw.Types,
-		Path: raw.Path, ParameterTypes: raw.ParameterTypes, Directory: raw.Directory, Files: raw.Files,
+		Path: raw.Path, ParameterTypes: raw.ParameterTypes, Directory: raw.Directory, Files: raw.Files, Anchored: raw.Anchored,
 		AnyReceiver: raw.Receiver == ReceiverAny, Hook: raw.Hook, RootKind: raw.RootKind,
 	}
 	if entry.Shape == ShapeRegistrationCall && entry.Path == "" {
@@ -616,6 +621,8 @@ func validateNamePatterns(raw *yamlEntry) error {
 		switch {
 		case raw.Shape == ShapeServerRegistration && name == AnyName:
 			return fmt.Errorf("names of shape %q must be patterns that keep a prefix, not %q", ShapeServerRegistration, AnyName)
+		case pattern && raw.Shape == ShapeFileConvention && strings.Count(name, "*") == 1 && strings.HasSuffix(name, ".*"):
+			// Every function of an exported object: actions.*.
 		case pattern && !namePatternShape(raw.Shape):
 			return fmt.Errorf("name %q is a pattern, which only shapes %q and %q read", name, ShapeServerRegistration, ShapeSupertype)
 		case pattern && strings.IndexAny(name, "*?[") == 0:
@@ -643,6 +650,7 @@ func validateShapeFields(raw *yamlEntry) error {
 		unused("parameter_types", len(raw.ParameterTypes) > 0, ShapeInterfaceMethod),
 		unused("directory", raw.Directory != "", ShapeFileConvention, ShapeSupertype),
 		unused("files", len(raw.Files) > 0, ShapeFileConvention),
+		unused("anchored", raw.Anchored, ShapeFileConvention),
 		unused("types", len(raw.Types) > 0, ShapeSupertype, ShapeHandlerField),
 		unused("receiver", raw.Receiver != "", ShapeRegistrationCall),
 		validateShapeRequirements(raw),

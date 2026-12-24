@@ -1,0 +1,16 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: minimal-api-extras
+  description: "Minimal API registrations beyond MapGet and friends: MapFallback, Map, Run and Use."
+entries:
+  - shape: registration_call
+    from: [Microsoft.AspNetCore.Builder]
+    names: [MapFallback, Run, Use]
+    path: optional
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [Microsoft.AspNetCore.Builder]
+    names: [Map]
+    path: required
+    root_kind: framework_entry

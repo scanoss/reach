@@ -1,0 +1,10 @@
+schema_version: "1"
+language: rust
+framework:
+  name: dioxus
+  description: "dioxus server functions (#[server]) and components (#[component])."
+entries:
+  - shape: decorator
+    from: [dioxus, dioxus_fullstack, dioxus_core_macro, dioxus_lib]
+    names: [server, component]
+    root_kind: framework_entry

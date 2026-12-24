@@ -1,0 +1,12 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: fluentvalidation
+  description: "FluentValidation rules registered with a method group: Must, Custom."
+entries:
+  - shape: registration_call
+    from: [FluentValidation]
+    names: [Must, MustAsync, Custom, CustomAsync]
+    path: optional
+    root_kind: framework_entry
+    hook: true

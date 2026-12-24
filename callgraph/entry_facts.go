@@ -24,6 +24,10 @@ type EntryRef struct {
 	// the methods the graph declares for it, else the exported methods with
 	// a gRPC signature. Go only.
 	Interface FunctionID
+	// EmbeddedInterface is the generated service interface behind an embedded
+	// type (KeysServer for UnimplementedKeysServer). It narrows AllExported to
+	// the interface's methods when the graph declares it. Go only.
+	EmbeddedInterface FunctionID
 	// Constructor says Function is a function that returns the value
 	// registered, not its type: the types it builds are the ones named.
 	Constructor bool
@@ -52,6 +56,16 @@ type EntryRef struct {
 	// name matches, as a C# method group (app.MapGet("/x", Handlers.Get))
 	// names them.
 	Overloads bool
+	// Receiver is set when the function is registered on a value another
+	// module declares: Mark then holds only the route, and
+	// resolveReceiverRefs fills the rest or drops the reference.
+	Receiver receiverRef
+	// Class says Function.Name may name a class: the framework gets the class
+	// or an instance of it, so its public methods match. Python only.
+	Class bool
+	// Instance narrows Class to a class: a function of that name is not the
+	// handler, its result is. Python only.
+	Instance bool
 	// Mark is the root kind the handler gets, and the catalog entry that gave it.
 	Mark EntryMark
 }
@@ -63,8 +77,8 @@ type EntryRef struct {
 // gave it first. pythonRoots are the root modules the build's project-local
 // Python modules are keyed under.
 func resolveEntryRefs(graph *CallGraph, pythonRoots []string) {
-	refs := uniqueEntryRefs(graph.entryRefs)
-	graph.entryRefs = nil
+	refs := resolveReceiverRefs(graph, uniqueEntryRefs(graph.entryRefs), pythonRoots)
+	graph.entryRefs, graph.valueOrigins = nil, nil
 	if len(refs) == 0 {
 		return
 	}
@@ -111,6 +125,9 @@ func markExportedMethods(byPackage map[string][]*FunctionDecl, ref *EntryRef) {
 	var inService func(*FunctionDecl) bool
 	if ref.Interface != (FunctionID{}) {
 		inService = serviceMethodFilter(byPackage[ref.Interface.Package], ref.Interface.Type)
+	}
+	if names := interfaceMethodNames(byPackage[ref.EmbeddedInterface.Package], ref.EmbeddedInterface.Type); len(names) > 0 {
+		inService = func(decl *FunctionDecl) bool { return names[decl.ID.Name] }
 	}
 	for _, decl := range byPackage[ref.Function.Package] {
 		if ref.matchesMethod(decl) && (inService == nil || (decl.OwnerType != goOwnerInterface && inService(decl))) {
@@ -160,7 +177,8 @@ func markPythonModuleFunction(byPackage map[string][]*FunctionDecl, ref *EntryRe
 	}
 	for _, pkg := range candidates {
 		for _, decl := range byPackage[pkg] {
-			if decl.ID.Type == "" && decl.ID.Name == ref.Function.Name {
+			if (decl.ID.Type == "" && decl.ID.Name == ref.Function.Name && !ref.Instance) ||
+				(ref.Class && decl.ID.Type == ref.Function.Name && pythonRegisteredMethod(decl.ID.Name, ref.Mark.Framework)) {
 				markEntry(decl, ref.Mark)
 			}
 		}

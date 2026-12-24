@@ -1,0 +1,36 @@
+schema_version: "1"
+language: go
+framework:
+  name: terraform-plugin-framework
+  description: "Terraform provider resources and data sources written with terraform-plugin-framework: the methods Terraform core drives through the resource.Resource, datasource.DataSource and provider.Provider interfaces. Read and Configure are shared by resources, data sources and the provider, so one entry lists the three packages."
+entries:
+  - shape: interface_method
+    from: [context, github.com/hashicorp/terraform-plugin-framework/resource]
+    names: [Create]
+    parameter_types: [Context, CreateRequest, "*CreateResponse"]
+    root_kind: framework_entry
+  - shape: interface_method
+    from: [context, github.com/hashicorp/terraform-plugin-framework/resource, github.com/hashicorp/terraform-plugin-framework/datasource]
+    names: [Read]
+    parameter_types: [Context, ReadRequest, "*ReadResponse"]
+    root_kind: framework_entry
+  - shape: interface_method
+    from: [context, github.com/hashicorp/terraform-plugin-framework/resource]
+    names: [Update]
+    parameter_types: [Context, UpdateRequest, "*UpdateResponse"]
+    root_kind: framework_entry
+  - shape: interface_method
+    from: [context, github.com/hashicorp/terraform-plugin-framework/resource]
+    names: [Delete]
+    parameter_types: [Context, DeleteRequest, "*DeleteResponse"]
+    root_kind: framework_entry
+  - shape: interface_method
+    from: [context, github.com/hashicorp/terraform-plugin-framework/resource]
+    names: [ImportState]
+    parameter_types: [Context, ImportStateRequest, "*ImportStateResponse"]
+    root_kind: framework_entry
+  - shape: interface_method
+    from: [context, github.com/hashicorp/terraform-plugin-framework/resource, github.com/hashicorp/terraform-plugin-framework/datasource, github.com/hashicorp/terraform-plugin-framework/provider]
+    names: [Configure]
+    parameter_types: [Context, ConfigureRequest, "*ConfigureResponse"]
+    root_kind: framework_entry

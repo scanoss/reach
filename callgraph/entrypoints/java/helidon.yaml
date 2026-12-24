@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: helidon
+  description: "Helidon WebServer: the method references its routing is given."
+entries:
+  - shape: registration_call
+    from: [io.helidon.webserver]
+    names: [get, post, put, patch, delete, head, options, any, route, addFilter, error]
+    path: optional
+    root_kind: framework_entry

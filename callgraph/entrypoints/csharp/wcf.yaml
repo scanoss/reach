@@ -1,0 +1,10 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: wcf
+  description: "WCF and CoreWCF: the operations of a service contract ([OperationContract]) and the public methods of a service class ([ServiceBehavior])."
+entries:
+  - shape: decorator
+    from: [System.ServiceModel, CoreWCF]
+    names: [OperationContract, ServiceContract, ServiceBehavior]
+    root_kind: framework_entry

@@ -257,6 +257,10 @@ type FunctionDecl struct {
 	EntryFramework string
 	// EntryHTTP reports that the mark is an HTTP route's (EntryMark.HTTP).
 	EntryHTTP bool
+	// notProgram marks a function named main that starts no program of the
+	// build: in a Go package other than main, or in a Go file built only by
+	// hand (//go:build ignore).
+	notProgram bool
 	// ImplicitCalls are calls the source makes without a call expression: a
 	// JSX element renders its component, a function written inline as an
 	// argument runs when the call it is passed to runs (Node), and a function
@@ -343,6 +347,14 @@ type FunctionDecl struct {
 	// which calls of any arity from its fixed count up may run; its key names
 	// one arity.
 	javaVariadic bool
+	// javaForeignTests marks a Java method whose annotations are named like a
+	// test library's but come from another one (AspectJ's @Before).
+	javaForeignTests bool
+	// csharpOverride marks a C# method declared override.
+	csharpOverride bool
+	// csharpMethodGroups are the methods the body may hand over by name, until
+	// the builder links them.
+	csharpMethodGroups []csharpMethodGroup
 	// localBindings counts how many times the body binds each local name
 	// (see countLocalBindings), for resolveConstructedReceivers.
 	localBindings map[string]int
@@ -617,6 +629,9 @@ type FunctionCall struct {
 	// from a factory, a constructor chain) changes the key, and the builder
 	// moves the call's edge from this key to the new one.
 	pythonUntyped string
+	// javaMethodReference marks a call read from a Java method reference
+	// (this::list), whose callee has no arity: it may be any overload.
+	javaMethodReference bool
 	// nodeModuleValue marks a Node call of an imported module value itself:
 	// a default or namespace import, `const f = require('m')` with `f(..)`, or
 	// `require('m')(..)`. The callee is then m.default whatever the local
@@ -783,6 +798,9 @@ type FileAnalysis struct {
 	// declared in another file, so the builder resolves them once every file
 	// is parsed (resolveEntryRefs).
 	EntryRefs []EntryRef
+	// valueOrigins are what the values the module declares come from, for a
+	// registration in another file (resolveReceiverRefs).
+	valueOrigins map[valueRef]valueOrigin
 	// nodeInstances maps each name a Node module exports an instance under,
 	// or "default", to the class it is an instance of.
 	nodeInstances map[string]FunctionID
@@ -1045,6 +1063,8 @@ type CallGraph struct {
 	// entryRefs collects FileAnalysis.EntryRefs while files are merged;
 	// resolveEntryRefs consumes it.
 	entryRefs []EntryRef
+	// valueOrigins collects FileAnalysis.valueOrigins the same way.
+	valueOrigins map[valueRef]valueOrigin
 	// lateModuleMarks holds the marks resolveEntryRefs found no <module>
 	// declaration for, keyed by the function key: the Node value flow pass
 	// gives a module whose top level only imports its <module> later, and

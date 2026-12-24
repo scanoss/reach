@@ -1,0 +1,14 @@
+schema_version: "1"
+language: rust
+framework:
+  name: embassy
+  description: "Embassy embedded executor: the async function marked #[embassy_executor::main] (the program entry) and the tasks marked #[embassy_executor::task] that the executor polls."
+entries:
+  - shape: decorator
+    from: [embassy_executor]
+    names: [task]
+    root_kind: framework_entry
+  - shape: decorator
+    from: [embassy_executor]
+    names: [main]
+    root_kind: main

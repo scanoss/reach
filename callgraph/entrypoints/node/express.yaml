@@ -2,11 +2,11 @@ schema_version: "1"
 language: node
 framework:
   name: express
-  description: "Express applications and routers: app.get('/x', handler), router.route('/x').post(handler), app.use(middleware)."
+  description: "Express applications and routers: app.get('/x', handler), router.route('/x').post(handler), app.use(middleware), app.param('id', loader), app.engine('html', renderer). (Existing file, param and engine added. Chained verbs after the first, app.route('/x').get(a).post(b), need a parser change.)"
 entries:
   - shape: registration_call
     from: [express]
-    names: [get, post, put, delete, patch, head, options, all]
+    names: [get, post, put, delete, patch, head, options, all, param, engine]
     path: required
     root_kind: framework_entry
   - shape: registration_call

@@ -1,0 +1,10 @@
+schema_version: "1"
+language: rust
+framework:
+  name: juniper
+  description: "juniper resolvers: every method of an impl block marked #[graphql_object], #[graphql_subscription], #[graphql_interface], #[graphql_scalar] or #[graphql_union]."
+entries:
+  - shape: decorator
+    from: [juniper, juniper_codegen]
+    names: [graphql_object, graphql_subscription, graphql_interface, graphql_scalar, graphql_union]
+    root_kind: framework_entry

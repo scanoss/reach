@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: aspectj-advice
+  description: "AspectJ and Spring AOP advice. Before and After share a name with the JUnit test annotations; see the report before relying on them."
+entries:
+  - shape: decorator
+    from: [org.aspectj.lang.annotation]
+    names: [Around, Before, After, AfterReturning, AfterThrowing, Pointcut]
+    root_kind: framework_entry
+    hook: true

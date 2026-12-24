@@ -2,7 +2,7 @@ schema_version: "1"
 language: python
 framework:
   name: djangorestframework
-  description: "Django REST framework function views (@api_view) and the HTTP and action methods of APIView, generic views and viewsets."
+  description: "(Existing file, hook entry added.) Django REST framework function views (@api_view) and the HTTP and action methods of APIView, generic views and viewsets."
 entries:
   - shape: decorator
     from: [rest_framework.decorators]
@@ -10,6 +10,13 @@ entries:
     root_kind: framework_entry
   - shape: supertype
     from: [rest_framework]
+    types: ["*View", "*ViewSet"]
     names: [get, post, put, patch, delete, head, options, dispatch,
             list, retrieve, create, update, partial_update, destroy]
+    root_kind: framework_entry
+  # added: hooks the generic views, serializers, permissions and authenticators call by name.
+  - shape: supertype
+    from: [rest_framework]
+    names: [get_queryset, get_serializer_class, get_serializer, get_serializer_context, get_object, get_permissions, get_authenticators, get_throttles, filter_queryset, paginate_queryset, perform_create, perform_update, perform_destroy, perform_authentication, check_permissions, initial, finalize_response, handle_exception, validate, "validate_*", to_representation, to_internal_value, run_validation, has_permission, has_object_permission, authenticate, authenticate_header, filter_queryset_by_params, get_schema_view]
+    hook: true
     root_kind: framework_entry

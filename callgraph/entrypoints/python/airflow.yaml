@@ -1,0 +1,21 @@
+schema_version: "1"
+language: python
+framework:
+  name: airflow
+  description: "Apache Airflow: @dag, @task and the @task.* variants, task groups, setup and teardown tasks, and the execute, poke and on_kill methods of custom operators and sensors."
+entries:
+  - shape: decorator
+    from: [airflow]
+    names: [dag, task, task_group, setup, teardown, asset, python, virtualenv, external_python, branch, branch_virtualenv, short_circuit, sensor, bash, docker, kubernetes, skip_if, run_if]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [airflow]
+    types: [BaseOperator, BaseSensorOperator, BaseTrigger]
+    names: [execute, poke, pre_execute, post_execute, on_kill, execute_complete, run]
+    root_kind: framework_entry
+  # Callables handed to an operator: PythonOperator(python_callable=extract).
+  - shape: registration_call
+    from: [airflow]
+    names: [PythonOperator, PythonVirtualenvOperator, BranchPythonOperator, ShortCircuitOperator, ExternalPythonOperator, PythonSensor, DAG]
+    path: optional
+    root_kind: framework_entry

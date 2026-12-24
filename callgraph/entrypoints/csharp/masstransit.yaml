@@ -1,0 +1,11 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: masstransit
+  description: "MassTransit: Consume of an IConsumer."
+entries:
+  - shape: supertype
+    from: [MassTransit]
+    types: [IConsumer]
+    names: [Consume]
+    root_kind: framework_entry

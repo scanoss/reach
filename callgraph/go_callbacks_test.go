@@ -210,6 +210,7 @@ func run2()      {}
 func run3()      {}
 func run4()      {}
 func complete()  {}
+func notAHandler() {}
 func ownRun()    {}
 func untouched() {}
 
@@ -219,17 +220,18 @@ func build(c *cobra.Command, h *holder) {
 	c.PreRunE = run2
 	h.cmd.PostRun = run3
 	cmd.Use, cmd.ValidArgsFunction = "x", complete
+	cmd.Annotations = notAHandler
 	o := &own{}
 	o.RunE = ownRun
 	cmd.RunE = func() {}
 }
 `)
-	for _, name := range []string{"run1", "run2", "run3"} {
+	for _, name := range []string{"run1", "run2", "run3", "complete"} {
 		if got := graph.Functions["app."+name].EntryKind; got == "" {
 			t.Errorf("%s is not an entry point, want the cobra handler it is assigned to", name)
 		}
 	}
-	for _, name := range []string{"run4", "complete", "ownRun", "untouched"} {
+	for _, name := range []string{"run4", "notAHandler", "ownRun", "untouched"} {
 		if got := graph.Functions["app."+name].EntryKind; got != "" {
 			t.Errorf("%s is an entry point (%q), want none", name, got)
 		}

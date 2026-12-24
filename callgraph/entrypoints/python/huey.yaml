@@ -1,0 +1,10 @@
+schema_version: "1"
+language: python
+framework:
+  name: huey
+  description: "Huey tasks: @huey.task(), @huey.periodic_task(crontab(...)), @huey.db_task(), @huey.lock_task."
+entries:
+  - shape: decorator
+    from: [huey]
+    names: [task, periodic_task, db_task, db_periodic_task, on_startup, on_shutdown, pre_execute, post_execute, signal]
+    root_kind: framework_entry

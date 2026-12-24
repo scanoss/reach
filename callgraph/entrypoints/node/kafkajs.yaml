@@ -1,0 +1,11 @@
+schema_version: "1"
+language: node
+framework:
+  name: kafkajs
+  description: Message handlers of a kafkajs consumer.
+entries:
+  - shape: registration_call
+    from: ["kafkajs", "@confluentinc/kafka-javascript"]
+    names: [run, on]
+    path: optional
+    root_kind: framework_entry

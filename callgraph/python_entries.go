@@ -38,6 +38,13 @@ type pythonEntryScope struct {
 	// app = Flask(__name__) binds app to flask.Flask, and a function a click
 	// decorator makes, def cli() under @click.group(), binds cli to click.
 	origins map[string]string
+	// locals is origins for the names bound inside functions and blocks.
+	locals map[string]string
+	// receivers holds, by the line of the def, a decorator on a value of
+	// another module (from shop import app; @app.route("/")).
+	receivers map[int]EntryRef
+	// djangoMiddleware holds the classes built with get_response.
+	djangoMiddleware map[string]bool
 	// bases maps a class the file declares to its bases as written.
 	bases map[string][]string
 	// prefixes maps a module-level router to the literal prefix it was built with:
@@ -52,7 +59,7 @@ type pythonEntryScope struct {
 // manifest. Views a URL pattern names by reference may live in another
 // module, so they become EntryRefs.
 func applyPythonEntryRules(root *sitter.Node, src []byte, filePath, packagePath string, analysis *FileAnalysis) {
-	scope := &pythonEntryScope{analysis: analysis, origins: make(map[string]string), bases: make(map[string][]string), prefixes: make(map[string]string)}
+	scope := &pythonEntryScope{analysis: analysis, origins: make(map[string]string), bases: make(map[string][]string), prefixes: make(map[string]string), locals: make(map[string]string), receivers: make(map[int]EntryRef)}
 	for i := range analysis.Functions {
 		if decl := &analysis.Functions[i]; decl.ID.Type != "" && decl.FilePath == filePath {
 			scope.bases[decl.ID.Type] = decl.OwnerBases
@@ -60,9 +67,12 @@ func applyPythonEntryRules(root *sitter.Node, src []byte, filePath, packagePath 
 	}
 	marks := make(map[int]EntryMark)
 	scope.bindModuleNames(root, src)
+	scope.bindLocalNames(root, src)
+	scope.findDjangoMiddleware()
 	scope.decoratedEntries(root, src, marks)
 	module := pythonModuleDottedPath(filePath, packagePath)
 	runsAsMain := pythonHasMainGuard(root, src)
+	isScript := pythonRunsAsScript(filePath, src)
 	// A directory-restricted entry reads the file's place inside the scanned
 	// tree, which the package path spells; the absolute path would also match
 	// a directory above the scan root.
@@ -74,7 +84,7 @@ func applyPythonEntryRules(root *sitter.Node, src []byte, filePath, packagePath 
 			continue
 		}
 		switch {
-		case (decl.ID.Name == moduleInitMethodName || decl.ID.Name == pythonMainName) && runsAsMain:
+		case (decl.ID.Name == moduleInitMethodName && (runsAsMain || isScript)) || (decl.ID.Name == pythonMainName && runsAsMain):
 			markEntry(decl, EntryMark{Kind: RootKindMain})
 		case marks[decl.StartLine].Kind != "":
 			markEntry(decl, marks[decl.StartLine])
@@ -82,6 +92,7 @@ func applyPythonEntryRules(root *sitter.Node, src []byte, filePath, packagePath 
 			if mark, ok := scope.supertypeEntryMark(decl.ID.Type, decl.ID.Name, treePath, map[string]bool{}); ok {
 				markEntry(decl, mark)
 			}
+		case scope.receivers[decl.StartLine].Receiver != (receiverRef{}):
 		default:
 			if mark, ok := scope.fileConventionMark(decl.ID.Name, treePath); ok {
 				markEntry(decl, mark)
@@ -89,9 +100,17 @@ func applyPythonEntryRules(root *sitter.Node, src []byte, filePath, packagePath 
 				markEntry(decl, mark)
 			}
 		}
+		if ref := scope.receivers[decl.StartLine]; ref.Receiver != (receiverRef{}) && decl.EntryKind == "" && !implicitRoot(decl) {
+			ref.Function = decl.ID
+			analysis.EntryRefs = append(analysis.EntryRefs, ref)
+		} else if mark, ok := scope.pythonProtocolMark(decl); ok {
+			markEntry(decl, mark)
+		}
 	}
 	analysis.EntryRefs = append(analysis.EntryRefs, scope.registeredViews(root, src, module)...)
+	analysis.EntryRefs = append(analysis.EntryRefs, scope.errorHandlerRefs(root, src, module)...)
 	analysis.EntryRefs = append(analysis.EntryRefs, pythonConsoleScriptRefs(filePath)...)
+	analysis.valueOrigins = scope.exportedValues(module, filepath.Base(filePath) == pythonInitPyFileName)
 }
 
 // fileConventionMark returns the mark of a module-level function a tool
@@ -135,8 +154,8 @@ func (s *pythonEntryScope) importsAny(modules []string) bool {
 func pythonConsoleScriptRefs(filePath string) []EntryRef {
 	var refs []EntryRef
 	for module, functions := range pythonConsoleScripts(filePath) {
-		for function := range functions {
-			refs = append(refs, EntryRef{Function: FunctionID{Package: module, Name: function}, Module: true, Mark: EntryMark{Kind: RootKindMain}})
+		for function, kind := range functions {
+			refs = append(refs, EntryRef{Function: FunctionID{Package: module, Name: function}, Module: true, Mark: EntryMark{Kind: kind}})
 		}
 	}
 	return refs
@@ -152,7 +171,10 @@ func (s *pythonEntryScope) nameOrigin(name string) string {
 		}
 		return module
 	}
-	return s.origins[name]
+	if origin, ok := s.origins[name]; ok {
+		return origin
+	}
+	return s.locals[name]
 }
 
 // exprOrigin returns the module an expression's value comes from: a name, an
@@ -293,7 +315,7 @@ func (s *pythonEntryScope) bindDecoratedFunction(decorated *sitter.Node, src []b
 		return
 	}
 	name := definition.ChildByFieldName("name")
-	if module, _, ok := s.decoratorEntry(decorated, src); ok && name != nil {
+	if module, _, _ := s.decoratorEntry(decorated, src); module != "" && name != nil {
 		s.origins[name.Content(src)] = module
 	}
 }
@@ -329,6 +351,14 @@ func (s *pythonEntryScope) decoratorEntry(decorated *sitter.Node, src []byte) (s
 			mark.Route = s.withPrefix(decorator.NamedChild(0), src, pythonDecoratorRoute(decorator.NamedChild(0), name, src))
 			mark.HTTP = isHTTPRoute(name)
 			return module, mark, true
+		}
+		if receiver, ok := pythonReceiver(module, name, entrypoints.ShapeDecorator, false); ok {
+			definition := decorated.ChildByFieldName("definition")
+			s.receivers[int(definition.StartPoint().Row)+1] = EntryRef{Receiver: receiver, Mark: EntryMark{
+				Route: s.withPrefix(decorator.NamedChild(0), src, pythonDecoratorRoute(decorator.NamedChild(0), name, src)),
+				HTTP:  isHTTPRoute(name),
+			}}
+			return module, EntryMark{}, false
 		}
 	}
 	return "", EntryMark{}, false
@@ -450,19 +480,11 @@ func splitPythonMainGuard(root *sitter.Node, src []byte, module *FunctionDecl) *
 	return main
 }
 
-// pythonHandlerKeywords are the keyword arguments through which a
-// registration call takes its handler: Flask's add_url_rule(rule,
-// view_func=f), FastAPI's add_api_route(path, endpoint=f), Starlette's
-// Router.add_route(path, endpoint=f), and the Starlette (and FastAPI)
-// application's add_route(path, route=f). Flask's endpoint= is a string,
-// which names no function, so it never becomes a reference.
-var pythonHandlerKeywords = map[string]bool{"view_func": true, "endpoint": true, "route": true}
-
 // registeredViews returns the views a catalog registration call names by
 // reference, as Django's path("x/", views.index) or path("x/", index), or
 // Flask's app.add_url_rule("/x", view_func=index). The call must come from
 // the framework (from django.urls import path, app = Flask(__name__)), and
-// its first argument must be the pattern.
+// its first argument must be the pattern when the entry requires one.
 func (s *pythonEntryScope) registeredViews(root *sitter.Node, src []byte, module string) []EntryRef {
 	catalog := entryCatalog()
 	var refs []EntryRef
@@ -481,7 +503,7 @@ func (s *pythonEntryScope) registeredViews(root *sitter.Node, src []byte, module
 
 func (s *pythonEntryScope) registrationRefs(catalog *entrypoints.Catalog, call *sitter.Node, src []byte, module string) []EntryRef {
 	args := call.ChildByFieldName("arguments")
-	if args == nil || args.NamedChildCount() < 2 {
+	if args == nil || args.NamedChildCount() == 0 {
 		return nil
 	}
 	function := call.ChildByFieldName("function")
@@ -491,25 +513,23 @@ func (s *pythonEntryScope) registrationRefs(catalog *entrypoints.Catalog, call *
 		// app.router.add_get("/", index) on an app passed in as a parameter.
 		entry, ok = catalog.MatchAnyReceiver(entryLanguagePython, entrypoints.ShapeRegistrationCall, name)
 	}
-	if !ok || (entry.Path == entrypoints.PathRequired && args.NamedChild(0).Type() != nodeStringNode) {
+	hasPath := args.NamedChild(0).Type() == nodeStringNode
+	var receiver receiverRef
+	mark := catalogEntryMark(&entry)
+	if !ok {
+		if receiver, ok = pythonReceiver(callee, name, entrypoints.ShapeRegistrationCall, hasPath); !ok {
+			return nil
+		}
+		mark = EntryMark{}
+	} else if entry.Path == entrypoints.PathRequired && !hasPath {
 		return nil
 	}
+	mark.Route = s.withPrefix(function, src, pythonCallRoute(args, name, src))
+	mark.HTTP = isHTTPRoute(name)
 	var refs []EntryRef
-	for i := 1; i < int(args.NamedChildCount()); i++ {
-		arg := args.NamedChild(i)
-		if arg.Type() == pythonKeywordArgument {
-			keyword := arg.ChildByFieldName("name")
-			if keyword == nil || !pythonHandlerKeywords[keyword.Content(src)] {
-				continue
-			}
-			if arg = arg.ChildByFieldName("value"); arg == nil {
-				continue
-			}
-		}
-		if ref, found := s.viewReference(arg, src, module); found {
-			ref.Mark = catalogEntryMark(&entry)
-			ref.Mark.Route = s.withPrefix(function, src, pythonCallRoute(args, name, src))
-			ref.Mark.HTTP = isHTTPRoute(name)
+	for i := 0; i < int(args.NamedChildCount()); i++ {
+		for _, ref := range s.handlerRefs(args.NamedChild(i), src, module, 0) {
+			ref.Mark, ref.Receiver = mark, receiver
 			refs = append(refs, ref)
 		}
 	}
@@ -519,6 +539,9 @@ func (s *pythonEntryScope) registrationRefs(catalog *entrypoints.Catalog, call *
 // viewReference names the function an argument refers to: a name of the
 // module or one it imports, or an attribute of an imported module.
 func (s *pythonEntryScope) viewReference(view *sitter.Node, src []byte, module string) (EntryRef, bool) {
+	if view == nil {
+		return EntryRef{}, false
+	}
 	analysis := s.analysis
 	ref := EntryRef{Module: true}
 	switch view.Type() {
@@ -540,7 +563,7 @@ func (s *pythonEntryScope) viewReference(view *sitter.Node, src []byte, module s
 		}
 		if analysis.FromImports[object.Content(src)] {
 			// from . import views: the module is a member of the package.
-			imported += "." + pythonImportedName(analysis, object.Content(src))
+			imported = imported + "." + pythonImportedName(analysis, object.Content(src))
 		}
 		ref.Function = FunctionID{Package: imported, Name: attribute.Content(src)}
 	default:
@@ -549,13 +572,25 @@ func (s *pythonEntryScope) viewReference(view *sitter.Node, src []byte, module s
 	return ref, true
 }
 
+// pythonManifest is what the nearest project manifest says about entry
+// points.
+type pythonManifest struct {
+	// scripts maps a module to the functions the manifest names in it:
+	// RootKindMain for a console or GUI script, RootKindFrameworkEntry for
+	// any other entry-point group, which another program loads.
+	scripts map[string]map[string]RootKind
+	// packaged says the project is built into a package others install: a
+	// pyproject.toml with a [build-system], or a setup.py or setup.cfg.
+	packaged bool
+}
+
 // pythonConsoleScripts maps each module the nearest project manifest names
-// as a console or GUI script to the functions it names: [project.scripts],
-// [project.gui-scripts] and [tool.poetry.scripts] in pyproject.toml,
-// console_scripts in setup.cfg, and "name = module:function" strings in
-// setup.py.
-func pythonConsoleScripts(filePath string) map[string]map[string]bool {
-	return nearestPythonManifest(filepath.Dir(filePath))
+// in an entry point to the functions it names: [project.scripts],
+// [project.gui-scripts], [project.entry-points.*], [tool.poetry.scripts] and
+// [tool.poetry.plugins.*] in pyproject.toml, [options.entry_points] in
+// setup.cfg, and "name = module:function" strings in setup.py.
+func pythonConsoleScripts(filePath string) map[string]map[string]RootKind {
+	return nearestPythonManifest(filepath.Dir(filePath)).scripts
 }
 
 var (
@@ -565,32 +600,37 @@ var (
 	pythonScriptEntry = regexp.MustCompile(`^\s*["']?[\w.-]+["']?\s*=\s*["']?([\w.]+)\s*:\s*(\w+)`)
 	// pythonSetupPyEntry matches a "name = module:function" string literal.
 	pythonSetupPyEntry = regexp.MustCompile(`["']\s*[\w.-]+\s*=\s*([\w.]+)\s*:\s*(\w+)`)
+	// pythonEntryGroup matches the header of a pyproject.toml entry-point
+	// group, without spaces.
+	pythonEntryGroup = regexp.MustCompile(`^\[(?:project\.entry-points|tool\.poetry\.plugins)\.["']?([^"'\]]+)["']?\]`)
+	// pythonSetupGroup matches the line that opens a group in setup.cfg.
+	pythonSetupGroup = regexp.MustCompile(`^([\w.-]+)\s*=\s*$`)
 )
 
-func nearestPythonManifest(dir string) map[string]map[string]bool {
+func nearestPythonManifest(dir string) pythonManifest {
 	if cached, ok := pythonManifests.Load(dir); ok {
-		if scripts, typed := cached.(map[string]map[string]bool); typed {
-			return scripts
-		}
-		return nil
+		manifest, _ := cached.(pythonManifest)
+		return manifest
 	}
-	scripts, found := readPythonManifests(dir)
+	manifest, found := readPythonManifests(dir)
 	if !found {
 		if parent := filepath.Dir(dir); parent != dir {
-			scripts = nearestPythonManifest(parent)
+			manifest = nearestPythonManifest(parent)
 		}
 	}
-	pythonManifests.Store(dir, scripts)
-	return scripts
+	pythonManifests.Store(dir, manifest)
+	return manifest
 }
 
-func readPythonManifests(dir string) (map[string]map[string]bool, bool) {
-	scripts := make(map[string]map[string]bool)
-	add := func(module, function string) {
-		if scripts[module] == nil {
-			scripts[module] = make(map[string]bool)
+func readPythonManifests(dir string) (pythonManifest, bool) {
+	manifest := pythonManifest{scripts: make(map[string]map[string]RootKind)}
+	add := func(module, function string, kind RootKind) {
+		if manifest.scripts[module] == nil {
+			manifest.scripts[module] = make(map[string]RootKind)
 		}
-		scripts[module][function] = true
+		if manifest.scripts[module][function] != RootKindMain {
+			manifest.scripts[module][function] = kind
+		}
 	}
 	found := false
 	for _, name := range []string{"pyproject.toml", "setup.cfg"} {
@@ -599,36 +639,53 @@ func readPythonManifests(dir string) (map[string]map[string]bool, bool) {
 			continue
 		}
 		found = true
-		inScripts := false
+		manifest.packaged = manifest.packaged || name == "setup.cfg"
+		var kind RootKind
 		for _, line := range strings.Split(string(data), "\n") {
 			trimmed := strings.TrimSpace(line)
 			if strings.HasPrefix(trimmed, "[") {
-				inScripts = pythonScriptSection(trimmed)
+				kind = pythonScriptSection(trimmed)
+				manifest.packaged = manifest.packaged || strings.HasPrefix(trimmed, "[build-system]")
 				continue
 			}
-			if !inScripts {
+			if kind == "" {
+				continue
+			}
+			if group := pythonSetupGroup.FindStringSubmatch(trimmed); group != nil {
+				kind = pythonGroupKind(group[1])
 				continue
 			}
 			if m := pythonScriptEntry.FindStringSubmatch(strings.TrimPrefix(trimmed, "console_scripts =")); m != nil {
-				add(m[1], m[2])
+				add(m[1], m[2], kind)
 			}
 		}
 	}
 	if data, err := os.ReadFile(filepath.Join(dir, "setup.py")); err == nil {
-		found = true
+		found, manifest.packaged = true, true
 		for _, m := range pythonSetupPyEntry.FindAllStringSubmatch(string(data), -1) {
-			add(m[1], m[2])
+			add(m[1], m[2], RootKindMain)
 		}
 	}
-	return scripts, found
+	return manifest, found
 }
 
-func pythonScriptSection(header string) bool {
-	switch strings.ReplaceAll(header, " ", "") {
-	case "[project.scripts]", "[project.gui-scripts]", "[tool.poetry.scripts]",
-		`[project.entry-points."console_scripts"]`, "[project.entry-points.console_scripts]",
-		"[options.entry_points]":
-		return true
+// pythonScriptSection returns the kind of the functions a manifest section
+// names, "" for a section that names none.
+func pythonScriptSection(header string) RootKind {
+	header = strings.ReplaceAll(header, " ", "")
+	switch header {
+	case "[project.scripts]", "[project.gui-scripts]", "[tool.poetry.scripts]", "[options.entry_points]":
+		return RootKindMain
 	}
-	return false
+	if group := pythonEntryGroup.FindStringSubmatch(header); group != nil {
+		return pythonGroupKind(group[1])
+	}
+	return ""
+}
+
+func pythonGroupKind(group string) RootKind {
+	if group == "console_scripts" || group == "gui_scripts" {
+		return RootKindMain
+	}
+	return RootKindFrameworkEntry
 }

@@ -1,0 +1,11 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: akka-net
+  description: "Akka.NET: the method groups an actor receives messages with, and the overrides of an actor."
+entries:
+  - shape: registration_call
+    from: [Akka.Actor]
+    names: [Receive, ReceiveAsync, ReceiveAny, ReceiveAnyAsync]
+    path: optional
+    root_kind: framework_entry

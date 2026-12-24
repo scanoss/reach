@@ -1,0 +1,11 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: hosting-lifecycle
+  description: "Generic host: the extra callbacks of an IHostedLifecycleService."
+entries:
+  - shape: supertype
+    from: [Microsoft.Extensions.Hosting]
+    types: [IHostedLifecycleService]
+    names: [StartingAsync, StartedAsync, StoppingAsync, StoppedAsync]
+    root_kind: framework_entry

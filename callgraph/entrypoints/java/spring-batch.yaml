@@ -1,0 +1,15 @@
+schema_version: "1"
+language: java
+framework:
+  name: spring-batch
+  description: "Spring Batch: execute of a Tasklet and step or job listener annotations."
+entries:
+  - shape: supertype
+    from: [org.springframework.batch.core.step.tasklet]
+    types: [Tasklet]
+    names: [execute]
+    root_kind: framework_entry
+  - shape: decorator
+    from: [org.springframework.batch.core.annotation]
+    names: [BeforeStep, AfterStep]
+    root_kind: framework_entry

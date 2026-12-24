@@ -1,0 +1,15 @@
+schema_version: "1"
+language: rust
+framework:
+  name: salvo
+  description: "salvo handlers marked #[handler], and functions passed to a Router's get, post, put, delete, patch, head, options, goal or hoop."
+entries:
+  - shape: decorator
+    from: [salvo, salvo_core, salvo_macros]
+    names: [handler]
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [salvo]
+    names: [get, post, put, delete, patch, head, options, goal, hoop]
+    path: optional
+    root_kind: framework_entry
