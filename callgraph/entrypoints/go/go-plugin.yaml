@@ -1,0 +1,16 @@
+schema_version: "1"
+language: go
+framework:
+  name: go-plugin
+  description: "hashicorp/go-plugin plugin servers: the Server and GRPCServer methods of a plugin.Plugin / plugin.GRPCPlugin, which plugin.Serve calls."
+entries:
+  - shape: interface_method
+    from: [github.com/hashicorp/go-plugin]
+    names: [Server]
+    parameter_types: ["*MuxBroker"]
+    root_kind: framework_entry
+  - shape: interface_method
+    from: [github.com/hashicorp/go-plugin, google.golang.org/grpc]
+    names: [GRPCServer]
+    parameter_types: ["*GRPCBroker", "*Server"]
+    root_kind: framework_entry

@@ -1,0 +1,11 @@
+schema_version: "1"
+language: go
+framework:
+  name: functions-framework
+  description: "Google Cloud Functions and Cloud Run functions written with the Go Functions Framework: the function registered with functions.HTTP, functions.CloudEvent or functions.Typed."
+entries:
+  - shape: registration_call
+    from: [github.com/GoogleCloudPlatform/functions-framework-go/functions]
+    names: [HTTP, CloudEvent, Typed]
+    path: required
+    root_kind: framework_entry

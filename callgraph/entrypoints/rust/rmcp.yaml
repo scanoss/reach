@@ -1,0 +1,10 @@
+schema_version: "1"
+language: rust
+framework:
+  name: rmcp
+  description: "Rust MCP servers built with the official rmcp SDK: tools and prompts marked #[tool] and #[prompt], and the impl ServerHandler block marked #[tool_handler] or #[prompt_handler], whose methods the transport calls."
+entries:
+  - shape: decorator
+    from: [rmcp]
+    names: [tool, prompt, tool_handler, prompt_handler]
+    root_kind: framework_entry

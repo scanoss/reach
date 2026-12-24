@@ -1,0 +1,14 @@
+schema_version: "1"
+language: rust
+framework:
+  name: cortex-m-rt
+  description: "cortex-m-rt: the program entry marked #[entry], and the exception and interrupt handlers marked #[exception] and #[interrupt], which the hardware vectors call."
+entries:
+  - shape: decorator
+    from: [cortex_m_rt]
+    names: [entry]
+    root_kind: main
+  - shape: decorator
+    from: [cortex_m_rt, cortex_m_rt_macros]
+    names: [exception, interrupt, pre_init]
+    root_kind: framework_entry

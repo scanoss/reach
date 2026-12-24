@@ -1,0 +1,16 @@
+schema_version: "1"
+language: go
+framework:
+  name: cron
+  description: "In-process schedulers: robfig/cron AddFunc(spec, fn), and gocron's Do(fn, args...) (v1) and NewTask(fn, args...) (v2)."
+entries:
+  - shape: registration_call
+    from: [github.com/robfig/cron]
+    names: [AddFunc]
+    path: required
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [github.com/go-co-op/gocron]
+    names: [Do, DoWithJobDetails, NewTask]
+    path: optional
+    root_kind: framework_entry

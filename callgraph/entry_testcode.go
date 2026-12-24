@@ -28,7 +28,7 @@ func isTestDeclaration(decl *FunctionDecl) bool {
 			return true
 		}
 	}
-	return isTestSourcePath(decl.FilePath)
+	return nativeFuzzEntries[decl.ID.Name] || isTestSourcePath(decl.FilePath)
 }
 
 // isTestSourcePath follows the built-in test exclusions (skip.

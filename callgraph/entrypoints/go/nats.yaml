@@ -1,0 +1,16 @@
+schema_version: "1"
+language: go
+framework:
+  name: nats
+  description: "NATS subscriptions: the function passed to Subscribe, QueueSubscribe (nats.go), and the message handler passed to Consume of a JetStream consumer."
+entries:
+  - shape: registration_call
+    from: [github.com/nats-io/nats.go]
+    names: [Subscribe, QueueSubscribe]
+    path: required
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [github.com/nats-io/nats.go]
+    names: [Consume]
+    path: optional
+    root_kind: framework_entry

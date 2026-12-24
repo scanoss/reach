@@ -53,7 +53,14 @@ import (
 //     handler a deployment file names) has no call edge, and a decorator or
 //     an attribute macro registers its function with something that calls
 //     it. Either keeps it a root. When its source cannot be read, it stays
-//     one.
+//     one;
+//   - it is not part of a C or C++ library's public API: no header in an
+//     include directory names it, and its definition carries no export marker
+//     (entry_native.go).
+//
+// An entry point of a sample, a benchmark, a fuzz target or a build script
+// (sampleProgram) does not establish its module: the product next to it may
+// be a library.
 //
 // A module's manifest is looked for no higher than the scanned project's
 // root (SetProjectRoot), so a manifest in an enclosing directory never
@@ -171,13 +178,17 @@ func (t *Tracer) buildRootScope(userPackages map[string]bool) *rootScope {
 // mentions and that carries no decorator. A candidate whose file cannot be
 // read is never recorded.
 func (t *Tracer) markDead(scope *rootScope, candidates map[string][]*FunctionDecl, declared map[string]int, userPackages map[string]bool) {
-	names := map[string]bool{}
+	names, nativeNames := map[string]bool{}, map[string]bool{}
 	for _, decls := range candidates {
 		for _, decl := range decls {
 			names[BaseFunctionName(decl.ID.Name)] = true
+			if isNativeSource(decl.FilePath) && decl.ID.Linkage != LinkageInternal {
+				nativeNames[decl.ID.Name] = true
+			}
 		}
 	}
 	mentions, readable := t.countMentions(names, userPackages, scope.entryModuleDirs())
+	public := nativePublicNames(nativeNames, t.moduleSearchRoot(userPackages))
 	for file, decls := range candidates {
 		lines, ok := readable[file]
 		if !ok {
@@ -186,6 +197,9 @@ func (t *Tracer) markDead(scope *rootScope, candidates map[string][]*FunctionDec
 		for _, decl := range decls {
 			name := BaseFunctionName(decl.ID.Name)
 			if !isTestDeclaration(decl) && (mentions[name] > declared[name] || decorated(lines, decl.StartLine) || nodeValueFunction(lines, decl)) {
+				continue
+			}
+			if nativeNames[name] && !isTestDeclaration(decl) && (public[name] || nativeExportedByDefinition(lines, decl)) {
 				continue
 			}
 			scope.dead[decl.ID.String()] = true
@@ -237,7 +251,7 @@ func establishesEntry(decl *FunctionDecl, mark EntryMark, root string) bool {
 	if implicitRoot(decl) && decl.ID.Name != moduleInitMethodName {
 		return false
 	}
-	if goTestdata(decl.FilePath, root) {
+	if goTestdata(decl.FilePath, root) || sampleProgram(decl.FilePath, root) {
 		return false
 	}
 	switch mark.Kind {
@@ -258,15 +272,7 @@ func establishesEntry(decl *FunctionDecl, mark EntryMark, root string) bool {
 // program. Only directories inside root count: a project checked out under
 // some testdata directory is still a program.
 func goTestdata(path, root string) bool {
-	if !strings.HasSuffix(path, ".go") {
-		return false
-	}
-	if root != "" {
-		if rel, err := filepath.Rel(root, absPath(path)); err == nil && !strings.HasPrefix(rel, "..") {
-			path = rel
-		}
-	}
-	return strings.Contains("/"+filepath.ToSlash(path), "/testdata/")
+	return strings.HasSuffix(path, ".go") && inDirectory(relativeTo(root, path), "testdata")
 }
 
 // implicitRoot reports a declaration the runtime runs without a call: the

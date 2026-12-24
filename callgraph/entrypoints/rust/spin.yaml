@@ -1,0 +1,10 @@
+schema_version: "1"
+language: rust
+framework:
+  name: spin
+  description: "Spin (Fermyon) HTTP components: the function marked #[http_component], which the Spin runtime calls for each request."
+entries:
+  - shape: decorator
+    from: [spin_sdk]
+    names: [http_component]
+    root_kind: framework_entry

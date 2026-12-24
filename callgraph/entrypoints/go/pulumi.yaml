@@ -1,0 +1,11 @@
+schema_version: "1"
+language: go
+framework:
+  name: pulumi
+  description: "Pulumi programs: the function passed to pulumi.Run, which the Pulumi engine runs."
+entries:
+  - shape: registration_call
+    from: [github.com/pulumi/pulumi/sdk/go/pulumi, github.com/pulumi/pulumi/sdk/v2/go/pulumi, github.com/pulumi/pulumi/sdk/v3/go/pulumi]
+    names: [Run]
+    path: optional
+    root_kind: framework_entry

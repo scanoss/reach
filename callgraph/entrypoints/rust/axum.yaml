@@ -2,10 +2,19 @@ schema_version: "1"
 language: rust
 framework:
   name: axum
-  description: "axum 0.8 method routers: a handler passed to axum::routing's get(h), post(h), any(h), on(filter, h), chained on a method router (get(a).post(b)), or to Router::fallback(h)."
+  description: "axum 0.8 method routers: a handler passed to axum::routing's get(h), post(h), any(h), on(filter, h), chained on a method router (get(a).post(b)), or to Router::fallback(h); the functions given to axum::middleware (from_fn, from_fn_with_state, map_request, map_response); and a handler marked #[debug_handler]."
 entries:
   - shape: registration_call
     from: [axum]
     names: [get, post, put, delete, patch, head, options, trace, connect, any, on, fallback]
     path: optional
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [axum]
+    names: [from_fn, from_fn_with_state, map_request, map_request_with_state, map_response, map_response_with_state]
+    path: optional
+    root_kind: framework_entry
+  - shape: decorator
+    from: [axum, axum_macros]
+    names: [debug_handler]
     root_kind: framework_entry

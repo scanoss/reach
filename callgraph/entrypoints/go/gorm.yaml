@@ -1,0 +1,12 @@
+schema_version: "1"
+language: go
+framework:
+  name: gorm
+  description: "GORM model hooks: BeforeCreate, AfterCreate, BeforeUpdate, AfterUpdate, BeforeSave, AfterSave, BeforeDelete, AfterDelete and AfterFind methods that take the *gorm.DB transaction, which GORM calls around each operation."
+entries:
+  - shape: interface_method
+    from: [gorm.io/gorm, github.com/jinzhu/gorm]
+    names: [BeforeCreate, AfterCreate, BeforeUpdate, AfterUpdate, BeforeSave, AfterSave, BeforeDelete, AfterDelete, AfterFind]
+    parameter_types: ["*DB"]
+    hook: true
+    root_kind: framework_entry

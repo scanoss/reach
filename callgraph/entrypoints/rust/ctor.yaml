@@ -1,0 +1,11 @@
+schema_version: "1"
+language: rust
+framework:
+  name: ctor
+  description: "ctor crate: a function marked #[ctor] runs before main and one marked #[dtor] at exit. A library has them too, so they are hooks."
+entries:
+  - shape: decorator
+    from: [ctor]
+    names: [ctor, dtor]
+    hook: true
+    root_kind: framework_entry

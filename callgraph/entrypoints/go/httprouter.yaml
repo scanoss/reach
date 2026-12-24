@@ -1,0 +1,16 @@
+schema_version: "1"
+language: go
+framework:
+  name: httprouter
+  description: "julienschmidt/httprouter: router.GET(\"/x\", h), router.Handle, router.Handler(method, path, http.Handler), router.HandlerFunc."
+entries:
+  - shape: registration_call
+    from: [github.com/julienschmidt/httprouter]
+    names: [GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS, Handle, Handler, HandlerFunc]
+    path: required
+    root_kind: framework_entry
+  - shape: handler_field
+    from: [github.com/julienschmidt/httprouter]
+    types: [Router]
+    names: [NotFound, MethodNotAllowed, PanicHandler]
+    root_kind: framework_entry

@@ -3,7 +3,10 @@
 
 package callgraph
 
-import "strings"
+import (
+	"path/filepath"
+	"strings"
+)
 
 // RootKind says what the first frame of a call chain is: why the walk back
 // from the crypto stopped there.
@@ -59,6 +62,9 @@ func (t *Tracer) entryMark(decl *FunctionDecl, isUserType func(string) bool) (En
 	if isMainFunction(decl) {
 		return EntryMark{Kind: RootKindMain}, true
 	}
+	if mark, ok := nativeEntryMark(decl); ok {
+		return mark, true
+	}
 	if isCSharpDeclaration(decl) {
 		return t.csharpSupertypeEntryMark(decl, isUserType)
 	}
@@ -67,6 +73,9 @@ func (t *Tracer) entryMark(decl *FunctionDecl, isUserType func(string) bool) (En
 
 func isMainFunction(decl *FunctionDecl) bool {
 	if BaseFunctionName(decl.ID.Name) != "main" {
+		return false
+	}
+	if decl.notProgram || strings.EqualFold(filepath.Base(decl.FilePath), "lib.rs") {
 		return false
 	}
 	if decl.ID.Type == "" {

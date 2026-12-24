@@ -1,0 +1,21 @@
+schema_version: "1"
+language: go
+framework:
+  name: asynq
+  description: "asynq task handlers: the ProcessTask method of a Handler, and the functions passed to ServeMux.HandleFunc / Handle."
+entries:
+  - shape: interface_method
+    from: [context, github.com/hibiken/asynq]
+    names: [ProcessTask]
+    parameter_types: [Context, "*Task"]
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [github.com/hibiken/asynq]
+    names: [HandleFunc, Handle]
+    path: required
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [github.com/hibiken/asynq]
+    names: [Use, HandlerFunc]
+    path: optional
+    root_kind: framework_entry

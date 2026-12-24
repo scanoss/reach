@@ -1,0 +1,36 @@
+schema_version: "1"
+language: go
+framework:
+  name: nethttp-callbacks
+  description: "Callbacks of net/http, net/http/httputil and crypto/tls configuration structs: the functions the standard library calls while a server, transport, proxy or TLS handshake runs (http.Server ConnState, httputil.ReverseProxy Director, tls.Config VerifyPeerCertificate). Libraries declare such callbacks too, so they are hooks."
+entries:
+  - shape: handler_field
+    from: [net/http]
+    types: [Server]
+    names: [ConnState, BaseContext, ConnContext, TLSNextProto]
+    hook: true
+    root_kind: framework_entry
+  - shape: handler_field
+    from: [net/http]
+    types: [Transport]
+    names: [Proxy, DialContext, Dial, DialTLS, DialTLSContext, OnProxyConnectResponse, GetProxyConnectHeader]
+    hook: true
+    root_kind: framework_entry
+  - shape: handler_field
+    from: [net/http]
+    types: [Client]
+    names: [CheckRedirect]
+    hook: true
+    root_kind: framework_entry
+  - shape: handler_field
+    from: [net/http/httputil]
+    types: [ReverseProxy]
+    names: [Director, Rewrite, ModifyResponse, ErrorHandler]
+    hook: true
+    root_kind: framework_entry
+  - shape: handler_field
+    from: [crypto/tls]
+    types: [Config]
+    names: [GetCertificate, GetClientCertificate, GetConfigForClient, VerifyPeerCertificate, VerifyConnection, GetEncryptedClientHelloKeys]
+    hook: true
+    root_kind: framework_entry

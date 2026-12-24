@@ -1,0 +1,10 @@
+schema_version: "1"
+language: rust
+framework:
+  name: shuttle
+  description: "Shuttle services: the function marked #[shuttle_runtime::main] builds the service and is the program entry, whatever its name."
+entries:
+  - shape: decorator
+    from: [shuttle_runtime]
+    names: [main]
+    root_kind: main

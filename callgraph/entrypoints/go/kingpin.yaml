@@ -1,0 +1,11 @@
+schema_version: "1"
+language: go
+framework:
+  name: kingpin
+  description: "kingpin command-line applications: the function passed to Action or PreAction on an application, command or flag (kingpin v2 at gopkg.in/alecthomas/kingpin.v2 and github.com/alecthomas/kingpin/v2)."
+entries:
+  - shape: registration_call
+    from: [gopkg.in/alecthomas/kingpin.v2, gopkg.in/alecthomas/kingpin.v3-unstable, github.com/alecthomas/kingpin]
+    names: [Action, PreAction, Validate]
+    path: optional
+    root_kind: framework_entry

@@ -257,6 +257,10 @@ type FunctionDecl struct {
 	EntryFramework string
 	// EntryHTTP reports that the mark is an HTTP route's (EntryMark.HTTP).
 	EntryHTTP bool
+	// notProgram marks a function named main that starts no program of the
+	// build: in a Go package other than main, or in a Go file built only by
+	// hand (//go:build ignore).
+	notProgram bool
 	// ImplicitCalls are calls the source makes without a call expression: a
 	// JSX element renders its component, a function written inline as an
 	// argument runs when the call it is passed to runs (Node), and a function

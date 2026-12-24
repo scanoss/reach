@@ -2,15 +2,20 @@ schema_version: "1"
 language: go
 framework:
   name: echo
-  description: "echo instances and groups: e.GET(\"/x\", h), e.Match(methods, \"/x\", h), e.Use(mw)."
+  description: "echo instances and groups: e.GET(\"/x\", h), e.Match(methods, \"/x\", h), e.Group(\"/x\", mw), e.Use(mw)."
 entries:
   - shape: registration_call
     from: [github.com/labstack/echo]
-    names: [GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS, CONNECT, TRACE, Any, Match, Add]
+    names: [GET, POST, PUT, DELETE, PATCH, HEAD, OPTIONS, CONNECT, TRACE, Any, Match, Add, RouteNotFound]
     path: required
     root_kind: framework_entry
   - shape: registration_call
     from: [github.com/labstack/echo]
-    names: [Use, Pre]
+    names: [Use, Pre, Group]
     path: optional
+    root_kind: framework_entry
+  - shape: handler_field
+    from: [github.com/labstack/echo]
+    types: [Echo]
+    names: [HTTPErrorHandler]
     root_kind: framework_entry
