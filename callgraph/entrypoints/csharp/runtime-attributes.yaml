@@ -1,0 +1,27 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: runtime-attributes
+  description: ".NET runtime hooks: module initializers, native callbacks, serialization callbacks."
+entries:
+  - shape: decorator
+    from: [System.Runtime.CompilerServices]
+    names: [ModuleInitializer]
+    root_kind: framework_entry
+    hook: true
+  - shape: decorator
+    from: [System.Runtime.InteropServices]
+    names: [UnmanagedCallersOnly]
+    root_kind: framework_entry
+    hook: true
+  - shape: decorator
+    from: [System.Runtime.Serialization]
+    names: [OnDeserialized, OnDeserializing, OnSerialized, OnSerializing]
+    root_kind: framework_entry
+    hook: true
+  - shape: supertype
+    from: [System.Runtime.Serialization]
+    types: [ISerializable]
+    names: [GetObjectData]
+    root_kind: framework_entry
+    hook: true

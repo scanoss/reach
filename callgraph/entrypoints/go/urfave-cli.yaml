@@ -1,0 +1,11 @@
+schema_version: "1"
+language: go
+framework:
+  name: urfave-cli
+  description: "urfave/cli v1, v2 and v3 commands: the actions and hooks of a cli.App or cli.Command literal."
+entries:
+  - shape: handler_field
+    from: [github.com/urfave/cli, gopkg.in/urfave/cli.v1, gopkg.in/urfave/cli.v2, github.com/codegangsta/cli]
+    types: [App, Command]
+    names: [Action, Before, After, OnUsageError, CommandNotFound, ExitErrHandler, ShellComplete, BashComplete]
+    root_kind: framework_entry

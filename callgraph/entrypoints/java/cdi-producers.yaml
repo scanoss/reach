@@ -1,0 +1,16 @@
+schema_version: "1"
+language: java
+framework:
+  name: cdi-producers
+  description: "CDI producer methods the container calls to create a bean, javax and jakarta namespaces (Guice and Dagger @Provides included)."
+entries:
+  - shape: decorator
+    from: [javax.enterprise.inject, jakarta.enterprise.inject]
+    names: [Produces]
+    root_kind: framework_entry
+    hook: true
+  - shape: decorator
+    from: [com.google.inject, dagger]
+    names: [Provides]
+    root_kind: framework_entry
+    hook: true

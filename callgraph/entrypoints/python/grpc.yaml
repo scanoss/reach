@@ -1,0 +1,11 @@
+schema_version: "1"
+language: python
+framework:
+  name: grpc
+  description: "gRPC service implementations: every method of a class extending the <Service>Servicer base class that grpc_tools generates, which the gRPC server calls by RPC name. The generated module is the application's own, so any import qualifies."
+entries:
+  - shape: supertype
+    from: ["*"]
+    types: ["*Servicer"]
+    names: ["*"]
+    root_kind: framework_entry

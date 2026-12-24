@@ -1,0 +1,10 @@
+schema_version: "1"
+language: java
+framework:
+  name: spring-messaging
+  description: "Spring messaging: a method carrying @MessageExceptionHandler."
+entries:
+  - shape: decorator
+    from: [org.springframework.messaging.handler.annotation]
+    names: [MessageExceptionHandler]
+    root_kind: framework_entry

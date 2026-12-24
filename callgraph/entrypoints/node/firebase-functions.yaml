@@ -1,0 +1,11 @@
+schema_version: "1"
+language: node
+framework:
+  name: firebase-functions
+  description: "Cloud Functions for Firebase in the namespaced form (functions.https.onRequest(handler), functions.firestore.document('x/{id}').onCreate(handler)). The v2 form imports the trigger by name (onRequest(handler)) and needs a parser change."
+entries:
+  - shape: registration_call
+    from: [firebase-functions]
+    names: [onSchedule, onMessagePublished, onDocumentCreated, onDocumentUpdated, onDocumentDeleted, onDocumentWritten, onObjectFinalized, onObjectDeleted, onValueCreated, onValueWritten, onTaskDispatched, onRequest, onCall, onRun, onCreate, onUpdate, onDelete, onWrite, onPublish, onFinalize, onArchive, onMetadataUpdate]
+    path: optional
+    root_kind: framework_entry

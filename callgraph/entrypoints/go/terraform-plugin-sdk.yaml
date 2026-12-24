@@ -1,0 +1,34 @@
+schema_version: "1"
+language: go
+framework:
+  name: terraform-plugin-sdk
+  description: "Terraform provider resources written with terraform-plugin-sdk (v1 and v2): the CRUD functions of a schema.Resource, the importer, the provider's configure function."
+entries:
+  - shape: handler_field
+    from: [github.com/hashicorp/terraform-plugin-sdk/helper/schema, github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema]
+    types: [Resource, DataSource]
+    names: [Create, Read, Update, Delete, Exists, CreateContext, ReadContext, UpdateContext, DeleteContext,
+            CreateWithoutTimeout, ReadWithoutTimeout, UpdateWithoutTimeout, DeleteWithoutTimeout]
+    root_kind: framework_entry
+  - shape: handler_field
+    from: [github.com/hashicorp/terraform-plugin-sdk/helper/schema, github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema]
+    types: [ResourceImporter]
+    names: [State, StateContext]
+    root_kind: framework_entry
+  - shape: handler_field
+    from: [github.com/hashicorp/terraform-plugin-sdk/helper/schema, github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema]
+    types: [Provider]
+    names: [ConfigureFunc, ConfigureContextFunc]
+    root_kind: framework_entry
+  - shape: handler_field
+    from: [github.com/hashicorp/terraform-plugin-sdk/helper/schema, github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema]
+    types: [Resource]
+    names: [CustomizeDiff]
+    hook: true
+    root_kind: framework_entry
+  - shape: handler_field
+    from: [github.com/hashicorp/terraform-plugin-sdk/helper/schema, github.com/hashicorp/terraform-plugin-sdk/v2/helper/schema]
+    types: [Schema]
+    names: [DiffSuppressFunc, StateFunc, ValidateFunc, ValidateDiagFunc, DefaultFunc]
+    hook: true
+    root_kind: framework_entry

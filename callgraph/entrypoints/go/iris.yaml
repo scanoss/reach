@@ -1,0 +1,16 @@
+schema_version: "1"
+language: go
+framework:
+  name: iris
+  description: "kataras/iris v12 applications and parties: app.Get(\"/x\", h), app.Handle(\"GET\", \"/x\", h), app.Any, app.Use(mw)."
+entries:
+  - shape: registration_call
+    from: [github.com/kataras/iris]
+    names: [Get, Post, Put, Delete, Patch, Head, Options, Trace, Connect, Any, Handle, HandleMany, HandleDir]
+    path: required
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [github.com/kataras/iris]
+    names: [Use, UseRouter, UseError, Done, OnErrorCode, OnAnyErrorCode]
+    path: optional
+    root_kind: framework_entry

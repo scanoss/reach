@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: maven-plugin
+  description: "Maven plugins (Mojos): execute of a class extending AbstractMojo or implementing Mojo."
+entries:
+  - shape: supertype
+    from: [org.apache.maven.plugin]
+    types: [AbstractMojo, Mojo]
+    names: [execute]
+    root_kind: framework_entry

@@ -1,0 +1,17 @@
+schema_version: "1"
+language: java
+framework:
+  name: quartz
+  description: "Quartz Scheduler: execute of a Job and the callbacks of a job or trigger listener, often written without @Override."
+entries:
+  - shape: supertype
+    from: [org.quartz]
+    types: [Job, StatefulJob, InterruptableJob]
+    names: [execute, interrupt]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [org.quartz]
+    types: [JobListener, TriggerListener, SchedulerListener]
+    names: [jobToBeExecuted, jobExecutionVetoed, jobWasExecuted, triggerFired, vetoJobExecution, triggerMisfired, triggerComplete]
+    root_kind: framework_entry
+    hook: true

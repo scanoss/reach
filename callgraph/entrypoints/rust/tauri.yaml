@@ -1,0 +1,14 @@
+schema_version: "1"
+language: rust
+framework:
+  name: tauri
+  description: "Tauri commands (#[tauri::command]), which the webview calls through invoke, and the mobile entry point (#[tauri::mobile_entry_point])."
+entries:
+  - shape: decorator
+    from: [tauri]
+    names: [command]
+    root_kind: framework_entry
+  - shape: decorator
+    from: [tauri]
+    names: [mobile_entry_point]
+    root_kind: main

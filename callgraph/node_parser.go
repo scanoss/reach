@@ -295,7 +295,10 @@ func (p *NodeParser) ParseFile(filePath, packagePath string) (*FileAnalysis, err
 	if decl := p.moduleInitDecl(root, src, filePath, packagePath, modulePath, bindings); decl != nil {
 		analysis.Functions = append(analysis.Functions, *decl)
 	}
-	analysis.EntryRefs = nodeEntryRefs(root, src, filePath, modulePath, bindings)
+	entries := &nodeEntryFile{root: root, src: src, filePath: filePath, pkgPath: packagePath, modulePath: modulePath, bindings: bindings, project: projectImports}
+	analysis.EntryRefs = entries.refs()
+	analysis.valueOrigins = entries.exportedValues()
+	entries.dropUnusedMain(analysis.Functions)
 	analysis.NodeObjectLiterals = collectNodeObjectLiterals(root, src, analysis.Functions, modulePath)
 	if p.argumentLiterals {
 		attachLiteralArguments(root, src, nodeBindingSyntax, analysis.Functions, p.values.disabled)

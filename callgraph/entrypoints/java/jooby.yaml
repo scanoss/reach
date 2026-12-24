@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: jooby
+  description: "Jooby: the method references its routes are given."
+entries:
+  - shape: registration_call
+    from: [io.jooby, org.jooby]
+    names: [get, post, put, patch, delete, head, options, before, after, error]
+    path: optional
+    root_kind: framework_entry

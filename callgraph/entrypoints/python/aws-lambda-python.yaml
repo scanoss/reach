@@ -1,0 +1,11 @@
+schema_version: "1"
+language: python
+framework:
+  name: aws-lambda-python
+  description: "AWS Lambda handlers found by convention when no SAM template or serverless.yml names them: lambda_handler or handler in lambda_function, handler, app, main or lambda. The Python runtime default is lambda_function.lambda_handler. A file counts only when it imports one of the packages listed (boto3 is in every Lambda runtime)."
+entries:
+  - shape: file_convention
+    from: [boto3, botocore, aws_lambda_powertools, aws_lambda_typing, mangum, awslambdaric, aws_lambda_context]
+    files: [lambda_function, handler, lambda_handler, app, main, index]
+    names: [lambda_handler, handler]
+    root_kind: framework_entry

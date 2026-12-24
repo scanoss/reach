@@ -1,0 +1,17 @@
+schema_version: "1"
+language: java
+framework:
+  name: android-activity-extras
+  description: "Android Activity callbacks and Material bottom sheet fragments missing from the base catalog."
+entries:
+  - shape: supertype
+    from: [android.app, androidx.appcompat.app, androidx.fragment.app, androidx.activity]
+    types: [Activity, AppCompatActivity, FragmentActivity, ComponentActivity]
+    names: [onPostCreate, onPostResume, onKeyDown, onKeyUp, onTouchEvent, onWindowFocusChanged, onUserLeaveHint,
+            onPrepareOptionsMenu, onContextItemSelected, onCreateContextMenu, onSupportNavigateUp]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [com.google.android.material.bottomsheet]
+    types: [BottomSheetDialogFragment]
+    names: [onCreateView, onViewCreated, onCreateDialog, onStart, onDestroyView]
+    root_kind: framework_entry

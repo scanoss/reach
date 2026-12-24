@@ -7,7 +7,7 @@ import "testing"
 
 func TestBuilder_NodeCallbackReferences(t *testing.T) {
 	t.Parallel()
-	const header = `import { ipcMain } from 'electron';
+	const header = `import { ipcMain } from './ipc';
 import * as util from './util';
 import _ from 'lodash';
 

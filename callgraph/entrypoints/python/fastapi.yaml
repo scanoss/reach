@@ -2,7 +2,7 @@ schema_version: "1"
 language: python
 framework:
   name: fastapi
-  description: "FastAPI path operations and hooks on an application or APIRouter (@app.get, @router.post, @app.middleware), and routes it registers by call (app.add_api_route(\"/x\", f))."
+  description: "(Existing file, add_exception_handler added.) FastAPI path operations and hooks on an application or APIRouter (@app.get, @router.post, @app.middleware), and routes it registers by call (app.add_api_route(\"/x\", f))."
 entries:
   - shape: decorator
     from: [fastapi]
@@ -13,4 +13,16 @@ entries:
     from: [fastapi]
     names: [add_api_route, add_api_websocket_route, add_route, add_websocket_route]
     path: required
+    root_kind: framework_entry
+  # added: app.add_exception_handler(ValueError, handler) has the exception class first, so the path is not a string.
+  - shape: registration_call
+    from: [fastapi]
+    names: [add_exception_handler, add_event_handler]
+    path: optional
+    root_kind: framework_entry
+  # Dependencies, the lifespan and background tasks: FastAPI calls the function it is given.
+  - shape: registration_call
+    from: [fastapi]
+    names: [Depends, Security, FastAPI, APIRouter, add_task]
+    path: optional
     root_kind: framework_entry

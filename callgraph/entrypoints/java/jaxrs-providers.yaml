@@ -1,0 +1,16 @@
+schema_version: "1"
+language: java
+framework:
+  name: jaxrs-providers
+  description: "JAX-RS providers: exception mappers, request and response filters, readers, writers and context resolvers, often written without @Override."
+entries:
+  - shape: supertype
+    from: [javax.ws.rs.ext, jakarta.ws.rs.ext]
+    types: [ExceptionMapper, ContextResolver, MessageBodyReader, MessageBodyWriter, ParamConverter]
+    names: [toResponse, getContext, isReadable, readFrom, isWriteable, writeTo, getSize, fromString, toString]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [javax.ws.rs.container, jakarta.ws.rs.container]
+    types: [ContainerRequestFilter, ContainerResponseFilter]
+    names: [filter]
+    root_kind: framework_entry

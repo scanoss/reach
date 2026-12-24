@@ -1,0 +1,21 @@
+schema_version: "1"
+language: java
+framework:
+  name: netty-undertow-jetty
+  description: "Low-level Java servers: Netty channel handlers, Undertow HttpHandler, Jetty AbstractHandler, often written without @Override."
+entries:
+  - shape: supertype
+    from: [io.netty.channel]
+    types: [ChannelInboundHandlerAdapter, SimpleChannelInboundHandler, ChannelInboundHandler, ChannelDuplexHandler]
+    names: [channelRead, channelRead0, channelActive, channelInactive, channelRegistered, channelReadComplete, exceptionCaught, userEventTriggered, handlerAdded]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [io.undertow.server]
+    types: [HttpHandler]
+    names: [handleRequest]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [org.eclipse.jetty.server.handler]
+    types: [AbstractHandler, HandlerWrapper]
+    names: [handle]
+    root_kind: framework_entry

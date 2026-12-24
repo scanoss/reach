@@ -1,0 +1,16 @@
+schema_version: "1"
+language: python
+framework:
+  name: pyside-qt
+  description: "Qt slots: @Slot() (PySide) and @pyqtSlot() (PyQt), which Qt signals call by connection. Connections made with signal.connect(fn) need a parser change."
+entries:
+  - shape: decorator
+    from: [PySide6, PySide2, PyQt5, PyQt6, qtpy]
+    names: [Slot, pyqtSlot]
+    root_kind: framework_entry
+  # Slots connected by call: button.clicked.connect(on_click).
+  - shape: registration_call
+    from: [PySide6, PySide2, PyQt5, PyQt6, qtpy]
+    names: [connect, singleShot]
+    path: optional
+    root_kind: framework_entry

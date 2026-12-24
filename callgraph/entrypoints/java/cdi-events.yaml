@@ -1,0 +1,14 @@
+schema_version: "1"
+language: java
+framework:
+  name: cdi-events
+  description: "CDI events: an observer method, which carries @Observes or @ObservesAsync on a parameter, and a disposer method (@Disposes)."
+entries:
+  - shape: decorator
+    from: [jakarta.enterprise.event, javax.enterprise.event]
+    names: [Observes, ObservesAsync]
+    root_kind: framework_entry
+  - shape: decorator
+    from: [jakarta.enterprise.inject, javax.enterprise.inject]
+    names: [Disposes]
+    root_kind: framework_entry

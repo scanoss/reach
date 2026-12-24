@@ -2,9 +2,9 @@ schema_version: "1"
 language: python
 framework:
   name: click
-  description: "click commands and groups: @click.command(), and @cli.command() on a group click made."
+  description: "(Existing file, rich_click and asyncclick added.) click commands and groups: @click.command(), and @cli.command() on a group click made."
 entries:
   - shape: decorator
-    from: [click]
+    from: [click, rich_click, asyncclick]
     names: [command, group, result_callback]
     root_kind: framework_entry

@@ -2,10 +2,15 @@ schema_version: "1"
 language: node
 framework:
   name: fastify
-  description: "Fastify route shorthands: fastify.get('/x', handler)."
+  description: "Fastify route shorthands (fastify.get('/x', handler)), hooks (fastify.addHook('onRequest', hook)), error and not-found handlers and plugins (fastify.register(plugin)). Routes declared with fastify.route({ handler }) need a parser change. (Existing file, addHook, setErrorHandler, setNotFoundHandler, register added.)"
 entries:
   - shape: registration_call
     from: [fastify]
-    names: [get, post, put, delete, patch, head, options, all]
+    names: [get, post, put, delete, patch, head, options, all, addHook, route]
     path: required
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [fastify]
+    names: [setErrorHandler, setNotFoundHandler, register]
+    path: optional
     root_kind: framework_entry

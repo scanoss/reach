@@ -1,0 +1,11 @@
+schema_version: "1"
+language: go
+framework:
+  name: client-go
+  description: "Kubernetes client-go informers: the functions of a cache.ResourceEventHandlerFuncs literal, which the informer calls on add, update and delete events."
+entries:
+  - shape: handler_field
+    from: [k8s.io/client-go/tools/cache]
+    types: [ResourceEventHandlerFuncs]
+    names: [AddFunc, UpdateFunc, DeleteFunc]
+    root_kind: framework_entry

@@ -1,0 +1,10 @@
+schema_version: "1"
+language: python
+framework:
+  name: channels
+  description: "Django Channels consumers: connect, receive, disconnect and the other methods of a class extending a channels consumer, called by the ASGI router."
+entries:
+  - shape: supertype
+    from: [channels]
+    names: [connect, disconnect, receive, receive_json, receive_bytes, handle, websocket_connect, websocket_receive, websocket_disconnect, http_request, http_disconnect, dispatch]
+    root_kind: framework_entry

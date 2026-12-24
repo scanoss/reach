@@ -81,6 +81,7 @@ func (p *CPPParser) parseFile(filePath, packagePath string) (*FileAnalysis, erro
 	if err != nil {
 		return nil, fmt.Errorf("callgraph: cpp parser: read %s: %w", filePath, err)
 	}
+	src = cppMaskQtMacros(src)
 	tree, err := p.parser.ParseCtx(context.TODO(), nil, src)
 	if err != nil {
 		return nil, fmt.Errorf("callgraph: cpp parser: parse %s: %w", filePath, err)
@@ -125,6 +126,7 @@ func (p *CPPParser) readFile(root *sitter.Node, src []byte, filePath, packagePat
 	collectCPPStaticFunctions(root, src, staticFunctions)
 	collectCPPDeclaredTypes(root, src, "", analysis.DeclaredTypes)
 	p.walkFile(root, src, filePath, packagePath, "", staticFunctions, analysis.DeclaredTypes, analysis)
+	markNativeLoadFunctions(root, src, analysis.Functions)
 	if varinit := cppFileVarinit(root, src, filePath, packagePath, staticFunctions, analysis.DeclaredTypes); varinit != nil {
 		analysis.Functions = append(analysis.Functions, *varinit)
 	}

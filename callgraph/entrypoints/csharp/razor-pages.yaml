@@ -1,0 +1,12 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: razor-pages
+  description: "ASP.NET Core Razor Pages: the OnGet, OnPost, OnPut, OnDelete and OnPatch handlers of a PageModel (with optional Async suffix and handler name) and its page filter overrides."
+entries:
+  - shape: supertype
+    from: [Microsoft.AspNetCore.Mvc.RazorPages]
+    types: [PageModel]
+    names: ["OnGet*", "OnPost*", "OnPut*", "OnDelete*", "OnPatch*", OnPageHandlerSelected, OnPageHandlerExecuting,
+            OnPageHandlerExecuted, OnPageHandlerSelectionAsync, OnPageHandlerExecutionAsync]
+    root_kind: framework_entry

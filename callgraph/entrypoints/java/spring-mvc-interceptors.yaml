@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: spring-mvc-interceptors
+  description: "Spring MVC interceptors and argument resolvers the dispatcher calls."
+entries:
+  - shape: supertype
+    from: [org.springframework.web.servlet]
+    types: [HandlerInterceptor]
+    names: [preHandle, postHandle, afterCompletion]
+    root_kind: framework_entry

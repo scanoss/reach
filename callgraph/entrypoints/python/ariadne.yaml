@@ -1,0 +1,10 @@
+schema_version: "1"
+language: python
+framework:
+  name: ariadne
+  description: "Ariadne resolvers bound to a QueryType, MutationType or ObjectType created in the same module: @query.field('users'), @mutation.field('login'), @type.field('name'), @subscription.source('events')."
+entries:
+  - shape: decorator
+    from: [ariadne]
+    names: [field, source, setter, serializer, value_parser, literal_parser]
+    root_kind: framework_entry

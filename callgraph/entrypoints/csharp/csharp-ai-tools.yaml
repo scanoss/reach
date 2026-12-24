@@ -1,0 +1,14 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: csharp-ai-tools
+  description: "AI tool methods a model or MCP client calls: ModelContextProtocol C# SDK and Semantic Kernel."
+entries:
+  - shape: decorator
+    from: [ModelContextProtocol.Server]
+    names: [McpServerTool, McpServerPrompt, McpServerResource]
+    root_kind: framework_entry
+  - shape: decorator
+    from: [Microsoft.SemanticKernel]
+    names: [KernelFunction]
+    root_kind: framework_entry

@@ -1,0 +1,10 @@
+schema_version: "1"
+language: rust
+framework:
+  name: async-graphql
+  description: "async-graphql resolvers: every method of an impl block marked #[Object], #[Subscription], #[ComplexObject] or #[Scalar], which the executor calls."
+entries:
+  - shape: decorator
+    from: [async_graphql, async_graphql_derive]
+    names: [Object, Subscription, ComplexObject, Scalar]
+    root_kind: framework_entry

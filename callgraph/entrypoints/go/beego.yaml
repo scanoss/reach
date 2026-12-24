@@ -1,0 +1,16 @@
+schema_version: "1"
+language: go
+framework:
+  name: beego
+  description: "beego v1 and v2 controllers: the HTTP verb methods, Prepare and Finish of a type that embeds web.Controller (beego.Controller), and functions registered with web.Get and friends."
+entries:
+  - shape: supertype
+    from: [github.com/beego/beego/v2/server/web, github.com/astaxie/beego]
+    types: [Controller]
+    names: [Get, Post, Put, Delete, Patch, Head, Options, Prepare, Finish, URLMapping]
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [github.com/beego/beego/v2/server/web, github.com/astaxie/beego]
+    names: [Get, Post, Put, Delete, Patch, Head, Options, Any, Handler, ErrorHandler, InsertFilter]
+    path: required
+    root_kind: framework_entry

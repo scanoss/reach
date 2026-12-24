@@ -1,0 +1,16 @@
+schema_version: "1"
+language: go
+framework:
+  name: sarama
+  description: "Sarama consumer-group handlers (ConsumerGroupHandler): Setup, Cleanup and ConsumeClaim, called by the consumer group session for every claim. IBM/sarama and its former path Shopify/sarama."
+entries:
+  - shape: interface_method
+    from: [github.com/IBM/sarama, github.com/Shopify/sarama]
+    names: [ConsumeClaim]
+    parameter_types: [ConsumerGroupSession, ConsumerGroupClaim]
+    root_kind: framework_entry
+  - shape: interface_method
+    from: [github.com/IBM/sarama, github.com/Shopify/sarama]
+    names: [Setup, Cleanup]
+    parameter_types: [ConsumerGroupSession]
+    root_kind: framework_entry

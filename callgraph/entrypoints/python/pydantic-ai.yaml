@@ -1,0 +1,10 @@
+schema_version: "1"
+language: python
+framework:
+  name: pydantic-ai
+  description: "Pydantic AI agent tools and prompts: @agent.tool, @agent.tool_plain, @agent.system_prompt, @agent.instructions, @agent.output_validator, which the model run calls."
+entries:
+  - shape: decorator
+    from: [pydantic_ai]
+    names: [tool, tool_plain, system_prompt, instructions, output_validator, toolset]
+    root_kind: framework_entry

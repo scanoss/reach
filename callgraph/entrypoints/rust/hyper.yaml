@@ -1,0 +1,11 @@
+schema_version: "1"
+language: rust
+framework:
+  name: hyper
+  description: "hyper servers: the request handler wrapped by hyper::service::service_fn and served with serve_connection. tower::service_fn is deliberately not listed: it builds services for clients and tests too."
+entries:
+  - shape: registration_call
+    from: [hyper, hyper_util]
+    names: [service_fn]
+    path: optional
+    root_kind: framework_entry

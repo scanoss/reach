@@ -19,7 +19,10 @@ import (
 // csharpTypeEntryAttributes are the catalog attributes that, on a type, make
 // its actions entry points: they declare the type a controller. Every
 // catalog attribute marks the method it sits on.
-var csharpTypeEntryAttributes = map[string]bool{"ApiController": true, "Controller": true, "Route": true}
+var csharpTypeEntryAttributes = map[string]bool{
+	"ApiController": true, "Controller": true, "Route": true, "RoutePrefix": true,
+	"ServiceBehavior": true, "ServiceContract": true,
+}
 
 // csharpAttributeEntryMark returns the mark of the first written attribute
 // the catalog names and accepts reports true for. An attribute resolves to
@@ -63,7 +66,7 @@ func markCSharpControllerActions(analysis *FileAnalysis, controllers map[string]
 }
 
 // csharpRegisteredHandlers returns the method group a catalog registration
-// call hands to the framework as its handler, its last argument:
+// call hands to the framework as its handler, any of its arguments:
 // app.MapGet("/users/{id}", GetUser) or app.MapPost("/orders",
 // OrderHandlers.Create). The call is the framework's when the namespace that
 // declares the extension method is in scope for the file, or the receiver is
@@ -96,8 +99,10 @@ func csharpRegisteredHandlers(node *sitter.Node, src []byte, call *FunctionCall,
 	}
 	mark := catalogEntryMark(&entry)
 	var refs []EntryRef
-	for _, owner := range csharpMethodGroupOwners(arguments[len(arguments)-1], src, namespace, typePath, variableTypes, members, analysis) {
-		refs = append(refs, EntryRef{Function: owner, Overloads: true, Mark: mark})
+	for _, argument := range arguments {
+		for _, owner := range csharpMethodGroupOwners(argument, src, namespace, typePath, variableTypes, members, analysis) {
+			refs = append(refs, EntryRef{Function: owner, Overloads: true, Mark: mark})
+		}
 	}
 	return refs
 }

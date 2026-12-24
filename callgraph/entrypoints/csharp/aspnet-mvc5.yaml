@@ -1,0 +1,15 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: aspnet-mvc5
+  description: "Classic ASP.NET MVC 5 (System.Web.Mvc): the public actions of a controller and methods carrying an HTTP verb or route attribute."
+entries:
+  - shape: supertype
+    from: [System.Web.Mvc]
+    types: [Controller]
+    names: ["*"]
+    root_kind: framework_entry
+  - shape: decorator
+    from: [System.Web.Mvc]
+    names: [HttpGet, HttpPost, HttpPut, HttpDelete, HttpPatch, HttpHead, HttpOptions, AcceptVerbs, Route]
+    root_kind: framework_entry

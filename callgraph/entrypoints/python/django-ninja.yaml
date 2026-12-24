@@ -1,0 +1,10 @@
+schema_version: "1"
+language: python
+framework:
+  name: django-ninja
+  description: "django-ninja operations on a NinjaAPI or Router created in the same module: @api.get('/x'), @router.post('/y')."
+entries:
+  - shape: decorator
+    from: [ninja]
+    names: [get, post, put, patch, delete, api_operation, exception_handler]
+    root_kind: framework_entry

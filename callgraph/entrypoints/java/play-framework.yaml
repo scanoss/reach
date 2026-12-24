@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: play-framework
+  description: "Play Framework (Java): the actions of a class extending play.mvc.Controller. Java supertype * has no visibility filter, so private helpers of a controller also become entries."
+entries:
+  - shape: supertype
+    from: [play.mvc]
+    types: [Controller]
+    names: ["*"]
+    root_kind: framework_entry

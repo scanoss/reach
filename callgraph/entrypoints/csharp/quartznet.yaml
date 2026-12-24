@@ -1,0 +1,11 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: quartznet
+  description: "Quartz.NET: Execute of an IJob."
+entries:
+  - shape: supertype
+    from: [Quartz]
+    types: [IJob]
+    names: [Execute]
+    root_kind: framework_entry

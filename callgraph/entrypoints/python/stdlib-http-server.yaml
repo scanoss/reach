@@ -1,0 +1,14 @@
+schema_version: "1"
+language: python
+framework:
+  name: stdlib-http-server
+  description: "Standard library servers: do_GET, do_POST and the other do_* methods of a BaseHTTPRequestHandler subclass, and handle, setup, finish of a socketserver request handler, which the server loop calls."
+entries:
+  - shape: supertype
+    from: [http.server]
+    names: ["do_*", log_message]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [socketserver]
+    names: [handle, setup, finish]
+    root_kind: framework_entry

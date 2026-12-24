@@ -1,0 +1,11 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: nservicebus
+  description: "NServiceBus: Handle of a message handler and Timeout of a timeout handler."
+entries:
+  - shape: supertype
+    from: [NServiceBus]
+    types: [IHandleMessages, IAmStartedByMessages]
+    names: [Handle]
+    root_kind: framework_entry

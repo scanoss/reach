@@ -2,7 +2,7 @@ schema_version: "1"
 language: go
 framework:
   name: gorillamux
-  description: "gorilla/mux routers: r.HandleFunc(\"/x\", h), r.Handle(\"/x\", h), r.Use(mw)."
+  description: "gorilla/mux routers: r.HandleFunc(\"/x\", h), r.Handle(\"/x\", h), r.Path(\"/x\").HandlerFunc(h), r.PathPrefix(\"/x\").Handler(h), r.Use(mw)."
 entries:
   - shape: registration_call
     from: [github.com/gorilla/mux]
@@ -11,6 +11,11 @@ entries:
     root_kind: framework_entry
   - shape: registration_call
     from: [github.com/gorilla/mux]
-    names: [Use]
+    names: [Use, Handler, HandlerFunc]
     path: optional
+    root_kind: framework_entry
+  - shape: handler_field
+    from: [github.com/gorilla/mux]
+    types: [Router]
+    names: [NotFoundHandler, MethodNotAllowedHandler]
     root_kind: framework_entry

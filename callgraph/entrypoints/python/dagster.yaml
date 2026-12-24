@@ -1,0 +1,10 @@
+schema_version: "1"
+language: python
+framework:
+  name: dagster
+  description: "Dagster definitions: @asset, @multi_asset, @op, @job, @graph, @sensor, @schedule, @resource and @asset_check, which the Dagster daemon and webserver run by name."
+entries:
+  - shape: decorator
+    from: [dagster]
+    names: [asset, multi_asset, op, job, graph, graph_asset, sensor, asset_sensor, run_status_sensor, run_failure_sensor, schedule, resource, asset_check, repository]
+    root_kind: framework_entry

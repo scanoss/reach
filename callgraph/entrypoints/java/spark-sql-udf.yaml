@@ -1,0 +1,11 @@
+schema_version: "1"
+language: java
+framework:
+  name: spark-sql-udf
+  description: "Apache Spark SQL Java UDFs: call of UDF1 to UDF5."
+entries:
+  - shape: supertype
+    from: [org.apache.spark.sql.api.java]
+    types: [UDF1, UDF2, UDF3, UDF4, UDF5]
+    names: [call]
+    root_kind: framework_entry

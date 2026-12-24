@@ -1,0 +1,12 @@
+schema_version: "1"
+language: java
+framework:
+  name: jdk-listeners
+  description: "AWT and Swing listeners, written without @Override. Hook only."
+entries:
+  - shape: supertype
+    from: [java.awt.event]
+    types: [ActionListener, MouseListener, KeyListener, WindowListener]
+    names: [actionPerformed, mouseClicked, mousePressed, mouseReleased, keyPressed, keyReleased, keyTyped, windowClosing, windowOpened]
+    root_kind: framework_entry
+    hook: true

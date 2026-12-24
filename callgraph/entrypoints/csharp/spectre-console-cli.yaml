@@ -1,0 +1,11 @@
+schema_version: "1"
+language: csharp
+framework:
+  name: spectre-console-cli
+  description: "Spectre.Console.Cli: Execute and ExecuteAsync of a Command (doc page not reachable at write time, names from the library source)."
+entries:
+  - shape: supertype
+    from: [Spectre.Console.Cli]
+    types: [Command, AsyncCommand]
+    names: [Execute, ExecuteAsync]
+    root_kind: framework_entry

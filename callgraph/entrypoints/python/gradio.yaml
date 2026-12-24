@@ -1,0 +1,11 @@
+schema_version: "1"
+language: python
+framework:
+  name: gradio
+  description: Functions a Gradio interface calls when the user acts.
+entries:
+  - shape: registration_call
+    from: [gradio]
+    names: [Interface, ChatInterface, click, change, submit, load, select, upload, input, release, then, success, every, tick, clear, blur, focus, like]
+    path: optional
+    root_kind: framework_entry

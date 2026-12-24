@@ -2,9 +2,14 @@ schema_version: "1"
 language: python
 framework:
   name: mcp
-  description: "MCP server handlers a client calls: @mcp.tool(), @mcp.resource() and @mcp.prompt() on a FastMCP server, and the low-level @server.call_tool() handler."
+  description: "(Existing file, the remaining low-level request handlers added.) MCP server handlers a client calls: @mcp.tool(), @mcp.resource() and @mcp.prompt() on a FastMCP server, and the low-level @server.call_tool() handler."
 entries:
   - shape: decorator
     from: [mcp, fastmcp]
     names: [tool, resource, prompt, call_tool, read_resource, get_prompt]
+    root_kind: framework_entry
+  # added: the rest of the v1 low-level Server decorators and FastMCP custom_route.
+  - shape: decorator
+    from: [mcp, fastmcp]
+    names: [list_tools, list_resources, list_resource_templates, list_prompts, subscribe_resource, unsubscribe_resource, set_logging_level, progress_notification, completion, custom_route]
     root_kind: framework_entry

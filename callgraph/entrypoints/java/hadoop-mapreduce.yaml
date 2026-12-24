@@ -1,0 +1,16 @@
+schema_version: "1"
+language: java
+framework:
+  name: hadoop-mapreduce
+  description: "Apache Hadoop MapReduce: map, reduce, setup, cleanup and run of mappers and reducers, and run of a Tool, often written without @Override."
+entries:
+  - shape: supertype
+    from: [org.apache.hadoop.mapreduce]
+    types: [Mapper, Reducer]
+    names: [map, reduce, setup, cleanup, run]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [org.apache.hadoop.util]
+    types: [Tool]
+    names: [run]
+    root_kind: framework_entry

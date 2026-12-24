@@ -559,16 +559,22 @@ func declaredResultType(decl *FunctionDecl) (pkg, typ string) {
 // it, else its signature is a gRPC handler's.
 func serviceMethodFilter(declarations []*FunctionDecl, iface string) func(*FunctionDecl) bool {
 	service := strings.TrimSuffix(iface, goServerSuffix)
-	names := make(map[string]bool)
-	for _, decl := range declarations {
-		if decl.OwnerType == goOwnerInterface && decl.ID.Type == iface {
-			names[decl.ID.Name] = true
-		}
-	}
-	if len(names) > 0 {
+	if names := interfaceMethodNames(declarations, iface); len(names) > 0 {
 		return func(decl *FunctionDecl) bool { return names[decl.ID.Name] }
 	}
 	return func(decl *FunctionDecl) bool { return hasGRPCSignature(decl, service) }
+}
+
+// interfaceMethodNames lists the methods of the interface iface among
+// declarations.
+func interfaceMethodNames(declarations []*FunctionDecl, iface string) map[string]bool {
+	names := make(map[string]bool)
+	for _, decl := range declarations {
+		if iface != "" && decl.OwnerType == goOwnerInterface && decl.ID.Type == iface {
+			names[decl.ID.Name] = true
+		}
+	}
+	return names
 }
 
 // hasGRPCSignature reports whether a method looks like a generated service

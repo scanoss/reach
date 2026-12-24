@@ -1,0 +1,11 @@
+schema_version: "1"
+language: node
+framework:
+  name: hapi
+  description: "hapi extension points: server.ext('onPreResponse', handler). Routes are declared in an object (server.route({ method, path, handler })), which needs a parser change."
+entries:
+  - shape: registration_call
+    from: ["@hapi/hapi", hapi]
+    names: [ext, route]
+    path: required
+    root_kind: framework_entry

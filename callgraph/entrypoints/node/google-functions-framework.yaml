@@ -1,0 +1,11 @@
+schema_version: "1"
+language: node
+framework:
+  name: google-functions-framework
+  description: "Google Cloud Functions registered with the Functions Framework: functions.http('name', handler), functions.cloudEvent('name', handler). Only the member form is recognized."
+entries:
+  - shape: registration_call
+    from: ["@google-cloud/functions-framework"]
+    names: [http, cloudEvent]
+    path: required
+    root_kind: framework_entry

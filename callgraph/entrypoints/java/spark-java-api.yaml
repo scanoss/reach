@@ -1,0 +1,12 @@
+schema_version: "1"
+language: java
+framework:
+  name: spark-java-api
+  description: "Apache Spark Java API functions the engine calls on executors, often written without @Override."
+entries:
+  - shape: supertype
+    from: [org.apache.spark.api.java.function]
+    types: [Function, Function2, Function3, FlatMapFunction, FlatMapFunction2, VoidFunction, VoidFunction2, MapFunction,
+            MapPartitionsFunction, FilterFunction, ForeachFunction, ForeachPartitionFunction, PairFunction, PairFlatMapFunction]
+    names: [call]
+    root_kind: framework_entry

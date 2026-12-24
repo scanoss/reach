@@ -17,6 +17,8 @@ import (
 // file given as an argument.
 var nodeScriptRunners = map[string]bool{
 	"node": true, "nodejs": true, "tsx": true, "ts-node": true, "bun": true, "deno": true,
+	"nodemon": true, "ts-node-dev": true, "tsnd": true, "babel-node": true, "vite-node": true, "esno": true, "jiti": true,
+	"pm2": true, "pm2-runtime": true,
 }
 
 // nodeScriptExtensions are the extensions a script entry may have, written in
@@ -94,7 +96,7 @@ func nodeScriptTargets(script string) []string {
 
 // nodeRunnerSubcommands are words between a runner and its script that are not
 // the script: `bun run x.ts`, `tsx watch x.ts`.
-var nodeRunnerSubcommands = map[string]bool{"run": true, "watch": true}
+var nodeRunnerSubcommands = map[string]bool{"run": true, "watch": true, "start": true}
 
 // nodeRunnerIndex returns the index of the runner a command starts, past
 // environment assignments and wrappers (and the flags of a wrapper), or -1.

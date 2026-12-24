@@ -1,0 +1,12 @@
+schema_version: "1"
+language: node
+framework:
+  name: react
+  description: Components React renders and the lifecycle methods it calls on them.
+entries:
+  - shape: supertype
+    from: ["react"]
+    types: [Component, PureComponent]
+    names: [render, componentDidMount, componentDidUpdate, componentWillUnmount, shouldComponentUpdate, componentDidCatch, getSnapshotBeforeUpdate, getDerivedStateFromProps, getDerivedStateFromError]
+    hook: true
+    root_kind: framework_entry

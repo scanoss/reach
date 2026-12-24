@@ -1,0 +1,11 @@
+schema_version: "1"
+language: node
+framework:
+  name: oclif
+  description: Commands the oclif runner instantiates and runs.
+entries:
+  - shape: supertype
+    from: ["@oclif/core", "@oclif/command"]
+    types: [Command]
+    names: [run, init, catch, finally]
+    root_kind: framework_entry

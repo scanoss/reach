@@ -1,0 +1,16 @@
+schema_version: "1"
+language: java
+framework:
+  name: dropwizard
+  description: "Dropwizard: start and stop of a Managed object and check of a metrics HealthCheck."
+entries:
+  - shape: supertype
+    from: [io.dropwizard.lifecycle]
+    types: [Managed]
+    names: [start, stop]
+    root_kind: framework_entry
+  - shape: supertype
+    from: [com.codahale.metrics.health]
+    types: [HealthCheck]
+    names: [check]
+    root_kind: framework_entry

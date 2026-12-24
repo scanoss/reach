@@ -1,0 +1,11 @@
+schema_version: "1"
+language: python
+framework:
+  name: flask-restx
+  description: "Flask-RESTX and Flask-RESTful style resources: the HTTP methods of a class extending Resource. (Flask-RESTful is already in the catalog; this covers flask_restx and flask_restplus.)"
+entries:
+  - shape: supertype
+    from: [flask_restx, flask_restplus]
+    types: [Resource]
+    names: [get, post, put, patch, delete, head, options]
+    root_kind: framework_entry

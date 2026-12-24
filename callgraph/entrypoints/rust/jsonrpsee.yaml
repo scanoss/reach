@@ -1,0 +1,11 @@
+schema_version: "1"
+language: rust
+framework:
+  name: jsonrpsee
+  description: "jsonrpsee servers: the function passed to RpcModule's register_method, register_async_method, register_blocking_method or register_subscription."
+entries:
+  - shape: registration_call
+    from: [jsonrpsee, jsonrpsee_core, jsonrpsee_server]
+    names: [register_method, register_async_method, register_blocking_method, register_subscription]
+    path: required
+    root_kind: framework_entry

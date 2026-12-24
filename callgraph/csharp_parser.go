@@ -62,6 +62,9 @@ type CSharpParser struct {
 	// controllers holds, while a file is parsed, the mark of each type a
 	// catalog attribute declares a controller, by the type's full name.
 	controllers map[string]EntryMark
+	// methodGroups holds the method groups of the member being read
+	// (readMethodGroups).
+	methodGroups []csharpMethodGroup
 }
 
 // NewCSharpParser creates a C# source parser backed by tree-sitter.
@@ -148,6 +151,7 @@ func (p *CSharpParser) parseFile(filePath, packagePath string, globalUsings []st
 	defer tree.Close()
 	defer p.anchors.reset()
 	p.controllers = map[string]EntryMark{}
+	p.methodGroups = nil
 
 	analysis := &FileAnalysis{
 		FilePath:      filePath,
@@ -468,6 +472,7 @@ func (p *CSharpParser) parseFunction(node *sitter.Node, src []byte, filePath, na
 		Visibility:   csharpVisibility(node, src, ownerType),
 		Annotations:  csharpAttributeNames(attributes),
 	}
+	decl.csharpOverride = csharpHasModifier(node, src, "override")
 	if list := node.ChildByFieldName("parameters"); list != nil {
 		for i := int(list.NamedChildCount()) - 1; i >= 0; i-- {
 			param := list.NamedChild(i)
@@ -486,10 +491,14 @@ func (p *CSharpParser) parseFunction(node *sitter.Node, src []byte, filePath, na
 	if node.Type() == csharpNodeProperty {
 		decl.FunctionType = csharpFunctionTypeProperty
 	}
+	if mark, ok := csharpSignatureEntryMark(decl, analysis); ok && node.Type() == csharpNodeMethod {
+		markEntry(decl, mark)
+	}
 	if node.Type() == csharpNodeConstructor {
 		decl.FunctionType = "constructor"
 		if fields != nil {
 			decl.Calls = append(decl.Calls, fields.instanceCalls...)
+			decl.csharpMethodGroups = fields.methodGroups[:len(fields.methodGroups):len(fields.methodGroups)]
 		}
 		if call := csharpImplicitBaseCall(node, src, filePath, namespace, analysis); call != nil {
 			decl.Calls = append(decl.Calls, *call)
@@ -516,22 +525,18 @@ func (p *CSharpParser) parseFunction(node *sitter.Node, src []byte, filePath, na
 	for _, parameter := range parameters {
 		values.declare(parameter.Name, parameter.Type)
 	}
-	read := false
 	for i, part := range bodies {
 		// An arrow-bodied member is both the arrow clause and the value, so
 		// the same node is listed twice; read each node once.
 		if part == nil || csharpSeenBefore(bodies[:i], part) {
 			continue
 		}
-		read = true
 		values.countWrites(part, src)
 		p.walkCalls(part, src, filePath, namespace, typePath, variableTypes, values, analysis, &decl.Calls)
 		decl.Declarations = append(decl.Declarations, csharpDeclarations(part, src)...)
 		decl.AttributeStores = append(decl.AttributeStores, csharpAttributeStores(part, src)...)
 	}
-	if !read {
-		return decl
-	}
+	decl.csharpMethodGroups = append(decl.csharpMethodGroups, p.takeMethodGroups()...)
 	return decl
 }
 
@@ -580,6 +585,7 @@ func (p *CSharpParser) parseTopLevelProgram(root *sitter.Node, src []byte, fileP
 		}
 		values.countWrites(statement, src)
 		p.walkCalls(statement, src, filePath, namespace, "Program", variableTypes, values, analysis, &decl.Calls)
+		decl.csharpMethodGroups = append(decl.csharpMethodGroups, p.takeMethodGroups()...)
 		decl.Declarations = append(decl.Declarations, csharpDeclarations(statement, src)...)
 		decl.AttributeStores = append(decl.AttributeStores, csharpAttributeStores(statement, src)...)
 	}
@@ -605,6 +611,7 @@ func (p *CSharpParser) readFieldInitializers(node *sitter.Node, src []byte, file
 		}
 		fields.instanceCalls = append(fields.instanceCalls, calls...)
 	}
+	fields.methodGroups = p.takeMethodGroups()
 }
 
 // parseClassInitializer collects the calls a type's field initializers make.
@@ -630,6 +637,8 @@ func (p *CSharpParser) parseClassInitializer(node *sitter.Node, src []byte, file
 			FunctionType: "method",
 			Static:       static,
 			Calls:        calls,
+
+			csharpMethodGroups: fields.methodGroups,
 		}
 	}
 	var out []FunctionDecl
@@ -918,6 +927,9 @@ func (p *CSharpParser) walkCalls(node *sitter.Node, src []byte, filePath, namesp
 	if node.Type() == csharpNodeLocalDeclaration || node.Type() == csharpNodeUsingStatement {
 		csharpRecordDeclaredTypes(node, src, variableTypes)
 	}
+	if node.Type() == lambdaExpressionNode {
+		csharpTypeJobLambda(node, src, variableTypes)
+	}
 	values.record(node, src)
 	switch node.Type() {
 	case csharpNodeInvocation:
@@ -926,7 +938,11 @@ func (p *CSharpParser) walkCalls(node *sitter.Node, src []byte, filePath, namesp
 			*calls = append(*calls, *call)
 			analysis.EntryRefs = append(analysis.EntryRefs, csharpRegisteredHandlers(node, src, call, namespace, typePath, variableTypes, values.memberTypes(), analysis)...)
 		}
+		p.readMethodGroups(csharpArgumentExpressions(node.ChildByFieldName("arguments")), src, namespace, typePath, variableTypes, values, analysis)
+	case csharpNodeAssignment:
+		p.readMethodGroups([]*sitter.Node{node.ChildByFieldName("right")}, src, namespace, typePath, variableTypes, values, analysis)
 	case csharpNodeObjectCreation:
+		p.readMethodGroups(csharpArgumentExpressions(node.ChildByFieldName("arguments")), src, namespace, typePath, variableTypes, values, analysis)
 		if call := p.parseObjectCreation(node, src, filePath, namespace, values, analysis); call != nil {
 			p.anchors.set(call, node)
 			*calls = append(*calls, *call)

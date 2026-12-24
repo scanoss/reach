@@ -1,0 +1,11 @@
+schema_version: "1"
+language: go
+framework:
+  name: machinery
+  description: "RichardKnop/machinery task servers: the function passed to server.RegisterTask(name, fn)."
+entries:
+  - shape: registration_call
+    from: [github.com/RichardKnop/machinery]
+    names: [RegisterTask]
+    path: required
+    root_kind: framework_entry

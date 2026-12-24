@@ -4,6 +4,7 @@
 package callgraph
 
 import (
+	"regexp"
 	"strings"
 
 	sitter "github.com/smacker/go-tree-sitter"
@@ -653,6 +654,37 @@ func cppMaskClassMacros(root *sitter.Node, src []byte) ([]byte, bool) {
 		}
 	})
 	return masked, masked != nil
+}
+
+// qtMacros matches the Qt macros inside a class: the ones that open a section
+// (`public slots:`, `Q_SIGNALS:`) and the ones that stand alone or before a
+// member (`Q_OBJECT`, `Q_INVOKABLE void f();`).
+var qtMacros = regexp.MustCompile(`(?m)^[ \t]*(?:(?:public|protected|private)[ \t]+(slots|Q_SLOTS)[ \t]*:|(signals|Q_SIGNALS)[ \t]*:|(Q_OBJECT|Q_GADGET|Q_INVOKABLE|Q_SLOT|Q_SIGNAL)\b)`)
+
+// cppMaskQtMacros blanks those macros, and writes `signals` as the access
+// specifier it expands to. tree-sitter-cpp does not expand macros: it read
+// `Q_OBJECT` and the access specifier after it as one declaration, and the
+// class lost its slots or every member. Every byte offset stays as written.
+func cppMaskQtMacros(src []byte) []byte {
+	matches := qtMacros.FindAllSubmatchIndex(src, -1)
+	if matches == nil {
+		return src
+	}
+	masked := append([]byte(nil), src...)
+	blank := func(start, end int) {
+		for i := start; i >= 0 && i < end; i++ {
+			masked[i] = ' '
+		}
+	}
+	for _, m := range matches {
+		blank(m[2], m[3])
+		blank(m[4], m[5])
+		blank(m[6], m[7])
+		if m[4] >= 0 {
+			copy(masked[m[4]:m[5]], "public")
+		}
+	}
+	return masked
 }
 
 // cppMacroName reports a name spelled as a macro is: upper-case letters,

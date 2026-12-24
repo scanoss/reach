@@ -1,0 +1,16 @@
+schema_version: "1"
+language: go
+framework:
+  name: fiber
+  description: "gofiber/fiber v2 and v3 apps and groups: app.Get(\"/x\", h), app.Add(method, \"/x\", h), app.All, app.Use(mw)."
+entries:
+  - shape: registration_call
+    from: [github.com/gofiber/fiber]
+    names: [Get, Post, Put, Delete, Patch, Head, Options, Trace, Connect, All, Add, Route]
+    path: required
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [github.com/gofiber/fiber]
+    names: [Use, Group]
+    path: optional
+    root_kind: framework_entry

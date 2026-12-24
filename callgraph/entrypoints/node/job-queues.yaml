@@ -1,0 +1,36 @@
+schema_version: "1"
+language: node
+framework:
+  name: job-queues
+  description: "Job processors and schedulers registered by call: bull and kue queue.process(handler), agenda.define('name', handler), node-cron cron.schedule('* * * * *', task), node-schedule schedule.scheduleJob('*/5 * * * *', job)."
+entries:
+  - shape: registration_call
+    from: [bull, kue]
+    names: [process]
+    path: optional
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [agenda]
+    names: [define]
+    path: required
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [node-cron]
+    names: [schedule]
+    path: required
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [node-schedule]
+    names: [scheduleJob]
+    path: required
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [bullmq]
+    names: [Worker]
+    path: required
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [cron]
+    names: [CronJob]
+    path: optional
+    root_kind: framework_entry
