@@ -1,0 +1,15 @@
+schema_version: "1"
+language: python
+framework:
+  name: apscheduler
+  description: "APScheduler jobs declared by decorator: @scheduler.scheduled_job('interval', seconds=5). scheduler.add_job(fn, ...) takes the function first and needs a parser change."
+entries:
+  - shape: decorator
+    from: [apscheduler]
+    names: [scheduled_job]
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [apscheduler]
+    names: [add_job, add_listener, add_schedule]
+    path: optional
+    root_kind: framework_entry

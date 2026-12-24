@@ -1,0 +1,10 @@
+schema_version: "1"
+language: python
+framework:
+  name: chalice
+  description: "AWS Chalice routes and event sources: @app.route('/x'), @app.schedule, @app.on_s3_event, @app.on_sqs_message, @app.lambda_function."
+entries:
+  - shape: decorator
+    from: [chalice]
+    names: [route, schedule, on_s3_event, on_sns_message, on_sqs_message, on_kinesis_record, on_dynamodb_record, lambda_function, authorizer, middleware, on_ws_connect, on_ws_message, on_ws_disconnect]
+    root_kind: framework_entry

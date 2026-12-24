@@ -1,0 +1,11 @@
+schema_version: "1"
+language: node
+framework:
+  name: commander
+  description: "commander and cac command actions: program.command('serve').action(handler), cli.command('x').action(handler)."
+entries:
+  - shape: registration_call
+    from: [commander, cac]
+    names: [action]
+    path: optional
+    root_kind: framework_entry

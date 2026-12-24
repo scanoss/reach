@@ -1,0 +1,10 @@
+schema_version: "1"
+language: python
+framework:
+  name: tornado
+  description: "Tornado request and WebSocket handlers: get, post and the other HTTP methods, prepare and on_finish of a class extending RequestHandler, and open, on_message, on_close of a WebSocketHandler."
+entries:
+  - shape: supertype
+    from: [tornado]
+    names: [get, post, put, patch, delete, head, options, prepare, on_finish, initialize, open, on_message, on_close, check_origin, data_received, write_error, get_current_user]
+    root_kind: framework_entry

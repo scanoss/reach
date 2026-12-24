@@ -41,14 +41,16 @@ const (
 	nodeForInStatement      = "for_in_statement"
 	nodeShorthandPattern    = "shorthand_property_identifier_pattern"
 	// nodeOriginDepth bounds how many assignments nodeOrigin follows.
-	nodeOriginDepth = 8
+	nodeOriginDepth = 16
 )
 
-// nodeEntryRefs lists the entry points one file declares or registers.
-func nodeEntryRefs(root *sitter.Node, src []byte, filePath, modulePath string, bindings nodeBindings) []EntryRef {
-	refs := nodeRegisteredHandlers(root, src, modulePath, bindings)
+// refs lists the entry points one file declares or registers.
+func (f *nodeEntryFile) refs() []EntryRef {
+	root, src, filePath, modulePath := f.root, f.src, f.filePath, f.modulePath
+	refs := f.registeredHandlers()
 	exports, defaultExport := nodeModuleExports(root, src, modulePath)
-	refs = append(refs, nodeFileConventionEntries(filePath, exports, defaultExport)...)
+	refs = append(refs, nodeFileConventionEntries(filePath, exports, defaultExport, f.exportedObjects())...)
+	refs = append(refs, f.serverActions(exports)...)
 	for name, mark := range lambdaHandlerMarks(filePath) {
 		if name == moduleInitMethodName {
 			refs = append(refs, EntryRef{Function: FunctionID{Package: modulePath, Name: moduleInitMethodName}, Mark: mark})
@@ -68,30 +70,37 @@ func nodeEntryRefs(root *sitter.Node, src []byte, filePath, modulePath string, b
 	return refs
 }
 
-// nodeRegisteredHandlers returns the functions the file registers with a
-// framework router, and its methods with a framework entry decorator.
-func nodeRegisteredHandlers(root *sitter.Node, src []byte, modulePath string, bindings nodeBindings) []EntryRef {
+// registeredHandlers returns the functions the file registers with a
+// framework, the methods of its classes a framework calls, and the files it
+// starts by path.
+func (f *nodeEntryFile) registeredHandlers() []EntryRef {
+	src, modulePath, bindings := f.src, f.modulePath, f.bindings
+	classes := nodeClasses(f.root, src)
 	var out []EntryRef
 	var walk func(node *sitter.Node)
 	walk = func(node *sitter.Node) {
 		switch node.Type() {
-		case nodeCallExpression:
-			if entry, ok := nodeRouteRegistration(node, src, bindings); ok {
-				mark := catalogEntryMark(&entry)
+		case nodeCallExpression, nodeNewExpression:
+			out = append(out, f.startedFiles(node)...)
+			if mark, receiver, ok := f.registration(node); ok {
 				mark.Route = nodeCallRoute(node, src)
 				mark.HTTP = isHTTPRoute(nodeCalledProperty(node, src))
-				for _, id := range nodeHandlerArguments(node, src, modulePath, bindings) {
-					out = append(out, EntryRef{Function: id, Mark: mark})
+				args := node.ChildByFieldName(nodeArgumentsNode)
+				for i := 0; i < int(args.NamedChildCount()); i++ {
+					for _, id := range f.handlers(args.NamedChild(i), 0) {
+						out = append(out, EntryRef{Function: id, Mark: mark, Receiver: receiver})
+					}
 				}
 			}
-		case javaNodeClassDeclaration, nodeClassExpression:
+		case javaNodeClassDeclaration, nodeAbstractClassDeclaration, nodeClassExpression:
 			out = append(out, nodeDecoratedEntryMethods(node, src, modulePath, bindings)...)
+			out = append(out, f.supertypeEntries(node, classes)...)
 		}
 		for i := 0; i < int(node.NamedChildCount()); i++ {
 			walk(node.NamedChild(i))
 		}
 	}
-	walk(root)
+	walk(f.root)
 	return out
 }
 
@@ -101,41 +110,115 @@ func nodeRegisteredHandlers(root *sitter.Node, src []byte, modulePath string, bi
 // names, through the file's imports: app = express(), router =
 // express.Router(), a parameter typed Express. A .get('/x', fn) on anything
 // else, such as a cache, is not a route.
+//
+// A function the package exports registers too, createServer(handler) for
+// import { createServer } from 'http', and so does a constructor,
+// new Worker('queue', handler).
 func nodeRouteRegistration(call *sitter.Node, src []byte, bindings nodeBindings) (entrypoints.Entry, bool) {
-	function := call.ChildByFieldName("function")
-	if function == nil || function.Type() != nodeMemberExpression {
+	args := call.ChildByFieldName(nodeArgumentsNode)
+	if args == nil || args.NamedChildCount() == 0 {
 		return entrypoints.Entry{}, false
 	}
-	property := function.ChildByFieldName("property")
-	args := call.ChildByFieldName("arguments")
-	if property == nil || args == nil || args.NamedChildCount() == 0 {
+	pkg, method, object := nodeCallee(call, src, bindings)
+	if pkg == "" {
 		return entrypoints.Entry{}, false
 	}
-	catalog := entryCatalog()
-	method := property.Content(src)
-	if !catalog.Named(entryLanguageNode, entrypoints.ShapeRegistrationCall, method) {
-		return entrypoints.Entry{}, false
-	}
-	object := function.ChildByFieldName("object")
-	entry, ok := catalog.Match(entryLanguageNode, entrypoints.ShapeRegistrationCall, nodeOrigin(object, src, bindings, 0), "", method)
-	if !ok || (entry.Path == entrypoints.PathRequired && !nodeRegistersPath(args, object)) {
+	entry, ok := entryCatalog().Match(entryLanguageNode, entrypoints.ShapeRegistrationCall, pkg, "", method)
+	if !ok || (entry.Path == entrypoints.PathRequired && !nodeRegistersPath(args, object, src)) {
 		return entrypoints.Entry{}, false
 	}
 	return entry, true
 }
 
+// nodeCallee returns the package and name a call or a new expression
+// invokes, and the receiver of a member call: express, get and app for
+// app.get(...), http, createServer and nil for a createServer imported from
+// http. The package is empty when nothing says where the callee comes from,
+// and for a name no catalog entry has.
+func nodeCallee(call *sitter.Node, src []byte, bindings nodeBindings) (pkg, name string, object *sitter.Node) {
+	function := call.ChildByFieldName("function")
+	if call.Type() == nodeNewExpression {
+		function = call.ChildByFieldName("constructor")
+	}
+	if function == nil {
+		return "", "", nil
+	}
+	switch function.Type() {
+	case nodeMemberExpression:
+		property := function.ChildByFieldName("property")
+		if property == nil {
+			return "", "", nil
+		}
+		name, object = property.Content(src), function.ChildByFieldName("object")
+		if !nodeRegistersName(name) {
+			return "", name, object
+		}
+		if object.Type() == goNodeIdentifier && nodeGlobalRuntimes[object.Content(src)] != "" && nodeOrigin(object, src, bindings, 0) == "" {
+			return nodeGlobalRuntimes[object.Content(src)], name, object
+		}
+		return nodeOrigin(object, src, bindings, 0), name, object
+	case goNodeIdentifier:
+		name = function.Content(src)
+		binding := bindings[name]
+		if binding.module == "" || nodeIdentifierOrigin(function, name, src, bindings, 0) != binding.module {
+			return "", name, nil
+		}
+		if binding.member != "" && binding.member != nodeDefaultKeyword {
+			name = binding.member[strings.LastIndex(binding.member, ".")+1:]
+		}
+		return binding.module, name, nil
+	}
+	return "", "", nil
+}
+
+// nodeGlobalRuntimes are the globals of other JavaScript runtimes, as the
+// package a catalog entry names them by.
+var nodeGlobalRuntimes = map[string]string{"Deno": "deno", "Bun": "bun"}
+
+// nodeRegistersName reports whether some entry, or a call that starts a file
+// by path, has this name: the origin of any other callee is not looked for.
+func nodeRegistersName(name string) bool {
+	return name == "fork" || strings.HasSuffix(name, "Function") || name == "Worker" ||
+		entryCatalog().Named(entryLanguageNode, entrypoints.ShapeRegistrationCall, name)
+}
+
 // nodeRegistersPath reports whether a registration names a path: as its
-// first argument, or on the route it is chained to, as in
-// app.route('/x').get(handler).
-func nodeRegistersPath(args, object *sitter.Node) bool {
-	if isNodeStringArgument(args.NamedChild(0)) {
+// first argument, in the route object it takes ({ method, url, handler }), or
+// on the route it is chained to, as in app.route('/x').get(a).post(b).
+func nodeRegistersPath(args, object *sitter.Node, src []byte) bool {
+	if first := args.NamedChild(0); isNodeStringArgument(first) || nodeRouteObject(first, src) {
 		return true
 	}
-	if object == nil || object.Type() != nodeCallExpression {
+	for object != nil && object.Type() == nodeCallExpression {
+		inner := object.ChildByFieldName(nodeArgumentsNode)
+		if inner != nil && inner.NamedChildCount() > 0 && isNodeStringArgument(inner.NamedChild(0)) {
+			return true
+		}
+		if object = object.ChildByFieldName("function"); object != nil {
+			object = object.ChildByFieldName("object")
+		}
+	}
+	return false
+}
+
+// nodeRouteObject reports an object, or a list of them, that describes a
+// route: it has a url, a path or a method.
+func nodeRouteObject(node *sitter.Node, src []byte) bool {
+	if node != nil && node.Type() == nodeArrayLiteral && node.NamedChildCount() > 0 {
+		node = node.NamedChild(0)
+	}
+	if node == nil || node.Type() != nodeObjectLiteral {
 		return false
 	}
-	inner := object.ChildByFieldName("arguments")
-	return inner != nil && inner.NamedChildCount() > 0 && isNodeStringArgument(inner.NamedChild(0))
+	for i := 0; i < int(node.NamedChildCount()); i++ {
+		if key := node.NamedChild(i).ChildByFieldName("key"); key != nil {
+			switch unquoteNodeString(key.Content(src)) {
+			case "url", "path", "method":
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func isNodeStringArgument(node *sitter.Node) bool {
@@ -196,10 +279,25 @@ func nodeRequiredModule(call *sitter.Node, src []byte) (string, bool) {
 func nodeIdentifierOrigin(at *sitter.Node, name string, src []byte, bindings nodeBindings, depth int) string {
 	for scope := at.Parent(); scope != nil; scope = scope.Parent() {
 		if value, found := nodeScopeDeclaration(scope, name, src); found {
+			if value == nil {
+				return nodeCallbackParameterOrigin(scope, src, bindings, depth+1)
+			}
 			return nodeOrigin(value, src, bindings, depth+1)
 		}
 	}
 	return bindings[name].module
+}
+
+// nodeCallbackParameterOrigin returns the package that calls an inline
+// callback, and so gives it its parameters: socket.io for the socket of
+// io.on('connection', (socket) => ...).
+func nodeCallbackParameterOrigin(fn *sitter.Node, src []byte, bindings nodeBindings, depth int) string {
+	if args := fn.Parent(); args != nil && args.Type() == nodeArgumentsNode && isNodeNestedScope(fn.Type()) {
+		if call := args.Parent(); call != nil && call.Type() == nodeCallExpression {
+			return nodeOrigin(call.ChildByFieldName("function"), src, bindings, depth)
+		}
+	}
+	return ""
 }
 
 // nodeScopeDeclaration finds name among a scope's own declarations: the
@@ -263,32 +361,6 @@ func nodeParameterDeclaration(params *sitter.Node, name string, src []byte) (*si
 		return nil, true
 	}
 	return nil, false
-}
-
-// nodeHandlerArguments returns the functions a route registration passes:
-// inline functions, names of functions, members of an imported module, and
-// the same one call deep, for a wrapper such as asyncHandler(fn).
-func nodeHandlerArguments(call *sitter.Node, src []byte, modulePath string, bindings nodeBindings) []FunctionID {
-	args := call.ChildByFieldName("arguments")
-	var out []FunctionID
-	for i := 0; i < int(args.NamedChildCount()); i++ {
-		arg := args.NamedChild(i)
-		if id, ok := nodeFunctionReference(arg, src, modulePath, bindings); ok {
-			out = append(out, id)
-			continue
-		}
-		if arg.Type() != nodeCallExpression {
-			continue
-		}
-		if inner := arg.ChildByFieldName("arguments"); inner != nil {
-			for j := 0; j < int(inner.NamedChildCount()); j++ {
-				if id, ok := nodeFunctionReference(inner.NamedChild(j), src, modulePath, bindings); ok {
-					out = append(out, id)
-				}
-			}
-		}
-	}
-	return out
 }
 
 // nodeFunctionReference names the function an expression denotes: an inline
@@ -656,7 +728,7 @@ func nodeCommonJSExportValue(value *sitter.Node, name string, src []byte, module
 // where the file is, as the POST of a Next.js app/**/route.ts. An entry
 // counts only when the nearest package.json declares its package, so an
 // app/ or pages/ directory of a project without Next.js is nothing special.
-func nodeFileConventionEntries(filePath string, exports map[string]FunctionID, defaults []FunctionID) []EntryRef {
+func nodeFileConventionEntries(filePath string, exports map[string]FunctionID, defaults []FunctionID, objects map[string]FunctionID) []EntryRef {
 	entries := entryCatalog().Entries(entryLanguageNode, entrypoints.ShapeFileConvention)
 	if len(entries) == 0 {
 		return nil
@@ -665,15 +737,14 @@ func nodeFileConventionEntries(filePath string, exports map[string]FunctionID, d
 	if manifest == nil {
 		return nil
 	}
-	slashed := "/" + filepath.ToSlash(filePath)
-	base := filepath.Base(slashed)
+	base := filepath.Base(filePath)
 	stem := strings.TrimSuffix(base, filepath.Ext(base))
 	var out []EntryRef
 	for i := range entries {
 		entry := &entries[i]
 		if !manifest.declaresAny(entry.From) ||
-			(entry.Directory != "" && !strings.Contains(slashed, "/"+entry.Directory+"/")) ||
-			(len(entry.Files) > 0 && !slices.Contains(entry.Files, stem)) {
+			(len(entry.Files) > 0 && !slices.Contains(entry.Files, stem)) ||
+			!manifest.places(filePath, entry) {
 			continue
 		}
 		mark := catalogEntryMark(entry)
@@ -685,16 +756,75 @@ func nodeFileConventionEntries(filePath string, exports map[string]FunctionID, d
 			} else if id, ok := exports[name]; ok {
 				out = append(out, EntryRef{Function: id, Mark: mark})
 			}
+			for property, id := range objects {
+				if property == name || (strings.HasSuffix(name, ".*") && strings.HasPrefix(property, strings.TrimSuffix(name, "*"))) {
+					out = append(out, EntryRef{Function: id, Mark: mark})
+				}
+			}
 		}
 	}
 	return out
 }
 
+// places reports whether filePath is where entry's convention looks for it.
+// The directory of an anchored entry, or the file when it names none, is
+// at the root of the application or under its src/: src/components/pages is
+// not the pages directory of Next.js. The application's root is the
+// directory of its package.json, or one with a project configuration of its
+// own (next.config.js, or project.json in an Nx workspace, where only the
+// workspace has a package.json).
+func (m *nodeManifest) places(filePath string, entry *entrypoints.Entry) bool {
+	fileDir := absPath(filepath.Dir(filePath))
+	dir := filepath.ToSlash(fileDir) + "/"
+	if !entry.Anchored {
+		return entry.Directory == "" || strings.Contains(dir, "/"+entry.Directory+"/")
+	}
+	if entry.Directory == "" {
+		return m.appRoot(fileDir)
+	}
+	segment := "/" + entry.Directory + "/"
+	for from := 0; ; {
+		at := strings.Index(dir[from:], segment)
+		if at < 0 {
+			return false
+		}
+		if m.appRoot(filepath.FromSlash(dir[:from+at])) {
+			return true
+		}
+		from += at + 1
+	}
+}
+
+// appRoot reports whether dir, or the directory above when dir is a src/, is
+// the root of an application.
+func (m *nodeManifest) appRoot(dir string) bool {
+	for _, root := range []string{dir, strings.TrimSuffix(dir, string(filepath.Separator)+"src")} {
+		if root == absPath(m.dir) {
+			return true
+		}
+		for _, pattern := range []string{"next.config.*", "nuxt.config.*", "project.json"} {
+			if found, err := filepath.Glob(filepath.Join(root, pattern)); err == nil && len(found) > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // nodeRunsAsMain reports whether the module runs as a program when Node
-// starts it directly: if (require.main === module).
+// starts it directly: if (require.main === module), if (import.meta.main), or
+// a comparison of import.meta.url with process.argv[1]. A module whose own
+// statements start a server of another runtime, Deno.serve(handler), is a
+// program too.
 func nodeRunsAsMain(root *sitter.Node, src []byte) bool {
 	for i := 0; i < int(root.NamedChildCount()); i++ {
 		stmt := root.NamedChild(i)
+		if stmt.Type() == nodeExpressionStatement && stmt.NamedChildCount() > 0 && nodeCalledProperty(stmt.NamedChild(0), src) == "serve" {
+			object := stmt.NamedChild(0).ChildByFieldName("function").ChildByFieldName("object")
+			if object != nil && nodeGlobalRuntimes[object.Content(src)] != "" {
+				return true
+			}
+		}
 		if stmt.Type() != nodeIfStatement {
 			continue
 		}
@@ -703,9 +833,12 @@ func nodeRunsAsMain(root *sitter.Node, src []byte) bool {
 			continue
 		}
 		text := strings.Join(strings.Fields(condition.Content(src)), "")
+		if strings.Contains(text, "import.meta.url") && strings.Contains(text, "process.argv") {
+			return true
+		}
 		text = strings.Trim(text, "()")
 		switch text {
-		case "require.main===module", "require.main==module", "module===require.main", "module==require.main":
+		case "import.meta.main", "require.main===module", "require.main==module", "module===require.main", "module==require.main":
 			return true
 		}
 	}

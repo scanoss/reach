@@ -1,0 +1,23 @@
+schema_version: "1"
+language: node
+framework:
+  name: sveltekit
+  description: "SvelteKit file conventions. A file counts only when the nearest package.json declares @sveltejs/kit. +server files export one handler per HTTP method; +page and +layout files export load; the hooks files export handle, handleError, handleFetch, init and reroute. (The form actions export is an object of functions and needs a parser change.)"
+entries:
+  - shape: file_convention
+    from: ["@sveltejs/kit"]
+    directory: routes
+    files: ["+server"]
+    names: [GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, fallback]
+    root_kind: framework_entry
+  - shape: file_convention
+    from: ["@sveltejs/kit"]
+    directory: routes
+    files: ["+page", "+page.server", "+layout", "+layout.server"]
+    names: [load, entries, "actions.*"]
+    root_kind: framework_entry
+  - shape: file_convention
+    from: ["@sveltejs/kit"]
+    files: [hooks.server, hooks.client, hooks]
+    names: [handle, handleError, handleFetch, handleValidationError, init, reroute]
+    root_kind: framework_entry

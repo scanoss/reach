@@ -1,0 +1,11 @@
+schema_version: "1"
+language: python
+framework:
+  name: schedule
+  description: "Jobs of the schedule library: schedule.every().day.do(job)."
+entries:
+  - shape: registration_call
+    from: [schedule]
+    names: [do]
+    path: optional
+    root_kind: framework_entry

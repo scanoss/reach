@@ -6,6 +6,7 @@ package callgraph
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -1075,6 +1076,10 @@ func (b *Builder) addAnalyses(graph *CallGraph, analyses []*FileAnalysis, projec
 		mergeNamedValues(graph, analysis)
 		mergeJavaMemberTypes(graph, analysis)
 		graph.entryRefs = append(graph.entryRefs, analysis.EntryRefs...)
+		if graph.valueOrigins == nil && len(analysis.valueOrigins) > 0 {
+			graph.valueOrigins = make(map[valueRef]valueOrigin)
+		}
+		maps.Copy(graph.valueOrigins, analysis.valueOrigins)
 		mergeNodeFileFacts(graph, analysis)
 	}
 }

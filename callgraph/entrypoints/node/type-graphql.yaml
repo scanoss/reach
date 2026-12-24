@@ -1,0 +1,10 @@
+schema_version: "1"
+language: node
+framework:
+  name: type-graphql
+  description: "TypeGraphQL resolver methods: @Query(), @Mutation(), @Subscription(), @FieldResolver()."
+entries:
+  - shape: decorator
+    from: [type-graphql]
+    names: [Query, Mutation, Subscription, FieldResolver]
+    root_kind: framework_entry

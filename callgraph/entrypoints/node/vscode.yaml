@@ -1,0 +1,21 @@
+schema_version: "1"
+language: node
+framework:
+  name: vscode
+  description: "VS Code extensions: the activate and deactivate exports of the extension entry file, commands registered with vscode.commands.registerCommand('id', handler), and workspace event handlers. A file counts only when the nearest package.json declares vscode or @types/vscode."
+entries:
+  - shape: file_convention
+    from: [vscode, "@types/vscode"]
+    files: [extension, main, index]
+    names: [activate, deactivate]
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [vscode]
+    names: [registerCommand, registerTextEditorCommand]
+    path: required
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [vscode]
+    names: [onDidChangeTextDocument, onDidOpenTextDocument, onDidSaveTextDocument, onDidCloseTextDocument, onDidChangeConfiguration, onDidChangeActiveTextEditor, onDidChangeWorkspaceFolders]
+    path: optional
+    root_kind: framework_entry

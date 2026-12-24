@@ -1579,6 +1579,7 @@ func (p *PythonParser) processImportStatement(node *sitter.Node, src []byte, ana
 func (p *PythonParser) processImportFromStatement(node *sitter.Node, src []byte, analysis *FileAnalysis) {
 	modulePath, ok := pythonImportFromModulePath(node.ChildByFieldName("module_name"), src, pythonImportingPackage(analysis))
 	if !ok {
+		recordPythonRootSiblings(node, src, analysis)
 		return
 	}
 
@@ -1617,6 +1618,29 @@ func (p *PythonParser) processImportFromStatement(node *sitter.Node, src []byte,
 	for i := 0; i < int(node.ChildCount()); i++ {
 		if node.Child(i).Type() == "wildcard_import" {
 			analysis.WildcardImports = append(analysis.WildcardImports, modulePath)
+		}
+	}
+}
+
+// recordPythonRootSiblings records `from . import views` in a module at the
+// scan root. The package it imports from has no name there, so each imported
+// name is a module of its own, as `import views` would bind it.
+func recordPythonRootSiblings(node *sitter.Node, src []byte, analysis *FileAnalysis) {
+	from := node.ChildByFieldName("module_name")
+	if from == nil || from.Content(src) != "." || pythonImportingPackage(analysis) != "" {
+		return
+	}
+	for i := 0; i < int(node.ChildCount()); i++ {
+		if node.FieldNameForChild(i) != pythonFieldName {
+			continue
+		}
+		name, alias := node.Child(i), node.Child(i)
+		if name.Type() == pythonNodeAliasedImport {
+			alias = name.ChildByFieldName("alias")
+			name = name.ChildByFieldName("name")
+		}
+		if name != nil && alias != nil {
+			recordPythonImportOnce(analysis, alias.Content(src), name.Content(src))
 		}
 	}
 }

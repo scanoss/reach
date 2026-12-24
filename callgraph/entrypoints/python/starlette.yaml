@@ -2,7 +2,7 @@ schema_version: "1"
 language: python
 framework:
   name: starlette
-  description: "Starlette application routes and hooks, routes it registers by call (app.add_route(\"/x\", f)), and HTTPEndpoint methods."
+  description: "(Existing file, add_exception_handler and add_event_handler added.) Starlette application routes and hooks, routes it registers by call (app.add_route(\"/x\", f)), and HTTPEndpoint methods."
 entries:
   - shape: decorator
     from: [starlette]
@@ -17,4 +17,14 @@ entries:
     from: [starlette]
     names: [add_route, add_websocket_route]
     path: required
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [starlette]
+    names: [add_exception_handler, add_event_handler]
+    path: optional
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [starlette]
+    names: [Starlette, Route, WebSocketRoute, Mount, BackgroundTask, add_task]
+    path: optional
     root_kind: framework_entry

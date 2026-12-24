@@ -1,0 +1,60 @@
+schema_version: "1"
+language: node
+framework:
+  name: nuxt
+  description: "Nuxt and Nitro file conventions. A file counts only when the nearest package.json declares nuxt, nitropack or nitro. Server routes, middleware, plugins and tasks export the handler as default, wrapped in defineEventHandler (Nitro 2) or defineHandler (Nitro 3); the wrapped inline function or named function is the entry. Nuxt route middleware and plugins are wrapped the same way."
+entries:
+  - shape: file_convention
+    from: [nuxt, nitropack, nitro]
+    directory: server/api
+    names: [default]
+    anchored: true
+    root_kind: framework_entry
+  - shape: file_convention
+    from: [nuxt, nitropack, nitro]
+    directory: server/routes
+    names: [default]
+    anchored: true
+    root_kind: framework_entry
+  - shape: file_convention
+    from: [nuxt, nitropack, nitro]
+    directory: server/middleware
+    names: [default]
+    anchored: true
+    root_kind: framework_entry
+  - shape: file_convention
+    from: [nuxt, nitropack, nitro]
+    directory: server/plugins
+    names: [default]
+    anchored: true
+    root_kind: framework_entry
+  - shape: file_convention
+    from: [nuxt, nitropack, nitro]
+    directory: server/tasks
+    names: [default]
+    anchored: true
+    root_kind: framework_entry
+  - shape: file_convention
+    from: [nuxt]
+    directory: middleware
+    names: [default]
+    anchored: true
+    root_kind: framework_entry
+  - shape: file_convention
+    from: [nuxt]
+    directory: plugins
+    names: [default]
+    anchored: true
+    root_kind: framework_entry
+  - shape: file_convention
+    from: ["nuxt"]
+    directory: app/middleware
+    names: [default]
+    anchored: true
+    root_kind: framework_entry
+  - shape: file_convention
+    from: ["nuxt"]
+    directory: app/plugins
+    names: [default]
+    anchored: true
+    root_kind: framework_entry

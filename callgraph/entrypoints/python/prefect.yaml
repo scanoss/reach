@@ -1,0 +1,10 @@
+schema_version: "1"
+language: python
+framework:
+  name: prefect
+  description: "Prefect flows and tasks: @flow and @task, which the Prefect engine runs by deployment or schedule."
+entries:
+  - shape: decorator
+    from: [prefect]
+    names: [flow, task]
+    root_kind: framework_entry

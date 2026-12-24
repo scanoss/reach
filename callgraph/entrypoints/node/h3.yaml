@@ -1,0 +1,16 @@
+schema_version: "1"
+language: node
+framework:
+  name: h3
+  description: "h3 routers and applications (the engine under Nitro and Nuxt): router.get('/x', handler), app.use(handler)."
+entries:
+  - shape: registration_call
+    from: [h3]
+    names: [get, post, put, patch, delete, head, options, all, on]
+    path: required
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [h3]
+    names: [use]
+    path: optional
+    root_kind: framework_entry

@@ -1,0 +1,11 @@
+schema_version: "1"
+language: node
+framework:
+  name: js-runtimes
+  description: Request handlers of the servers built into Deno and Bun.
+entries:
+  - shape: registration_call
+    from: ["deno", "bun"]
+    names: [serve]
+    path: optional
+    root_kind: framework_entry

@@ -1,0 +1,11 @@
+schema_version: "1"
+language: node
+framework:
+  name: netlify
+  description: "Netlify Functions: files under netlify/functions export handler (the Lambda-compatible form) or a default function (the modern form). A file counts only when the nearest package.json declares @netlify/functions."
+entries:
+  - shape: file_convention
+    from: ["@netlify/functions"]
+    directory: functions
+    names: [handler, default]
+    root_kind: framework_entry

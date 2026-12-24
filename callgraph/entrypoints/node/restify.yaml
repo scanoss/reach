@@ -1,0 +1,16 @@
+schema_version: "1"
+language: node
+framework:
+  name: restify
+  description: "restify servers: server.get('/x', handler) and siblings (del and opts spell DELETE and OPTIONS), server.use(handler), server.pre(handler)."
+entries:
+  - shape: registration_call
+    from: [restify]
+    names: [get, post, put, patch, head, del, opts]
+    path: required
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [restify]
+    names: [use, pre]
+    path: optional
+    root_kind: framework_entry

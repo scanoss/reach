@@ -787,6 +787,9 @@ type FileAnalysis struct {
 	// declared in another file, so the builder resolves them once every file
 	// is parsed (resolveEntryRefs).
 	EntryRefs []EntryRef
+	// valueOrigins are what the values the module declares come from, for a
+	// registration in another file (resolveReceiverRefs).
+	valueOrigins map[valueRef]valueOrigin
 	// nodeInstances maps each name a Node module exports an instance under,
 	// or "default", to the class it is an instance of.
 	nodeInstances map[string]FunctionID
@@ -1049,6 +1052,8 @@ type CallGraph struct {
 	// entryRefs collects FileAnalysis.EntryRefs while files are merged;
 	// resolveEntryRefs consumes it.
 	entryRefs []EntryRef
+	// valueOrigins collects FileAnalysis.valueOrigins the same way.
+	valueOrigins map[valueRef]valueOrigin
 	// lateModuleMarks holds the marks resolveEntryRefs found no <module>
 	// declaration for, keyed by the function key: the Node value flow pass
 	// gives a module whose top level only imports its <module> later, and

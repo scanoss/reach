@@ -2,15 +2,15 @@ schema_version: "1"
 language: node
 framework:
   name: nestjs
-  description: "NestJS method decorators: HTTP routes, microservice message and event handlers, schedules, event emitter and WebSocket handlers, queue processors."
+  description: "NestJS method decorators: HTTP routes and server-sent events, GraphQL resolvers, gRPC and microservice message and event handlers, schedules, event emitter, WebSocket and queue handlers, CQRS sagas. (Existing file, new entries marked 'added'.)"
 entries:
   - shape: decorator
     from: ["@nestjs/common"]
-    names: [Get, Post, Put, Delete, Patch, Head, Options, All]
+    names: [Get, Post, Put, Delete, Patch, Head, Options, All, Sse]   # Sse added
     root_kind: framework_entry
   - shape: decorator
     from: ["@nestjs/microservices"]
-    names: [MessagePattern, EventPattern]
+    names: [MessagePattern, EventPattern, GrpcMethod, GrpcStreamMethod, GrpcStreamCall]   # Grpc* added
     root_kind: framework_entry
   - shape: decorator
     from: ["@nestjs/schedule"]
@@ -26,5 +26,79 @@ entries:
     root_kind: framework_entry
   - shape: decorator
     from: ["@nestjs/bull", "@nestjs/bullmq"]
-    names: [Process]
+    names: [Process, OnQueueActive, OnQueueCompleted, OnQueueFailed, OnQueueProgress, OnQueueError, OnQueueWaiting, OnQueueStalled, OnQueuePaused, OnQueueResumed, OnQueueCleaned, OnQueueDrained, OnQueueRemoved, OnGlobalQueueCompleted, OnGlobalQueueFailed, OnWorkerEvent, OnQueueEvent]   # event hooks added
+    root_kind: framework_entry
+  # added: @nestjs/graphql resolver methods (code first).
+  - shape: decorator
+    from: ["@nestjs/graphql"]
+    names: [Query, Mutation, Subscription, ResolveField, ResolveReference]
+    root_kind: framework_entry
+  # added: @nestjs/cqrs saga methods.
+  - shape: decorator
+    from: ["@nestjs/cqrs"]
+    names: [Saga]
+    root_kind: framework_entry
+  # What a NestJS application implements for the request pipeline and the lifecycle.
+  - shape: supertype
+    from: ["@nestjs/common"]
+    types: [CanActivate]
+    names: [canActivate]
+    hook: true
+    root_kind: framework_entry
+  - shape: supertype
+    from: ["@nestjs/common"]
+    types: [PipeTransform]
+    names: [transform]
+    hook: true
+    root_kind: framework_entry
+  - shape: supertype
+    from: ["@nestjs/common"]
+    types: [NestInterceptor]
+    names: [intercept]
+    hook: true
+    root_kind: framework_entry
+  - shape: supertype
+    from: ["@nestjs/common", "@nestjs/core"]
+    types: [ExceptionFilter, BaseExceptionFilter]
+    names: [catch]
+    hook: true
+    root_kind: framework_entry
+  - shape: supertype
+    from: ["@nestjs/common"]
+    types: [NestMiddleware]
+    names: [use]
+    hook: true
+    root_kind: framework_entry
+  - shape: supertype
+    from: ["@nestjs/common"]
+    types: [OnModuleInit, OnApplicationBootstrap, OnModuleDestroy, BeforeApplicationShutdown, OnApplicationShutdown, NestModule]
+    names: [onModuleInit, onApplicationBootstrap, onModuleDestroy, beforeApplicationShutdown, onApplicationShutdown, configure]
+    hook: true
+    root_kind: framework_entry
+  - shape: supertype
+    from: ["@nestjs/websockets"]
+    types: [OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect]
+    names: [afterInit, handleConnection, handleDisconnect]
+    root_kind: framework_entry
+  - shape: supertype
+    from: ["@nestjs/bullmq"]
+    types: [WorkerHost]
+    names: [process]
+    root_kind: framework_entry
+  - shape: supertype
+    from: ["@nestjs/passport"]
+    types: [PassportStrategy]
+    names: [validate]
+    hook: true
+    root_kind: framework_entry
+  - shape: supertype
+    from: ["@nestjs/passport"]
+    types: [AuthGuard]
+    names: [handleRequest, getAuthenticateOptions, canActivate]
+    hook: true
+    root_kind: framework_entry
+  - shape: supertype
+    from: ["@nestjs/cqrs"]
+    types: [ICommandHandler, IQueryHandler, IEventHandler]
+    names: [execute, handle]
     root_kind: framework_entry

@@ -1,0 +1,16 @@
+schema_version: "1"
+language: node
+framework:
+  name: astro
+  description: "Astro endpoints (src/pages/**/*.ts export one handler per HTTP method, or ALL) and middleware (src/middleware.ts exports onRequest). A file counts only when the nearest package.json declares astro. .astro files are not parsed."
+entries:
+  - shape: file_convention
+    from: [astro]
+    directory: pages
+    names: [GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS, ALL]
+    root_kind: framework_entry
+  - shape: file_convention
+    from: [astro]
+    files: [middleware]
+    names: [onRequest]
+    root_kind: framework_entry

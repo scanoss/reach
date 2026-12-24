@@ -1,0 +1,11 @@
+schema_version: "1"
+language: node
+framework:
+  name: trpc
+  description: "tRPC procedures: t.procedure.query(handler), .mutation(handler), .subscription(handler). Works where the procedure builder is created in the same file as the call (a publicProcedure imported from another module needs cross-module origins)."
+entries:
+  - shape: registration_call
+    from: ["@trpc/server"]
+    names: [query, mutation, subscription]
+    path: optional
+    root_kind: framework_entry

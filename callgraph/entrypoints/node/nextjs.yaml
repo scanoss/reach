@@ -2,7 +2,7 @@ schema_version: "1"
 language: node
 framework:
   name: nextjs
-  description: "Next.js file conventions. A file counts only when the nearest package.json declares next as a dependency. names lists the exports Next.js calls; default is the default export, and a default export that wraps a function (export default withAuth(Page)) names the wrapped one."
+  description: "Next.js file conventions. A file counts only when the nearest package.json declares next as a dependency. names lists the exports Next.js calls; default is the default export, and a default export that wraps a function (export default withAuth(Page)) names the wrapped one. (Existing file, new entries marked 'added'.)"
 entries:
   # app router route handlers: app/**/route.ts, one export per HTTP method.
   - shape: file_convention
@@ -10,27 +10,39 @@ entries:
     directory: app
     files: [route]
     names: [GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS]
+    anchored: true
     root_kind: framework_entry
   # app router files Next.js renders.
   - shape: file_convention
     from: [next]
     directory: app
-    files: [page, layout, template, loading, error, not-found, default, global-error]
-    names: [default, generateMetadata, generateStaticParams]
+    files: [page, layout, template, loading, error, not-found, default, global-error, forbidden, unauthorized, sitemap, robots, manifest, icon, apple-icon, opengraph-image, twitter-image]   # forbidden, unauthorized and the metadata files (sitemap.ts, robots.ts, manifest.ts, icon.tsx, ...) added
+    names: [default, generateMetadata, generateStaticParams, generateViewport, generateSitemaps, generateImageMetadata]   # generateViewport, generateSitemaps, generateImageMetadata added (claims are keyed by directory, so the metadata files share this entry)
+    anchored: true
     root_kind: framework_entry
   # pages router pages and pages/api routes.
   - shape: file_convention
     from: [next]
     directory: pages
     names: [default, getServerSideProps, getStaticProps, getStaticPaths]
+    anchored: true
     root_kind: framework_entry
   - shape: file_convention
     from: [next]
     files: [middleware]
     names: [middleware, default]
+    anchored: true
+    root_kind: framework_entry
+  # added: Next.js 16 renamed middleware.ts to proxy.ts.
+  - shape: file_convention
+    from: [next]
+    files: [proxy]
+    names: [proxy, default]
+    anchored: true
     root_kind: framework_entry
   - shape: file_convention
     from: [next]
     files: [instrumentation]
-    names: [register]
+    names: [register, onRequestError]   # onRequestError added
+    anchored: true
     root_kind: framework_entry

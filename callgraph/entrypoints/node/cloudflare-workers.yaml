@@ -1,0 +1,16 @@
+schema_version: "1"
+language: node
+framework:
+  name: cloudflare-workers
+  description: Handlers of a Cloudflare Worker and the methods the runtime calls on a Durable Object, a Workflow or an entrypoint class.
+entries:
+  - shape: file_convention
+    from: ["wrangler", "@cloudflare/workers-types", "@cloudflare/vite-plugin"]
+    files: [index, worker, _worker, main, app, server]
+    names: [default.fetch, default.scheduled, default.queue, default.email, default.tail, default.trace, default.test]
+    root_kind: framework_entry
+  - shape: supertype
+    from: ["cloudflare:workers"]
+    types: [WorkerEntrypoint, DurableObject, WorkflowEntrypoint]
+    names: [fetch, scheduled, queue, email, tail, alarm, webSocketMessage, webSocketClose, webSocketError, run]
+    root_kind: framework_entry

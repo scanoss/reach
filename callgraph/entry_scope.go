@@ -256,7 +256,9 @@ func establishesEntry(decl *FunctionDecl, mark EntryMark, root string) bool {
 	}
 	switch mark.Kind {
 	case RootKindMain:
-		return true
+		// A Python package that others install has a public API next to the
+		// command it installs.
+		return !strings.HasSuffix(decl.FilePath, ".py") || !nearestPythonManifest(filepath.Dir(decl.FilePath)).packaged
 	case RootKindFrameworkEntry:
 		entry, cataloged := entryCatalog().Entry(mark.Rule)
 		return mark.Rule != "" && (!cataloged || !entry.Hook)

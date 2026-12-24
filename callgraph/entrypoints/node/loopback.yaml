@@ -1,0 +1,10 @@
+schema_version: "1"
+language: node
+framework:
+  name: loopback
+  description: "LoopBack 4 REST controller methods: @get('/x'), @post, @put, @patch, @del, @operation."
+entries:
+  - shape: decorator
+    from: ["@loopback/rest"]
+    names: [get, post, put, patch, del, operation]
+    root_kind: framework_entry

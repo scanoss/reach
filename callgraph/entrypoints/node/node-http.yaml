@@ -1,0 +1,11 @@
+schema_version: "1"
+language: node
+framework:
+  name: node-http
+  description: "Plain Node servers: http.createServer(requestListener), https.createServer(options, requestListener), http2.createSecureServer(options, listener). Only the member form (http.createServer) is recognized; a bare createServer imported by name needs a parser change."
+entries:
+  - shape: registration_call
+    from: [http, https, http2, "node:http", "node:https", "node:http2"]
+    names: [createServer, createSecureServer]
+    path: optional
+    root_kind: framework_entry

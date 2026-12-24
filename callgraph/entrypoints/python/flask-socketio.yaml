@@ -1,0 +1,10 @@
+schema_version: "1"
+language: python
+framework:
+  name: flask-socketio
+  description: "Flask-SocketIO event handlers: @socketio.on('message'), @socketio.on_error(), @socketio.on_error_default."
+entries:
+  - shape: decorator
+    from: [flask_socketio]
+    names: [on, on_error, on_error_default, on_event]
+    root_kind: framework_entry

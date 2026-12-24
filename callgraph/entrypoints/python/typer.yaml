@@ -8,3 +8,8 @@ entries:
     from: [typer]
     names: [command, callback]
     root_kind: framework_entry
+  - shape: registration_call
+    from: [typer]
+    names: [run]
+    path: optional
+    root_kind: framework_entry

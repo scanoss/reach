@@ -1,0 +1,10 @@
+schema_version: "1"
+language: python
+framework:
+  name: flask-jwt-extended
+  description: "Flask-JWT-Extended callbacks: @jwt.user_lookup_loader, token_in_blocklist_loader, additional_claims_loader, expired_token_loader and the other loader decorators."
+entries:
+  - shape: decorator
+    from: [flask_jwt_extended]
+    names: [user_lookup_loader, user_identity_loader, token_in_blocklist_loader, additional_claims_loader, additional_headers_loader, expired_token_loader, invalid_token_loader, unauthorized_loader, revoked_token_loader, needs_fresh_token_loader, token_verification_loader, token_verification_failed_loader, user_lookup_error_loader]
+    root_kind: framework_entry

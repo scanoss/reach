@@ -1,0 +1,11 @@
+schema_version: "1"
+language: node
+framework:
+  name: amqplib
+  description: Message handlers of an amqplib channel.
+entries:
+  - shape: registration_call
+    from: ["amqplib", "amqp-connection-manager"]
+    names: [consume, addSetup]
+    path: optional
+    root_kind: framework_entry

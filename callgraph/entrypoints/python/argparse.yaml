@@ -1,0 +1,11 @@
+schema_version: "1"
+language: python
+framework:
+  name: argparse
+  description: "Subcommand functions of an argparse program: parser.set_defaults(func=run)."
+entries:
+  - shape: registration_call
+    from: [argparse]
+    names: [set_defaults]
+    path: optional
+    root_kind: framework_entry

@@ -2,7 +2,7 @@ schema_version: "1"
 language: python
 framework:
   name: flask
-  description: "Flask views and request hooks on an application or blueprint (@app.route, @bp.get, @app.before_request), views it registers by call (app.add_url_rule(\"/x\", view_func=f)), and the methods of a class-based MethodView."
+  description: "(Existing file, new request-scope hooks and the application-factory convention added.) Flask views and request hooks on an application or blueprint (@app.route, @bp.get, @app.before_request), views it registers by call (app.add_url_rule(\"/x\", view_func=f)), and the methods of a class-based MethodView."
 entries:
   - shape: decorator
     from: [flask]
@@ -17,4 +17,27 @@ entries:
     from: [flask]
     names: [add_url_rule]
     path: required
+    root_kind: framework_entry
+  # added: more hooks Flask calls without a visible caller.
+  - shape: decorator
+    from: [flask]
+    names: [teardown_appcontext, teardown_app_request, context_processor, app_context_processor, template_filter, app_template_filter, template_global, app_template_global, template_test, app_template_test, url_value_preprocessor, app_url_value_preprocessor, url_defaults, app_url_defaults, shell_context_processor, before_first_request, before_serving, after_serving]
+    hook: true
+    root_kind: framework_entry
+  - shape: registration_call
+    from: [flask]
+    names: [register_error_handler]
+    path: optional
+    root_kind: framework_entry
+  # added: the application factory. flask run finds create_app or make_app in the app module
+  # (the decorators inside are not graph nodes, so the factory is the reachable target).
+  - shape: file_convention
+    from: [flask]
+    files: [__init__, app, factory, main, application, server, wsgi, run]
+    names: [create_app, make_app]
+    root_kind: framework_entry
+  # Commands of the application or a blueprint: @app.cli.command("seed").
+  - shape: decorator
+    from: [flask.Flask.cli, flask.Blueprint.cli, flask.current_app.cli, flask.cli]
+    names: [command, group]
     root_kind: framework_entry

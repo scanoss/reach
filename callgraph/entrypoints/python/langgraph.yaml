@@ -1,0 +1,11 @@
+schema_version: "1"
+language: python
+framework:
+  name: langgraph
+  description: "LangGraph nodes and edges registered on a StateGraph: graph.add_node('name', fn) and graph.add_conditional_edges('node', router). The node name comes first, so the function is the second argument."
+entries:
+  - shape: registration_call
+    from: [langgraph]
+    names: [add_node, add_conditional_edges, add_sequence]
+    path: required
+    root_kind: framework_entry
