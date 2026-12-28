@@ -29,6 +29,8 @@ const (
 	FormatNginx      = "nginx"
 	FormatApache     = "apache"
 	FormatJSON       = "json" // JSON with comments and trailing commas (JSONC) too
+	FormatPEM        = "pem"
+	FormatDER        = "der"
 )
 
 // Entry is one setting of a configuration file, one object or array of a
@@ -39,7 +41,7 @@ const (
 type Entry struct {
 	File      string   // slash path relative to the scanned root
 	Line      int      // 1-based; 0 in a binary file
-	Column    int      // 1-based byte column where Value starts; 0 in a binary file
+	Column    int      // 1-based byte column where Value starts; 0 in a binary file or a PEM block
 	Offset    int64    // byte offset of Value, or of the certificate or key
 	KeyLine   int      // position of the last Path element (a JSON key at its quote); 0 when it has none
 	KeyColumn int      //
@@ -301,6 +303,14 @@ func Parse(format, rel string, data []byte) ([]Entry, error) {
 		out, err = parseJSON(data)
 		if err != nil {
 			return nil, err
+		}
+	case FormatPEM, FormatDER:
+		if bytes.Contains(data, []byte(pemBegin)) {
+			if out, err = parsePEM(data); err != nil {
+				return nil, err
+			}
+		} else {
+			out = parseDERFile(data) // DER content whatever the file is named
 		}
 	}
 	for i := range out {
