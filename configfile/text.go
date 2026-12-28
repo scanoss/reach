@@ -5,6 +5,7 @@ package configfile
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 )
 
@@ -157,7 +158,7 @@ func parsePostgreSQL(data []byte) []Entry {
 // parseApache reads httpd.conf syntax: `Directive args`, <Section args> ...
 // </Section> nesting, `#` comments on their own line, backslash continuation.
 // The Path holds the enclosing section names, then the directive.
-func parseApache(data []byte) []Entry {
+func parseApache(data []byte) ([]Entry, error) {
 	var out []Entry
 	var stack []string
 	for _, l := range splitLines(data, true) {
@@ -172,6 +173,9 @@ func parseApache(data []byte) []Entry {
 			continue
 		}
 		if t[0] == '<' && strings.HasSuffix(t, ">") {
+			if len(stack) >= maxNesting {
+				return nil, errors.New("apache: sections nested too deep")
+			}
 			name, _, _ := strings.Cut(strings.TrimSpace(t[1:len(t)-1]), " ")
 			stack = append(stack, name)
 			continue
@@ -180,9 +184,12 @@ func parseApache(data []byte) []Entry {
 		name, _, _ := strings.Cut(t, " ")
 		name, _, _ = strings.Cut(name, "\t")
 		value, col := valueAt(l.text, lead+len(name))
+		if len(out) >= maxEntries {
+			return nil, errTooManyEntries
+		}
 		out = append(out, setting(l, lead+1, col, value, append(append([]string{}, stack...), name)...))
 	}
-	return out
+	return out, nil
 }
 
 // cutComment drops a `#` comment outside quotes; OpenSSL also honours

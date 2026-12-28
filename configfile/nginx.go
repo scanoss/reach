@@ -44,13 +44,15 @@ func parseNginx(data []byte) ([]Entry, error) {
 			return
 		}
 		if !dataBlock(stack) && !directiveName.MatchString(words[0]) {
-			bad = fmt.Errorf("nginx: %q is not a directive name", words[0])
+			bad = fmt.Errorf("nginx: invalid directive name at offset %d", name) // the word itself may be a secret
 		}
 		if block {
 			if len(stack) >= maxNesting {
 				bad = fmt.Errorf("nginx: blocks nested too deep at offset %d", name)
 			}
 			stack = append(stack, words[0])
+		} else if len(out) >= maxEntries {
+			bad = errTooManyEntries
 		} else {
 			e := Entry{Path: append(append([]string{}, stack...), words[0]), Value: strings.Join(words[1:], " ")}
 			at := first

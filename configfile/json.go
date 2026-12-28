@@ -33,6 +33,12 @@ func parseJSON(data []byte) ([]Entry, error) {
 // nests this far, and each entry copies its whole path.
 const maxNesting = 64
 
+// maxEntries bounds the entries of one file, so a hostile file cannot make
+// the copied paths outgrow memory; no configuration comes near it.
+const maxEntries = 50000
+
+var errTooManyEntries = errors.New("too many entries")
+
 type jsonWalker struct {
 	data  []byte
 	dec   *json.Decoder
@@ -61,6 +67,9 @@ func (w *jsonWalker) emit(path []string, keyAt, at int, valueType, value string)
 // value reads one value at path; keyAt is the offset of its key, -1 when it
 // has none (the root, an array element).
 func (w *jsonWalker) value(path []string, keyAt int) error {
+	if len(w.out) >= maxEntries {
+		return errTooManyEntries
+	}
 	at := w.start()
 	tok, err := w.dec.Token()
 	if err != nil {

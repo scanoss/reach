@@ -228,8 +228,9 @@ func TestNginxRefusesWhatNginxWould(t *testing.T) {
 // quadratically with the file.
 func TestDeepNestingIsRefused(t *testing.T) {
 	for format, body := range map[string]string{
-		FormatJSON:  strings.Repeat("[", 5000) + strings.Repeat("]", 5000),
-		FormatNginx: strings.Repeat("a {", 5000) + "b c;" + strings.Repeat("}", 5000),
+		FormatJSON:   strings.Repeat("[", 5000) + strings.Repeat("]", 5000),
+		FormatNginx:  strings.Repeat("a {", 5000) + "b c;" + strings.Repeat("}", 5000),
+		FormatApache: strings.Repeat("<a>\n", 5000) + "b c\n",
 	} {
 		if entries, err := Parse(format, "x", []byte(body)); err == nil {
 			t.Errorf("%s: read %d entries, want an error", format, len(entries))
@@ -244,5 +245,27 @@ func TestNginxDirectiveWithoutArgumentsSitsAtItsName(t *testing.T) {
 	entries := mustParse(t, FormatNginx, "x.conf", []byte("location /a {\n  internal;\n}\n"))
 	if e := entries[len(entries)-1]; e.Line != 2 || e.Column != 3 {
 		t.Errorf("internal at %d:%d, want 2:3", e.Line, e.Column)
+	}
+}
+
+// A file with more entries than any configuration has is refused before its
+// copied paths can outgrow memory.
+func TestTooManyEntriesIsRefused(t *testing.T) {
+	for format, body := range map[string]string{
+		FormatJSON:   "[" + strings.Repeat("1,", maxEntries) + "1]",
+		FormatNginx:  strings.Repeat("a b;\n", maxEntries+1),
+		FormatApache: strings.Repeat("A b\n", maxEntries+1),
+	} {
+		if entries, err := Parse(format, "x", []byte(body)); err == nil {
+			t.Errorf("%s: read %d entries, want an error", format, len(entries))
+		}
+	}
+}
+
+// A parse error never quotes the file: the word it refuses may be a secret.
+func TestNginxErrorDoesNotQuoteTheFile(t *testing.T) {
+	_, err := Parse(FormatNginx, "x", []byte("TOKEN=abc123;\n"))
+	if err == nil || strings.Contains(err.Error(), "abc123") {
+		t.Errorf("error %v", err)
 	}
 }

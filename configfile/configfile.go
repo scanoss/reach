@@ -274,7 +274,10 @@ func Parse(format, rel string, data []byte) ([]Entry, error) {
 			return nil, err
 		}
 	case FormatApache:
-		out = parseApache(data)
+		out, err = parseApache(data)
+		if err != nil {
+			return nil, err
+		}
 	case FormatJSON:
 		out, err = parseJSON(data)
 		if err != nil {
