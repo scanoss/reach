@@ -26,6 +26,7 @@ import (
 const (
 	FormatOpenSSL    = "openssl-cnf"
 	FormatPostgreSQL = "postgresql-conf"
+	FormatNginx      = "nginx"
 	FormatApache     = "apache"
 	FormatJSON       = "json" // JSON with comments and trailing commas (JSONC) too
 )
@@ -283,6 +284,11 @@ func Parse(format, rel string, data []byte) ([]Entry, error) {
 		}
 	case FormatPostgreSQL:
 		out, err = parsePostgreSQL(data)
+		if err != nil {
+			return nil, err
+		}
+	case FormatNginx:
+		out, err = parseNginx(data)
 		if err != nil {
 			return nil, err
 		}
