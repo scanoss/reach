@@ -63,6 +63,11 @@ func (c *CryptographicAsset) clone() CryptographicAsset {
 		pqc.Deadlines = slices.Clone(c.PQC.Deadlines)
 		a.PQC = &pqc
 	}
+	if c.ConfigEntry != nil {
+		entry := *c.ConfigEntry
+		entry.Path = slices.Clone(c.ConfigEntry.Path)
+		a.ConfigEntry = &entry
+	}
 	if c.Classical != nil {
 		classical := *c.Classical
 		classical.Citations = slices.Clone(c.Classical.Citations)
