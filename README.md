@@ -72,6 +72,7 @@ and [docs/NEW_DOMAIN.md](docs/NEW_DOMAIN.md).
 | `vulnreach`, `vulnreach/affected` | Vulnerability layer over `appreach`: cards, target annotation, condition evaluation, verdicts; the OSV affected-range evaluator |
 | `fragbuild` | Builds the graph fragment of a call graph, the input `cardmatch` reads |
 | `cpreproc` | Statically false C preprocessor regions of a C or C++ file |
+| `configfile` | Configuration files read into generic entries with their position; the caller decides what an entry means |
 
 How they fit together: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
