@@ -9,6 +9,7 @@ import (
 	"fmt"
 
 	"github.com/scanoss/reach/cryptoreach/pqc"
+	findingschema "github.com/scanoss/reach/cryptoreach/schema"
 )
 
 // A component's stored findings report is the crypto-finder report scanning
@@ -39,9 +40,15 @@ type storedReport struct {
 }
 
 type storedFile struct {
-	FilePath            string                   `json:"file_path"`
-	Language            string                   `json:"language"`
-	CryptographicAssets []*CryptographicAssetDTO `json:"cryptographic_assets"`
+	FilePath            string        `json:"file_path"`
+	Language            string        `json:"language"`
+	CryptographicAssets []storedAsset `json:"cryptographic_assets"`
+}
+
+// storedAsset reads an asset's origin, which is never served.
+type storedAsset struct {
+	CryptographicAssetDTO
+	Origin string `json:"origin"`
 }
 
 // StoredFindings is a stored report projected into a response block.
@@ -84,15 +91,24 @@ func DecodeStoredReport(payload []byte, schemaColumn string) (StoredFindings, er
 
 	out := StoredFindings{Findings: make([]*FindingDTO, 0, len(files)), Schema: schema}
 	for _, file := range files {
-		if len(file.CryptographicAssets) == 0 {
+		// Served blocks describe a component's code: only code assets are
+		// served, and a report older than 1.12 has no origin, which means code.
+		assets := make([]*CryptographicAssetDTO, 0, len(file.CryptographicAssets))
+		for i := range file.CryptographicAssets {
+			if o := file.CryptographicAssets[i].Origin; o != "" && o != findingschema.OriginCode {
+				continue
+			}
+			assets = append(assets, &file.CryptographicAssets[i].CryptographicAssetDTO)
+		}
+		if len(assets) == 0 {
 			continue
 		}
 		finding := &FindingDTO{
 			FilePath:            file.FilePath,
 			Language:            file.Language,
-			CryptographicAssets: file.CryptographicAssets,
+			CryptographicAssets: assets,
 		}
-		for _, asset := range file.CryptographicAssets {
+		for _, asset := range assets {
 			asset.PQC = pqc.Current(asset.PQC, asset.Metadata)
 			asset.Classical = pqc.CurrentClassical(asset.Classical, asset.Metadata)
 			if asset.Source == storedSourceDependency {
@@ -105,7 +121,7 @@ func DecodeStoredReport(payload []byte, schemaColumn string) (StoredFindings, er
 			}
 		}
 		out.Findings = append(out.Findings, finding)
-		out.Count += len(file.CryptographicAssets)
+		out.Count += len(assets)
 	}
 	return out, nil
 }

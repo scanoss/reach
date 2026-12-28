@@ -44,14 +44,16 @@ type FindingFile struct {
 // FindingAsset is one cryptographic asset, mirroring a findings.json
 // `cryptographic_assets[]` entry. Metadata is the verbatim camelCase block.
 type FindingAsset struct {
-	FindingID      string                   `json:"finding_id"`
-	OccurrenceKey  string                   `json:"occurrence_key,omitempty"`
-	OID            string                   `json:"oid,omitempty"`
-	Match          string                   `json:"match"`
-	Source         string                   `json:"source"`
-	PURL           string                   `json:"purl,omitempty"`
-	StartLine      int                      `json:"start_line"`
-	EndLine        int                      `json:"end_line"`
+	FindingID     string `json:"finding_id"`
+	OccurrenceKey string `json:"occurrence_key,omitempty"`
+	OID           string `json:"oid,omitempty"`
+	Match         string `json:"match"`
+	Source        string `json:"source"`
+	PURL          string `json:"purl,omitempty"`
+	StartLine     int    `json:"start_line"`
+	EndLine       int    `json:"end_line"`
+	// Origin is always code: a graph fragment holds only code operations.
+	Origin         string                   `json:"origin"`
 	Metadata       json.RawMessage          `json:"metadata,omitempty"`
 	DependencyInfo *gf.ExportDependencyInfo `json:"dependency_info,omitempty"`
 
@@ -108,6 +110,7 @@ func ToFindingsEnvelope(root ComponentKey, deps DependencyGraph, fragments map[C
 				PURL:                purlValue,
 				StartLine:           op.StartLine,
 				EndLine:             op.EndLine,
+				Origin:              schema.OriginCode,
 				Metadata:            op.Metadata,
 				ParameterConditions: parseParameterConditions(op.Metadata),
 			}

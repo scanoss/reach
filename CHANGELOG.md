@@ -7,6 +7,10 @@ pull requests.
 
 ## [Unreleased]
 
+### Changed
+
+- An asset can say whether it was read from `code` or `config` (a configuration file, a certificate or a key); a config asset carries the `config_entry` it was read from and may have no line, and `schema.Origins()` lists every origin. Served blocks carry code assets only, and the rebuilt findings envelope marks every asset `code`. The findings schema version stays 1.11; it moves to 1.12 in a later release.
+
 ## [0.86.0] - 2026-12-24
 
 ### Added

@@ -113,11 +113,20 @@ type Finding struct {
 
 // CryptographicAsset represents a single detected cryptographic element.
 type CryptographicAsset struct {
-	// StartLine is the first line number where the asset was detected
-	StartLine int `json:"start_line"`
+	// StartLine is the first line number where the asset was detected. Code
+	// assets always carry it; a config asset may omit it (v1.12+).
+	StartLine int `json:"start_line,omitempty"`
 
-	// EndLine is the last line number where the asset was detected
-	EndLine int `json:"end_line"`
+	// EndLine is the last line number where the asset was detected.
+	EndLine int `json:"end_line,omitempty"`
+
+	// Origin says what the asset was read from: code or config (v1.12+). A
+	// report older than 1.12 has none, which means code.
+	Origin string `json:"origin,omitempty"`
+
+	// ConfigEntry is the configuration entry an asset of origin config was
+	// read from (v1.12+).
+	ConfigEntry *ConfigEntry `json:"config_entry,omitempty"`
 
 	// StartCol is the 1-based column of the match start (inclusive). 0 = unknown.
 	// Populated from the scanner's Start.Col field; non-Java/non-column-aware
@@ -207,6 +216,26 @@ type CryptographicAsset struct {
 	// quantum computer, or the authorities that track them, already rule it
 	// out. It is independent of PQC: MD5 is not_applicable to PQC and broken.
 	Classical *ClassicalAssessment `json:"classical,omitempty"`
+}
+
+// Origins of an asset.
+const (
+	OriginCode = "code"
+	// OriginConfig: read from a configuration file, a certificate or a key.
+	OriginConfig = "config"
+)
+
+// Origins returns every origin a report may carry, so a consumer can check
+// it handles each one.
+func Origins() []string { return []string{OriginCode, OriginConfig} }
+
+// ConfigEntry locates an asset inside the file it was read from.
+type ConfigEntry struct {
+	Format   string   `json:"format"`
+	Document int      `json:"document,omitempty"`
+	Block    string   `json:"block,omitempty"`
+	Path     []string `json:"path"`
+	Offset   int64    `json:"offset"`
 }
 
 // ServedReachability is a reachability verdict decided by a server for one
