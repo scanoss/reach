@@ -24,7 +24,10 @@ import (
 
 // Formats this package reads.
 const (
-	FormatJSON = "json" // JSON with comments and trailing commas (JSONC) too
+	FormatOpenSSL    = "openssl-cnf"
+	FormatPostgreSQL = "postgresql-conf"
+	FormatApache     = "apache"
+	FormatJSON       = "json" // JSON with comments and trailing commas (JSONC) too
 )
 
 // Entry is one setting of a configuration file, one object or array of a
@@ -273,6 +276,21 @@ func Parse(format, rel string, data []byte) ([]Entry, error) {
 	var out []Entry
 	var err error
 	switch format {
+	case FormatOpenSSL:
+		out, err = parseOpenSSL(data)
+		if err != nil {
+			return nil, err
+		}
+	case FormatPostgreSQL:
+		out, err = parsePostgreSQL(data)
+		if err != nil {
+			return nil, err
+		}
+	case FormatApache:
+		out, err = parseApache(data)
+		if err != nil {
+			return nil, err
+		}
 	case FormatJSON:
 		out, err = parseJSON(data)
 		if err != nil {

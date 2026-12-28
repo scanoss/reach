@@ -33,6 +33,47 @@ func show(entries []Entry) string {
 
 func itoa(n int) string { return strconv.Itoa(n) }
 
+func TestOpenSSLSyntax(t *testing.T) {
+	got := show(mustParse(t, FormatOpenSSL, "openssl.cnf", []byte("\xef\xbb\xbf"+`openssl_conf = init  # root
+.include /etc/ssl/openssl.cnf.d
+[ init ]
+ssl_conf = ssl_sect
+[ssl_sect]
+Groups = "X25519MLKEM768:X25519"
+CipherString = DEFAULT:\
+  @SECLEVEL=2
+Options = a\#b
+`)))
+	want := `openssl.cnf:1:19 openssl_conf=init
+openssl.cnf:2:10 .include=/etc/ssl/openssl.cnf.d
+openssl.cnf:4:12 init/ssl_conf=ssl_sect
+openssl.cnf:6:11 ssl_sect/Groups=X25519MLKEM768:X25519
+openssl.cnf:7:16 ssl_sect/CipherString=DEFAULT:  @SECLEVEL=2
+openssl.cnf:9:11 ssl_sect/Options=a\#b
+`
+	if got != want {
+		t.Fatalf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+func TestPostgreSQLSyntax(t *testing.T) {
+	got := show(mustParse(t, FormatPostgreSQL, "postgresql.conf", []byte(`ssl = on
+ssl_groups = 'X25519MLKEM768:X25519'	# PG 18
+ssl_min_protocol_version 'TLSv1.2'
+password_encryption = 'it''s#x'
+include_dir 'conf.d'
+`)))
+	want := `postgresql.conf:1:7 ssl=on
+postgresql.conf:2:15 ssl_groups=X25519MLKEM768:X25519
+postgresql.conf:3:27 ssl_min_protocol_version=TLSv1.2
+postgresql.conf:4:24 password_encryption=it's#x
+postgresql.conf:5:14 include_dir=conf.d
+`
+	if got != want {
+		t.Fatalf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
 func TestScanSkipsWhatItCannotReadAndKeepsGoing(t *testing.T) {
 	dir := t.TempDir()
 	write(t, dir, "etc/app/tls.json", `{"groups": "X25519"}`)

@@ -18,7 +18,10 @@ func check(t *testing.T, got []Entry, want string) {
 func TestUTF8BOMIsSkipped(t *testing.T) {
 	bom := "\xef\xbb\xbf"
 	for format, src := range map[string]string{
-		FormatJSON: `{"tls": "TLSv1.3"}`,
+		FormatApache:     "SSLProtocol TLSv1.3\n",
+		FormatOpenSSL:    "MinProtocol = TLSv1.3\n",
+		FormatPostgreSQL: "ssl_min_protocol_version = 'TLSv1.3'\n",
+		FormatJSON:       `{"tls": "TLSv1.3"}`,
 	} {
 		plain := mustParse(t, format, "f", []byte(src))
 		got := mustParse(t, format, "f", []byte(bom+src))
@@ -27,7 +30,7 @@ func TestUTF8BOMIsSkipped(t *testing.T) {
 		}
 		for i := range got {
 			p, g := plain[i], got[i]
-			if strings.Join(g.Path, "/") != strings.Join(p.Path, "/") || g.Value != p.Value || g.Line != p.Line || g.Offset != p.Offset+3 {
+			if strings.Join(g.Path, "/") != strings.Join(p.Path, "/") || g.Value != p.Value || g.Line != p.Line || g.Offset != p.Offset+3 || (g.Line == 1 && g.Column != p.Column+3) {
 				t.Errorf("%s: with BOM %+v, without %+v", format, g, p)
 			}
 		}
@@ -42,6 +45,37 @@ func showJSON(entries []Entry) string {
 			strings.Join(e.Path, "/") + " " + e.ValueType + "=" + e.Value + "\n")
 	}
 	return b.String()
+}
+
+func TestApacheSections(t *testing.T) {
+	got := mustParse(t, FormatApache, "ssl.conf", []byte(`SSLProtocol all -SSLv3
+<VirtualHost *:443>
+  SSLCipherSuite HIGH:!aNULL
+  <IfModule mod_ssl.c>
+    SSLOpenSSLConfCmd Curves X25519:prime256v1
+  </IfModule>
+</VirtualHost>
+SSLHonorCipherOrder \
+  on
+`))
+	check(t, got, `ssl.conf:1:13 SSLProtocol=all -SSLv3
+ssl.conf:3:18 VirtualHost/SSLCipherSuite=HIGH:!aNULL
+ssl.conf:5:23 VirtualHost/IfModule/SSLOpenSSLConfCmd=Curves X25519:prime256v1
+ssl.conf:9:3 SSLHonorCipherOrder=on
+`)
+}
+
+func TestKeyPositionOfTextFormats(t *testing.T) {
+	for _, c := range []struct{ format, src, want string }{
+		{FormatOpenSSL, "[s]\n  Groups = X25519\n", "2:3 2:12"},
+		{FormatPostgreSQL, "  ssl_groups = 'X25519'\n", "1:3 1:17"},
+		{FormatApache, "<V>\n  SSLProtocol TLSv1.3\n</V>\n", "2:3 2:15"},
+	} {
+		e := mustParse(t, c.format, "f", []byte(c.src))[0]
+		if got := itoa(e.KeyLine) + ":" + itoa(e.KeyColumn) + " " + itoa(e.Line) + ":" + itoa(e.Column); got != c.want {
+			t.Errorf("%s: key and value at %s, want %s", c.format, got, c.want)
+		}
+	}
 }
 
 func TestJSONCPaths(t *testing.T) {
@@ -141,7 +175,8 @@ func TestGlobs(t *testing.T) {
 // quadratically with the file.
 func TestDeepNestingIsRefused(t *testing.T) {
 	for format, body := range map[string]string{
-		FormatJSON: strings.Repeat("[", 5000) + strings.Repeat("]", 5000),
+		FormatApache: strings.Repeat("<a>\n", 5000) + "b c\n",
+		FormatJSON:   strings.Repeat("[", 5000) + strings.Repeat("]", 5000),
 	} {
 		if entries, err := Parse(format, "x", []byte(body)); err == nil {
 			t.Errorf("%s: read %d entries, want an error", format, len(entries))
@@ -156,7 +191,10 @@ func TestDeepNestingIsRefused(t *testing.T) {
 // copied paths can outgrow memory.
 func TestTooManyEntriesIsRefused(t *testing.T) {
 	for format, body := range map[string]string{
-		FormatJSON: "[" + strings.Repeat("1,", maxEntries) + "1]",
+		FormatApache:     strings.Repeat("A b\n", maxEntries+1),
+		FormatOpenSSL:    strings.Repeat("a = b\n", maxEntries+1),
+		FormatPostgreSQL: strings.Repeat("a = b\n", maxEntries+1),
+		FormatJSON:       "[" + strings.Repeat("1,", maxEntries) + "1]",
 	} {
 		if entries, err := Parse(format, "x", []byte(body)); err == nil {
 			t.Errorf("%s: read %d entries, want an error", format, len(entries))
@@ -183,4 +221,27 @@ func TestJSONWithNothingSetHasNoEntries(t *testing.T) {
 			t.Errorf("%q: %d entries, err %v", src, len(out), err)
 		}
 	}
+}
+
+// Apache refuses sections that do not close in order, and so does the reader.
+func TestApacheSectionsMustCloseInOrder(t *testing.T) {
+	for _, src := range []string{"<A>\n</B>\nX y\n</A>\n", "<A>\nX y\n", "</A>\n"} {
+		if out, err := Parse(FormatApache, "x.conf", []byte(src)); err == nil {
+			t.Errorf("%q: read %d entries, want an error", src, len(out))
+		}
+	}
+	check(t, mustParse(t, FormatApache, "x.conf", []byte("<VirtualHost\t*:443>\n  SSLProtocol TLSv1.3\n</virtualhost>\n")),
+		"x.conf:2:15 VirtualHost/SSLProtocol=TLSv1.3\n")
+}
+
+// A quote inside a PostgreSQL string is ” or \', and neither ends the string.
+func TestPostgreSQLEscapedQuote(t *testing.T) {
+	check(t, mustParse(t, FormatPostgreSQL, "p.conf", []byte("a = 'it\\'s' # c\nb = 'x''y'\n")),
+		"p.conf:1:6 a=it's\np.conf:2:6 b=x'y\n")
+}
+
+// Only a value that is one quoted string loses its quotes.
+func TestOpenSSLValueOfTwoQuotedParts(t *testing.T) {
+	check(t, mustParse(t, FormatOpenSSL, "o.cnf", []byte("x = \"a\" \"b\"\ny = \"a b\"\n")),
+		"o.cnf:1:5 x=\"a\" \"b\"\no.cnf:2:6 y=a b\n")
 }
