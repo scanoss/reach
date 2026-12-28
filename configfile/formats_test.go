@@ -31,7 +31,7 @@ func TestUTF8BOMIsSkipped(t *testing.T) {
 		}
 		for i := range got {
 			p, g := plain[i], got[i]
-			if strings.Join(g.Path, "/") != strings.Join(p.Path, "/") || g.Value != p.Value || g.Line != p.Line || g.Offset != p.Offset+3 {
+			if strings.Join(g.Path, "/") != strings.Join(p.Path, "/") || g.Value != p.Value || g.Line != p.Line || g.Offset != p.Offset+3 || (g.Line == 1 && g.Column != p.Column+3) {
 				t.Errorf("%s: with BOM %+v, without %+v", format, g, p)
 			}
 		}
@@ -194,9 +194,11 @@ func TestDeepNestingIsRefused(t *testing.T) {
 // copied paths can outgrow memory.
 func TestTooManyEntriesIsRefused(t *testing.T) {
 	for format, body := range map[string]string{
-		FormatApache: strings.Repeat("A b\n", maxEntries+1),
-		FormatNginx:  strings.Repeat("a b;\n", maxEntries+1),
-		FormatJSON:   "[" + strings.Repeat("1,", maxEntries) + "1]",
+		FormatApache:     strings.Repeat("A b\n", maxEntries+1),
+		FormatOpenSSL:    strings.Repeat("a = b\n", maxEntries+1),
+		FormatPostgreSQL: strings.Repeat("a = b\n", maxEntries+1),
+		FormatNginx:      strings.Repeat("a b;\n", maxEntries+1),
+		FormatJSON:       "[" + strings.Repeat("1,", maxEntries) + "1]",
 	} {
 		if entries, err := Parse(format, "x", []byte(body)); err == nil {
 			t.Errorf("%s: read %d entries, want an error", format, len(entries))
@@ -223,6 +225,29 @@ func TestJSONWithNothingSetHasNoEntries(t *testing.T) {
 			t.Errorf("%q: %d entries, err %v", src, len(out), err)
 		}
 	}
+}
+
+// Apache refuses sections that do not close in order, and so does the reader.
+func TestApacheSectionsMustCloseInOrder(t *testing.T) {
+	for _, src := range []string{"<A>\n</B>\nX y\n</A>\n", "<A>\nX y\n", "</A>\n"} {
+		if out, err := Parse(FormatApache, "x.conf", []byte(src)); err == nil {
+			t.Errorf("%q: read %d entries, want an error", src, len(out))
+		}
+	}
+	check(t, mustParse(t, FormatApache, "x.conf", []byte("<VirtualHost\t*:443>\n  SSLProtocol TLSv1.3\n</virtualhost>\n")),
+		"x.conf:2:15 VirtualHost/SSLProtocol=TLSv1.3\n")
+}
+
+// A quote inside a PostgreSQL string is doubled or backslashed, and neither ends the string.
+func TestPostgreSQLEscapedQuote(t *testing.T) {
+	check(t, mustParse(t, FormatPostgreSQL, "p.conf", []byte("a = 'it\\'s' # c\nb = 'x''y'\n")),
+		"p.conf:1:6 a=it's\np.conf:2:6 b=x'y\n")
+}
+
+// Only a value that is one quoted string loses its quotes.
+func TestOpenSSLValueOfTwoQuotedParts(t *testing.T) {
+	check(t, mustParse(t, FormatOpenSSL, "o.cnf", []byte("x = \"a\" \"b\"\ny = \"a b\"\n")),
+		"o.cnf:1:5 x=\"a\" \"b\"\no.cnf:2:6 y=a b\n")
 }
 
 func TestNginxNestedBlocks(t *testing.T) {
@@ -288,5 +313,49 @@ func TestNginxErrorDoesNotQuoteTheFile(t *testing.T) {
 	_, err := Parse(FormatNginx, "x", []byte("TOKEN=abc123;\n"))
 	if err == nil || strings.Contains(err.Error(), "abc123") {
 		t.Errorf("error %v", err)
+	}
+}
+
+// A # inside a word is part of it; only a word that starts with # is a comment.
+func TestNginxHashInsideAWord(t *testing.T) {
+	check(t, mustParse(t, FormatNginx, "n.conf", []byte("server {\n return 301 https://x/#top;\n listen 80; # tls\n}\n")),
+		"n.conf:2:9 server/return=301 https://x/#top\nn.conf:3:9 server/listen=80\n")
+}
+
+// Braces inside Lua strings and comments are text, not blocks.
+func TestNginxLuaStringsAndComments(t *testing.T) {
+	for _, lua := range []string{`ngx.say("}")`, `ngx.say('{')`, "-- }\n ngx.say(1)", "--[[ } ]] ngx.say(1)", "local s = [==[ { ]==]"} {
+		src := "server {\n content_by_lua_block {\n " + lua + "\n }\n listen 80;\n}\n"
+		entries, err := Parse(FormatNginx, "n.conf", []byte(src))
+		if err != nil || len(entries) != 1 || strings.Join(entries[0].Path, "/") != "server/listen" {
+			t.Errorf("%q: %v, %v", lua, entries, err)
+		}
+	}
+}
+
+// Backslashes read as nginx reads them: a regex keeps its \d.
+func TestNginxEscapes(t *testing.T) {
+	check(t, mustParse(t, FormatNginx, "n.conf", []byte(`rewrite "^/(\d{4})/(.*)$" /y/$1;`+"\n"+`add_header X "a\"b\\c";`+"\n")),
+		"n.conf:1:10 rewrite=^/(\\d{4})/(.*)$ /y/$1\nn.conf:2:12 add_header=X a\"b\\c\n")
+}
+
+// Every parse error names a real offset.
+func TestNginxErrorsNameTheirOffset(t *testing.T) {
+	for _, src := range []string{"{", "server { { } }", `a "b`, "a ${b", "server {\n", "content_by_lua_block { x", strings.Repeat("a b;\n", maxEntries+1)} {
+		_, err := Parse(FormatNginx, "n.conf", []byte(src))
+		if err == nil || !strings.Contains(err.Error(), "at offset ") || strings.Contains(err.Error(), "offset -") {
+			t.Errorf("%q: %v", src, err)
+		}
+	}
+}
+
+// A $variable line inside any block is data, as a module's geoip2 block holds.
+func TestNginxVariableLinesInABlock(t *testing.T) {
+	entries := mustParse(t, FormatNginx, "n.conf", []byte("http {\n geoip2 /x.mmdb {\n  auto_reload 5m;\n  $geoip2_country default=US country iso_code;\n }\n}\n"))
+	if len(entries) != 2 || entries[1].Path[2] != "$geoip2_country" {
+		t.Errorf("entries %v", entries)
+	}
+	if _, err := Parse(FormatNginx, "n.conf", []byte("$x y;\n")); err == nil {
+		t.Error("a $variable line outside any block was read")
 	}
 }

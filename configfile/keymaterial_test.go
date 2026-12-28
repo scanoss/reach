@@ -285,7 +285,7 @@ func TestKeyAndItsCertificateShareThePublicKeyFingerprint(t *testing.T) {
 func TestPEMScanIsLinear(t *testing.T) {
 	data := []byte(strings.Repeat("-----BEGIN X-----\n", (4<<20)/18))
 	done := make(chan []Entry, 1)
-	go func() { done <- parsePEM(data) }()
+	go func() { out, _ := parsePEM(data); done <- out }()
 	select {
 	case got := <-done:
 		if len(got) != 0 {
@@ -347,5 +347,44 @@ func TestBasicConstraintsCAIsReported(t *testing.T) {
 		if got != c.want {
 			t.Errorf("basicConstraintsCA = %q, want %q", got, c.want)
 		}
+	}
+}
+
+// OpenSSL's TRUSTED CERTIFICATE carries trust settings after the certificate;
+// the certificate still reads, and its fingerprint covers it alone.
+func TestTrustedCertificateWithTrustSettings(t *testing.T) {
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der := selfSignedCert(t, key, &key.PublicKey)
+	aux := []byte{0x30, 0x0c, 0x30, 0x0a, 0x06, 0x08, 0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01} // SEQUENCE { SEQUENCE { serverAuth } }
+	got := fields(mustParse(t, FormatPEM, "t.pem", []byte(pemOf("TRUSTED CERTIFICATE", append(append([]byte{}, der...), aux...)))))
+	want := fields(mustParse(t, FormatPEM, "c.pem", []byte(pemOf("CERTIFICATE", der))))
+	if got["certificate.error"] != "" || got["certificate.fingerprintSHA256"] != want["certificate.fingerprintSHA256"] {
+		t.Errorf("trusted %v, plain %v", got, want)
+	}
+	if fields(mustParse(t, FormatPEM, "c.pem", []byte(pemOf("CERTIFICATE", append(append([]byte{}, der...), aux...)))))["certificate.error"] == "" {
+		t.Error("a CERTIFICATE block with trailing bytes was read")
+	}
+}
+
+// A PEM bundle with more blocks than any file needs is refused.
+func TestPEMTooManyEntriesIsRefused(t *testing.T) {
+	body := strings.Repeat("-----BEGIN A-----\n-----END A-----\n", maxEntries+1)
+	if out, err := Parse(FormatPEM, "x.pem", []byte(body)); err == nil {
+		t.Errorf("read %d entries, want an error", len(out))
+	}
+}
+
+// A file with no PEM block and no DER SEQUENCE holds no certificate, not a broken one.
+func TestNoCertificateIsNoEntry(t *testing.T) {
+	for _, src := range []string{"", "just some text\n", "-----END A-----\n"} {
+		if out, err := Parse(FormatPEM, "x.pem", []byte(src)); err != nil || len(out) != 0 {
+			t.Errorf("%q: %v, %v", src, out, err)
+		}
+	}
+	if out, _ := Parse(FormatDER, "x.der", []byte{0x30, 0x03, 0x02, 0x01, 0x00}); fields(out)["certificate.error"] == "" {
+		t.Errorf("a DER SEQUENCE that is no certificate: %v", out)
 	}
 }

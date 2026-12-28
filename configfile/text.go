@@ -6,6 +6,7 @@ package configfile
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -35,17 +36,17 @@ func (l line) locate(i int) (no, col int, off int64) {
 	return s.no, i - s.at + 1, s.off + int64(i-s.at)
 }
 
-// splitLines returns the lines of data, without a UTF-8 BOM or CR; when join
-// is set, a line ending in a backslash continues on the next one.
+// splitLines returns the lines of data, without CR; when join is set, a line
+// ending in a backslash continues on the next one. A UTF-8 BOM reads as blanks,
+// so columns count it as JSON's do.
 func splitLines(data []byte, join bool) []line {
-	bom := int64(0)
 	if bytes.HasPrefix(data, []byte("\xef\xbb\xbf")) {
-		data, bom = data[3:], 3
+		data = append([]byte("   "), data[3:]...)
 	}
 	var out []line
 	var cur strings.Builder
 	var segs []seg
-	start, startOff, off := 0, int64(0), bom
+	start, startOff, off := 0, int64(0), int64(0)
 	for i, raw := range strings.Split(string(data), "\n") {
 		lineOff := off
 		off += int64(len(raw)) + 1
@@ -82,7 +83,7 @@ func setting(l line, keyCol, col int, value string, path ...string) Entry {
 // `#` comments, quoted values. Directives (.include, .pragma) are kept as
 // entries whose key starts with a dot; variables are not expanded. A setting
 // outside any section has a one-element Path.
-func parseOpenSSL(data []byte) []Entry {
+func parseOpenSSL(data []byte) ([]Entry, error) {
 	var out []Entry
 	section := ""
 	for _, l := range splitLines(data, true) {
@@ -117,19 +118,22 @@ func parseOpenSSL(data []byte) []Entry {
 		rest := strings.TrimPrefix(strings.TrimLeft(body[from:], " \t"), "=")
 		value, col := valueAt(body, len(body)-len(rest))
 		value, col = unquote(value, col)
+		if len(out) >= maxEntries {
+			return nil, errTooManyEntries
+		}
 		if section == "" {
 			out = append(out, setting(l, lead+1, col, value, key))
 		} else {
 			out = append(out, setting(l, lead+1, col, value, section, key))
 		}
 	}
-	return out
+	return out, nil
 }
 
 // parsePostgreSQL reads postgresql.conf: `name = value` or `name value`, the
-// value optionally single-quoted with ” for a quote; include directives are
-// entries like any other.
-func parsePostgreSQL(data []byte) []Entry {
+// value optionally single-quoted, a quote inside doubled or backslashed; include
+// directives are entries like any other.
+func parsePostgreSQL(data []byte) ([]Entry, error) {
 	var out []Entry
 	for _, l := range splitLines(data, false) {
 		body := cutComment(l.text, false)
@@ -148,11 +152,15 @@ func parsePostgreSQL(data []byte) []Entry {
 		}
 		value, col := valueAt(body, rest)
 		if len(value) >= 2 && value[0] == '\'' && value[len(value)-1] == '\'' {
-			value, col = strings.ReplaceAll(value[1:len(value)-1], "''", "'"), col+1
+			inner := strings.ReplaceAll(value[1:len(value)-1], "''", "'")
+			value, col = strings.ReplaceAll(inner, `\'`, "'"), col+1
+		}
+		if len(out) >= maxEntries {
+			return nil, errTooManyEntries
 		}
 		out = append(out, setting(l, start+1, col, value, t[:end]))
 	}
-	return out
+	return out, nil
 }
 
 // parseApache reads httpd.conf syntax: `Directive args`, <Section args> ...
@@ -167,39 +175,51 @@ func parseApache(data []byte) ([]Entry, error) {
 			continue
 		}
 		if strings.HasPrefix(t, "</") {
-			if len(stack) > 0 {
-				stack = stack[:len(stack)-1]
+			// httpd refuses a file whose sections do not close in order.
+			closing := strings.TrimSpace(strings.TrimSuffix(t[2:], ">"))
+			if len(stack) == 0 || !strings.EqualFold(closing, stack[len(stack)-1]) {
+				return nil, fmt.Errorf("apache: section closed out of order at line %d", l.no)
 			}
+			stack = stack[:len(stack)-1]
 			continue
 		}
 		if t[0] == '<' && strings.HasSuffix(t, ">") {
 			if len(stack) >= maxNesting {
 				return nil, errors.New("apache: sections nested too deep")
 			}
-			name, _, _ := strings.Cut(strings.TrimSpace(t[1:len(t)-1]), " ")
-			stack = append(stack, name)
+			stack = append(stack, firstWord(strings.TrimSpace(t[1:len(t)-1])))
 			continue
 		}
 		lead := len(l.text) - len(strings.TrimLeft(l.text, " \t"))
-		name, _, _ := strings.Cut(t, " ")
-		name, _, _ = strings.Cut(name, "\t")
+		name := firstWord(t)
 		value, col := valueAt(l.text, lead+len(name))
 		if len(out) >= maxEntries {
 			return nil, errTooManyEntries
 		}
 		out = append(out, setting(l, lead+1, col, value, append(append([]string{}, stack...), name)...))
 	}
+	if len(stack) > 0 {
+		return nil, errors.New("apache: file ends inside a section")
+	}
 	return out, nil
 }
 
-// cutComment drops a `#` comment outside quotes; OpenSSL also honours
-// backslash escapes and double quotes.
+// firstWord returns s up to its first space or tab.
+func firstWord(s string) string {
+	if i := strings.IndexAny(s, " \t"); i >= 0 {
+		return s[:i]
+	}
+	return s
+}
+
+// cutComment drops a `#` comment outside quotes. OpenSSL honours backslash
+// escapes everywhere and double quotes too; PostgreSQL, inside quotes.
 func cutComment(s string, openssl bool) string {
 	var quote byte
 	for i := 0; i < len(s); i++ {
 		c := s[i]
 		switch {
-		case openssl && c == '\\':
+		case c == '\\' && (openssl || quote != 0):
 			i++
 		case quote != 0:
 			if c == quote {
@@ -224,10 +244,19 @@ func valueAt(s string, from int) (string, int) {
 	return strings.TrimSpace(rest), from + lead + 1
 }
 
-// unquote drops matching outer quotes, moving the column past the opening one.
+// unquote drops the quotes of a value that is one quoted string, moving the
+// column past the opening one; any other value is kept as written.
 func unquote(value string, col int) (string, int) {
-	if len(value) >= 2 && (value[0] == '"' || value[0] == '\'') && value[len(value)-1] == value[0] {
-		return value[1 : len(value)-1], col + 1
+	if len(value) < 2 || (value[0] != '"' && value[0] != '\'') || value[len(value)-1] != value[0] {
+		return value, col
 	}
-	return value, col
+	inner := value[1 : len(value)-1]
+	for i := 0; i < len(inner); i++ {
+		if inner[i] == '\\' {
+			i++
+		} else if inner[i] == value[0] {
+			return value, col // two quoted parts: not one string
+		}
+	}
+	return inner, col + 1
 }

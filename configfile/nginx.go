@@ -5,7 +5,6 @@ package configfile
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -23,27 +22,22 @@ func parseNginx(data []byte) ([]Entry, error) {
 	if bytes.HasPrefix(data, []byte("\xef\xbb\xbf")) {
 		bom = 3
 	}
-	// Offsets count the BOM, as the file does; columns do not, as in the other formats.
-	position := func(off int) (int, int) {
-		l, c := lines.position(off)
-		if l == 1 {
-			c -= bom
-		}
-		return l, c
-	}
+	position := lines.position // offsets and columns count the BOM, as in the other formats
 	var out []Entry
 	var stack, words []string
 	first := -1 // offset of the first argument of the current directive
 	name := -1  // offset of the directive's name
 	var bad error
-	flush := func(block bool) {
+	flush := func(block bool, at int) {
 		if len(words) == 0 {
 			if block {
-				bad = fmt.Errorf("nginx: unexpected { at offset %d", first)
+				bad = fmt.Errorf("nginx: unexpected { at offset %d", at)
 			}
 			return
 		}
-		if !dataBlock(stack) && !directiveName.MatchString(words[0]) {
+		// A $variable line sits in a block that holds data, a module's included.
+		variable := len(stack) > 0 && strings.HasPrefix(words[0], "$")
+		if !dataBlock(stack) && !variable && !directiveName.MatchString(words[0]) {
 			bad = fmt.Errorf("nginx: invalid directive name at offset %d", name) // the word itself may be a secret
 		}
 		if block {
@@ -52,7 +46,7 @@ func parseNginx(data []byte) ([]Entry, error) {
 			}
 			stack = append(stack, words[0])
 		} else if len(out) >= maxEntries {
-			bad = errTooManyEntries
+			bad = fmt.Errorf("nginx: %w at offset %d", errTooManyEntries, name)
 		} else {
 			e := Entry{Path: append(append([]string{}, stack...), words[0]), Value: strings.Join(words[1:], " ")}
 			at := first
@@ -76,25 +70,21 @@ func parseNginx(data []byte) ([]Entry, error) {
 		case c == ' ' || c == '\t' || c == '\r' || c == '\n':
 			i++
 		case c == ';':
-			flush(false)
+			flush(false, i)
 			i++
 		case c == '{' && !templated(data, i):
-			flush(true)
+			flush(true, i)
+			if bad != nil {
+				return nil, bad
+			}
 			i++
 			if n := len(stack); n > 0 && codeBlock(stack[n-1]) {
 				// Code is not nginx syntax: skip to the brace that closes it.
-				depth := 1
-				for ; i < len(data) && depth > 0; i++ {
-					switch data[i] {
-					case '{':
-						depth++
-					case '}':
-						depth--
-					}
+				end, err := skipLua(data, i)
+				if err != nil {
+					return nil, err
 				}
-				if depth > 0 {
-					return nil, errors.New("nginx: file ends inside a code block")
-				}
+				i = end
 				stack = stack[:n-1]
 			}
 		case c == '}':
@@ -110,17 +100,25 @@ func parseNginx(data []byte) ([]Entry, error) {
 				i++
 				for i < len(data) && data[i] != c {
 					if data[i] == '\\' && i+1 < len(data) {
-						i++
+						unescape(&w, data[i+1])
+						i += 2
+						continue
 					}
 					w.WriteByte(data[i])
 					i++
 				}
 				if i >= len(data) {
-					return nil, errors.New("nginx: unterminated quote")
+					return nil, fmt.Errorf("nginx: unterminated quote at offset %d", start)
 				}
 				i++
 			} else {
-				for i < len(data) && !strings.ContainsRune(" \t\r\n;{}#", rune(data[i])) || templated(data, i) {
+				// A # inside a word is part of it: only a word that starts with one is a comment.
+				for i < len(data) && !strings.ContainsRune(" \t\r\n;{}", rune(data[i])) || templated(data, i) {
+					if data[i] == '\\' && i+1 < len(data) {
+						unescape(&w, data[i+1])
+						i += 2
+						continue
+					}
 					// ${var} and {{ placeholder }} are part of the word.
 					end := byte(0)
 					switch {
@@ -139,7 +137,7 @@ func parseNginx(data []byte) ([]Entry, error) {
 						j = bytes.Index(data[i:], []byte("}}")) + 1
 					}
 					if j <= 0 {
-						return nil, errors.New("nginx: unterminated placeholder")
+						return nil, fmt.Errorf("nginx: unterminated placeholder at offset %d", i)
 					}
 					w.Write(data[i : i+j+1])
 					i += j + 1
@@ -161,9 +159,94 @@ func parseNginx(data []byte) ([]Entry, error) {
 		}
 	}
 	if len(words) > 0 || len(stack) > 0 {
-		return nil, errors.New("nginx: file ends inside a directive or block")
+		return nil, fmt.Errorf("nginx: file ends inside a directive or block at offset %d", len(data))
 	}
 	return out, nil
+}
+
+// unescape writes what nginx reads for a backslash and c: the quote or the
+// backslash alone, a tab, CR or LF, and any other pair as written.
+func unescape(w *strings.Builder, c byte) {
+	switch c {
+	case '"', '\'', '\\':
+		w.WriteByte(c)
+	case 't':
+		w.WriteByte('\t')
+	case 'r':
+		w.WriteByte('\r')
+	case 'n':
+		w.WriteByte('\n')
+	default:
+		w.WriteByte('\\')
+		w.WriteByte(c)
+	}
+}
+
+// skipLua returns the offset after the brace that closes the Lua code
+// starting at i, skipping Lua strings and comments, whose braces are text.
+func skipLua(data []byte, i int) (int, error) {
+	start, depth := i, 1
+	for i < len(data) {
+		c := data[i]
+		switch {
+		case c == '{':
+			depth++
+		case c == '}':
+			if depth--; depth == 0 {
+				return i + 1, nil
+			}
+		case c == '"' || c == '\'':
+			for i++; i < len(data) && data[i] != c && data[i] != '\n'; i++ {
+				if data[i] == '\\' {
+					i++
+				}
+			}
+		case c == '-' && i+1 < len(data) && data[i+1] == '-':
+			i += 2
+			if n := luaLongBracket(data, i); n >= 0 {
+				i = luaLongEnd(data, i, n)
+				continue
+			}
+			for i < len(data) && data[i] != '\n' {
+				i++
+			}
+		case c == '[':
+			if n := luaLongBracket(data, i); n >= 0 {
+				i = luaLongEnd(data, i, n)
+				continue
+			}
+		}
+		i++
+	}
+	return 0, fmt.Errorf("nginx: file ends inside a code block at offset %d", start)
+}
+
+// luaLongBracket returns the level of a Lua long bracket ([[, [=[, ...) at i, or -1.
+func luaLongBracket(data []byte, i int) int {
+	if i >= len(data) || data[i] != '[' {
+		return -1
+	}
+	n := 0
+	for j := i + 1; j < len(data); j++ {
+		switch data[j] {
+		case '=':
+			n++
+		case '[':
+			return n
+		default:
+			return -1
+		}
+	}
+	return -1
+}
+
+// luaLongEnd returns the offset after the long bracket of level n opened at i.
+func luaLongEnd(data []byte, i, n int) int {
+	end := "]" + strings.Repeat("=", n) + "]"
+	if j := bytes.Index(data[i+n+2:], []byte(end)); j >= 0 {
+		return i + n + 2 + j + len(end)
+	}
+	return len(data)
 }
 
 // templated reports whether a {{ placeholder }} starts at i.

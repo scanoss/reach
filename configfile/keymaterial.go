@@ -36,7 +36,7 @@ var oidPBES2 = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 5, 13}
 // parsePEM reads every PEM block of data, wherever it starts, in one pass: a
 // BEGIN with no END before the next BEGIN is dropped. Entries carry raw OIDs,
 // never algorithm names, and a private key never yields key material.
-func parsePEM(data []byte) []Entry {
+func parsePEM(data []byte) ([]Entry, error) {
 	var out []Entry
 	lines := newLineIndex(data)
 	block, open := 0, -1
@@ -57,6 +57,9 @@ func parsePEM(data []byte) []Entry {
 				line, _ := lines.position(open)
 				pos := Entry{Line: line, Offset: int64(open), Block: strconv.Itoa(block), Format: FormatPEM}
 				out = append(out, describeBlock(p, pos)...)
+				if len(out) > maxEntries {
+					return nil, errTooManyEntries
+				}
 				block++
 			}
 			open = -1
@@ -66,7 +69,7 @@ func parsePEM(data []byte) []Entry {
 			nb = indexFrom(data, end, pemBegin)
 		}
 	}
-	return out
+	return out, nil
 }
 
 func indexFrom(data []byte, from int, sep string) int {
@@ -81,13 +84,18 @@ func indexFrom(data []byte, from int, sep string) int {
 
 // parseDERFile reads a file holding one DER certificate.
 func parseDERFile(data []byte) []Entry {
-	return certificateEntries(data, Entry{Block: "0", Format: FormatDER})
+	if len(data) == 0 || data[0] != 0x30 {
+		return nil // not a DER SEQUENCE: no certificate here, not a broken one
+	}
+	return certificateEntries(data, Entry{Block: "0", Format: FormatDER}, false)
 }
 
 func describeBlock(p *pem.Block, pos Entry) []Entry {
 	switch p.Type {
-	case "CERTIFICATE", "TRUSTED CERTIFICATE", "X509 CERTIFICATE":
-		return certificateEntries(p.Bytes, pos)
+	case "CERTIFICATE", "X509 CERTIFICATE":
+		return certificateEntries(p.Bytes, pos, false)
+	case "TRUSTED CERTIFICATE": // OpenSSL appends its trust settings after the certificate
+		return certificateEntries(p.Bytes, pos, true)
 	case "PRIVATE KEY", "RSA PRIVATE KEY", "EC PRIVATE KEY", "ENCRYPTED PRIVATE KEY", "DSA PRIVATE KEY", "OPENSSH PRIVATE KEY":
 		return privateKeyEntries(p, pos)
 	}
@@ -125,11 +133,13 @@ type spki struct {
 	PublicKey asn1.BitString
 }
 
-func certificateEntries(der []byte, pos Entry) []Entry {
+func certificateEntries(der []byte, pos Entry, trailer bool) []Entry {
 	var c rawCertificate
-	if rest, err := asn1.Unmarshal(der, &c); err != nil || len(rest) > 0 {
+	rest, err := asn1.Unmarshal(der, &c)
+	if err != nil || (len(rest) > 0 && !trailer) {
 		return []Entry{at(pos, SectionCertificate, "error", "not an X.509 certificate")}
 	}
+	der = der[:len(der)-len(rest)]
 	t := &c.TBS
 	e := func(key, value string) Entry { return at(pos, SectionCertificate, key, value) }
 	out := []Entry{

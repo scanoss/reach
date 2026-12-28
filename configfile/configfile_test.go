@@ -44,7 +44,7 @@ CipherString = DEFAULT:\
   @SECLEVEL=2
 Options = a\#b
 `)))
-	want := `openssl.cnf:1:16 openssl_conf=init
+	want := `openssl.cnf:1:19 openssl_conf=init
 openssl.cnf:2:10 .include=/etc/ssl/openssl.cnf.d
 openssl.cnf:4:12 init/ssl_conf=ssl_sect
 openssl.cnf:6:11 ssl_sect/Groups=X25519MLKEM768:X25519

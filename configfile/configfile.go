@@ -41,7 +41,7 @@ const (
 type Entry struct {
 	File      string   // slash path relative to the scanned root
 	Line      int      // 1-based; 0 in a binary file
-	Column    int      // 1-based byte column where Value starts; 0 in a binary file
+	Column    int      // 1-based byte column where Value starts; 0 in a binary file or a PEM block
 	Offset    int64    // byte offset of Value, or of the certificate or key
 	KeyLine   int      // position of the last Path element (a JSON key at its quote); 0 when it has none
 	KeyColumn int      //
@@ -280,9 +280,15 @@ func Parse(format, rel string, data []byte) ([]Entry, error) {
 	var err error
 	switch format {
 	case FormatOpenSSL:
-		out = parseOpenSSL(data)
+		out, err = parseOpenSSL(data)
+		if err != nil {
+			return nil, err
+		}
 	case FormatPostgreSQL:
-		out = parsePostgreSQL(data)
+		out, err = parsePostgreSQL(data)
+		if err != nil {
+			return nil, err
+		}
 	case FormatNginx:
 		out, err = parseNginx(data)
 		if err != nil {
@@ -300,7 +306,9 @@ func Parse(format, rel string, data []byte) ([]Entry, error) {
 		}
 	case FormatPEM, FormatDER:
 		if bytes.Contains(data, []byte(pemBegin)) {
-			out = parsePEM(data)
+			if out, err = parsePEM(data); err != nil {
+				return nil, err
+			}
 		} else {
 			out = parseDERFile(data) // DER content whatever the file is named
 		}
