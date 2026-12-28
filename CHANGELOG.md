@@ -7,6 +7,10 @@ pull requests.
 
 ## [Unreleased]
 
+### Added
+
+- `configfile` reads configuration files into generic entries, each with its file, line, column, path and raw value; JSON and JSON with comments first. A file it cannot read is a warning, never an error, and a file nested too deep or with too many entries is refused.
+
 ### Changed
 
 - An asset can say whether it was read from `code` or `config` (a configuration file, a certificate or a key); a config asset carries the `config_entry` it was read from and may have no line, and `schema.Origins()` lists every origin. Served blocks carry code assets only, and the rebuilt findings envelope marks every asset `code`. The findings schema version stays 1.11; it moves to 1.12 in a later release.
