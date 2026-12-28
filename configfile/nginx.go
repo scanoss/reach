@@ -191,29 +191,3 @@ func dataBlock(stack []string) bool {
 func codeBlock(name string) bool {
 	return strings.HasSuffix(name, "_by_lua_block")
 }
-
-// lineIndex turns byte offsets into 1-based lines and columns.
-type lineIndex []int
-
-func newLineIndex(data []byte) lineIndex {
-	idx := lineIndex{0}
-	for i, c := range data {
-		if c == '\n' {
-			idx = append(idx, i+1)
-		}
-	}
-	return idx
-}
-
-func (idx lineIndex) position(off int) (line, col int) {
-	lo, hi := 0, len(idx)-1
-	for lo < hi {
-		mid := (lo + hi + 1) / 2
-		if idx[mid] <= off {
-			lo = mid
-		} else {
-			hi = mid - 1
-		}
-	}
-	return lo + 1, off - idx[lo] + 1
-}

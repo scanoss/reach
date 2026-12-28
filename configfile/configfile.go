@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 
 	"github.com/scanoss/reach/skip"
 )
@@ -40,16 +41,16 @@ const (
 type Entry struct {
 	File      string   // slash path relative to the scanned root
 	Line      int      // 1-based; 0 in a binary file
-	Column    int      // 1-based column where Value starts; 0 in a binary file
+	Column    int      // 1-based byte column where Value starts; 0 in a binary file
 	Offset    int64    // byte offset of Value, or of the certificate or key
-	KeyLine   int      // position of the last Path element in the file; 0 when it has none
+	KeyLine   int      // position of the last Path element (a JSON key at its quote); 0 when it has none
 	KeyColumn int      //
 	Format    string   // one of the Format constants
 	Document  int      // index of the document in a multi-document file; 0 otherwise
 	Block     string   // object inside the file: PEM block index; "" for settings
 	Path      []string // sections, nested blocks and key, outermost first
 	ValueType string   // what Value is in a typed format; "" in an untyped one
-	Value     string   // raw value, never interpreted; "" for an object or array
+	Value     string   // value as written, a JSON string decoded; never interpreted; "" for an object or array
 }
 
 // Types of a value in a typed format (JSON). A Path element under an array
@@ -98,6 +99,13 @@ func Scan(root string, opts Options) ([]Entry, []Warning, error) {
 	if maxBytes <= 0 {
 		maxBytes = defaultMaxBytes
 	}
+	name := filepath.ToSlash(filepath.Base(root))
+	// The root is the caller's choice, so a link to it is followed on purpose;
+	// links inside it are not.
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return nil, nil, err
+	}
 	info, err := os.Stat(root)
 	if err != nil {
 		return nil, nil, err
@@ -119,7 +127,10 @@ func Scan(root string, opts Options) ([]Entry, []Warning, error) {
 		}
 	}
 	if !info.IsDir() {
-		visit(root, filepath.ToSlash(filepath.Base(root)), info.Size())
+		if !info.Mode().IsRegular() {
+			return nil, []Warning{{File: name, Reason: "not a regular file"}}, nil
+		}
+		visit(root, name, info.Size())
 		return out, warnings, nil
 	}
 	err = filepath.WalkDir(root, func(p string, d fs.DirEntry, walkErr error) error {
@@ -185,8 +196,8 @@ func (o Options) choose(p, rel string, size, maxBytes int64) (string, []byte, st
 			reason := load()
 			return pat.Format, data, reason
 		}
-		if size > sniffBytes {
-			continue
+		if size > sniffBytes || size > maxBytes {
+			continue // too large to sniff: not a candidate, so not a warning
 		}
 		if reason := load(); reason != "" {
 			return "", nil, reason
@@ -234,11 +245,15 @@ func relPath(root, p string) string {
 }
 
 func readAtMost(p string, maxBytes int64) ([]byte, error) {
-	f, err := os.Open(p) // #nosec G304 -- a file under the root the caller scans.
+	// Non-blocking, so a file swapped for a FIFO since the walk cannot hang the scan.
+	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0) // #nosec G304 -- a file under the root the caller scans.
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return nil, errors.New("not a regular file")
+	}
 	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
 	if err != nil {
 		return nil, err
@@ -297,4 +312,30 @@ func Parse(format, rel string, data []byte) ([]Entry, error) {
 		}
 	}
 	return out, nil
+}
+
+// lineIndex turns byte offsets into 1-based lines and columns.
+type lineIndex []int
+
+func newLineIndex(data []byte) lineIndex {
+	idx := lineIndex{0}
+	for i, c := range data {
+		if c == '\n' {
+			idx = append(idx, i+1)
+		}
+	}
+	return idx
+}
+
+func (idx lineIndex) position(off int) (line, col int) {
+	lo, hi := 0, len(idx)-1
+	for lo < hi {
+		mid := (lo + hi + 1) / 2
+		if idx[mid] <= off {
+			lo = mid
+		} else {
+			hi = mid - 1
+		}
+	}
+	return lo + 1, off - idx[lo] + 1
 }

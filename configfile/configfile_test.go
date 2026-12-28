@@ -76,28 +76,28 @@ postgresql.conf:5:14 include_dir=conf.d
 
 func TestScanSkipsWhatItCannotReadAndKeepsGoing(t *testing.T) {
 	dir := t.TempDir()
-	write(t, dir, "etc/ssl/openssl.cnf", "Groups = X25519\n")
-	write(t, dir, "big/postgresql.conf", strings.Repeat("#", 2048)+"\n")
-	write(t, dir, "locked/server.pem", "x")
-	if err := os.Chmod(filepath.Join(dir, "locked/server.pem"), 0); err != nil {
+	write(t, dir, "etc/app/tls.json", `{"groups": "X25519"}`)
+	write(t, dir, "big/tls.json", `{"pad": "`+strings.Repeat("#", 2048)+`"}`)
+	write(t, dir, "locked/tls.json", "{}")
+	if err := os.Chmod(filepath.Join(dir, "locked/tls.json"), 0); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = os.Chmod(filepath.Join(dir, "locked/server.pem"), 0o600) })
-	if err := os.Symlink("/nonexistent/x.pem", filepath.Join(dir, "dangling.pem")); err != nil {
+	t.Cleanup(func() { _ = os.Chmod(filepath.Join(dir, "locked/tls.json"), 0o600) })
+	if err := os.Symlink("/nonexistent/x.json", filepath.Join(dir, "dangling.json")); err != nil {
 		t.Fatal(err)
 	}
 	entries, warnings, err := Scan(dir, Options{MaxBytes: 1024, Patterns: testPatterns})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if show(entries) != "etc/ssl/openssl.cnf:1:10 Groups=X25519\n" {
+	if show(entries) != "etc/app/tls.json:1:1 =\netc/app/tls.json:1:13 groups=X25519\n" {
 		t.Errorf("entries:\n%s", show(entries))
 	}
 	var files []string
 	for _, w := range warnings {
 		files = append(files, w.File)
 	}
-	if strings.Join(files, ",") != "big/postgresql.conf,locked/server.pem" {
+	if strings.Join(files, ",") != "big/tls.json,locked/tls.json" {
 		t.Errorf("warnings %v", warnings)
 	}
 }
@@ -110,40 +110,38 @@ func (s skipDir) ShouldSkip(path string, isDir bool) bool {
 
 func TestScanHonoursTheSkipMatcher(t *testing.T) {
 	dir := t.TempDir()
-	write(t, dir, "node_modules/x/openssl.cnf", "Groups = X25519\n")
-	write(t, dir, "openssl.cnf", "Groups = P-256\n")
+	write(t, dir, "node_modules/x/tls.json", `{"groups": "X25519"}`)
+	write(t, dir, "tls.json", `{"groups": "P-256"}`)
 	entries, _, err := Scan(dir, Options{Skip: skipDir("node_modules"), Patterns: testPatterns})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if show(entries) != "openssl.cnf:1:10 Groups=P-256\n" {
+	if show(entries) != "tls.json:1:1 =\ntls.json:1:13 groups=P-256\n" {
 		t.Errorf("entries:\n%s", show(entries))
 	}
 }
 
 func TestASniffMissTriesTheNextPattern(t *testing.T) {
 	dir := t.TempDir()
-	write(t, dir, "a.conf", "Groups = X25519\n")
-	write(t, dir, "b.conf", "ssl_min_protocol_version = 'TLSv1.2'\n")
-	write(t, dir, "c.conf", "nothing here\n")
+	write(t, dir, "a.json", `{"groups": "X25519"}`)
+	write(t, dir, "b.json", `{"other": 1}`)
+	write(t, dir, "c.json", `{"other": 2}`)
 	patterns := []Pattern{
-		{Glob: "**/*.conf", Format: FormatPostgreSQL, Sniff: "ssl_min_protocol_version"},
-		{Glob: "**/*.conf", Format: FormatOpenSSL, Sniff: "Groups"},
+		{Glob: "**/*.json", Format: FormatJSON, Sniff: "groups"},
+		{Glob: "**/b.json", Format: FormatJSON},
 	}
 	entries, _, err := Scan(dir, Options{Patterns: patterns})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "a.conf:1:10 Groups=X25519\nb.conf:1:29 ssl_min_protocol_version=TLSv1.2\n"
+	want := "a.json:1:1 =\na.json:1:13 groups=X25519\nb.json:1:1 =\nb.json:1:11 other=1\n"
 	if show(entries) != want {
 		t.Errorf("entries:\n%s", show(entries))
 	}
 }
 
 var testPatterns = []Pattern{
-	{Glob: "**/openssl*.cnf", Format: FormatOpenSSL},
-	{Glob: "**/postgresql.conf", Format: FormatPostgreSQL},
-	{Glob: "**/*.pem", Format: FormatPEM},
+	{Glob: "**/*.json", Format: FormatJSON},
 }
 
 func mustParse(t *testing.T, format, rel string, data []byte) []Entry {
@@ -153,4 +151,35 @@ func mustParse(t *testing.T, format, rel string, data []byte) []Entry {
 		t.Fatalf("Parse %s: %v", rel, err)
 	}
 	return out
+}
+
+// A root reached through a link is read; links inside it are not.
+func TestScanFollowsALinkedRootOnly(t *testing.T) {
+	dir, outside := t.TempDir(), t.TempDir()
+	write(t, dir, "tls.json", `{"groups": "X25519"}`)
+	write(t, outside, "tls.json", `{"groups": "P-256"}`)
+	link := filepath.Join(t.TempDir(), "root")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dir, "out")); err != nil {
+		t.Fatal(err)
+	}
+	entries, _, err := Scan(link, Options{Patterns: testPatterns})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if show(entries) != "tls.json:1:1 =\ntls.json:1:13 groups=X25519\n" {
+		t.Errorf("entries:\n%s", show(entries))
+	}
+}
+
+// A file too large to sniff is not a candidate, so it is no warning either.
+func TestASniffCandidateTooLargeIsNoWarning(t *testing.T) {
+	dir := t.TempDir()
+	write(t, dir, "big.json", `{"pad": "`+strings.Repeat("#", 2048)+`"}`)
+	_, warnings, err := Scan(dir, Options{MaxBytes: 1024, Patterns: []Pattern{{Glob: "**/*.json", Format: FormatJSON, Sniff: "groups"}}})
+	if err != nil || len(warnings) != 0 {
+		t.Errorf("warnings %v, err %v", warnings, err)
+	}
 }

@@ -15,41 +15,13 @@ func check(t *testing.T, got []Entry, want string) {
 	}
 }
 
-func TestNginxNestedBlocks(t *testing.T) {
-	src := `# tls
-http {
-    ssl_protocols TLSv1.2 TLSv1.3;
-    server {
-        listen 443 ssl;
-        ssl_ciphers "ECDHE-RSA-AES128-GCM-SHA256:HIGH:!aNULL";   # comment
-        ssl_conf_command Groups X25519MLKEM768:X25519;
-    }
-    server { ssl_ecdh_curve prime256v1; }
-    include /etc/nginx/conf.d/*.conf;
-}
-`
-	got := mustParse(t, FormatNginx, "nginx.conf", []byte(src))
-	check(t, got, `nginx.conf:3:19 http/ssl_protocols=TLSv1.2 TLSv1.3
-nginx.conf:5:16 http/server/listen=443 ssl
-nginx.conf:6:22 http/server/ssl_ciphers=ECDHE-RSA-AES128-GCM-SHA256:HIGH:!aNULL
-nginx.conf:7:26 http/server/ssl_conf_command=Groups X25519MLKEM768:X25519
-nginx.conf:9:29 http/server/ssl_ecdh_curve=prime256v1
-nginx.conf:10:13 http/include=/etc/nginx/conf.d/*.conf
-`)
-	for _, e := range got {
-		if !strings.HasPrefix(src[e.Offset:], strings.Fields(e.Value)[0]) {
-			t.Errorf("offset %d of %v points at %q", e.Offset, e.Path, src[e.Offset:e.Offset+10])
-		}
-	}
-}
-
-func TestUTF8BOMIsSkippedInEveryTextFormat(t *testing.T) {
+func TestUTF8BOMIsSkipped(t *testing.T) {
 	bom := "\xef\xbb\xbf"
 	for format, src := range map[string]string{
-		FormatNginx:      "ssl_protocols TLSv1.3;\n",
 		FormatApache:     "SSLProtocol TLSv1.3\n",
 		FormatOpenSSL:    "MinProtocol = TLSv1.3\n",
 		FormatPostgreSQL: "ssl_min_protocol_version = 'TLSv1.3'\n",
+		FormatNginx:      "ssl_protocols TLSv1.3;\n",
 		FormatJSON:       `{"tls": "TLSv1.3"}`,
 	} {
 		plain := mustParse(t, format, "f", []byte(src))
@@ -64,6 +36,16 @@ func TestUTF8BOMIsSkippedInEveryTextFormat(t *testing.T) {
 			}
 		}
 	}
+}
+
+// showJSON renders value type, key position and value position of entries.
+func showJSON(entries []Entry) string {
+	var b strings.Builder
+	for _, e := range entries {
+		b.WriteString(itoa(e.KeyLine) + ":" + itoa(e.KeyColumn) + " " + itoa(e.Line) + ":" + itoa(e.Column) + " " +
+			strings.Join(e.Path, "/") + " " + e.ValueType + "=" + e.Value + "\n")
+	}
+	return b.String()
 }
 
 func TestApacheSections(t *testing.T) {
@@ -84,14 +66,18 @@ ssl.conf:9:3 SSLHonorCipherOrder=on
 `)
 }
 
-// showJSON renders value type, key position and value position of entries.
-func showJSON(entries []Entry) string {
-	var b strings.Builder
-	for _, e := range entries {
-		b.WriteString(itoa(e.KeyLine) + ":" + itoa(e.KeyColumn) + " " + itoa(e.Line) + ":" + itoa(e.Column) + " " +
-			strings.Join(e.Path, "/") + " " + e.ValueType + "=" + e.Value + "\n")
+func TestKeyPositionOfTextFormats(t *testing.T) {
+	for _, c := range []struct{ format, src, want string }{
+		{FormatOpenSSL, "[s]\n  Groups = X25519\n", "2:3 2:12"},
+		{FormatPostgreSQL, "  ssl_groups = 'X25519'\n", "1:3 1:17"},
+		{FormatNginx, "http {\n  ssl_protocols\n    TLSv1.3;\n}\n", "2:3 3:5"},
+		{FormatApache, "<V>\n  SSLProtocol TLSv1.3\n</V>\n", "2:3 2:15"},
+	} {
+		e := mustParse(t, c.format, "f", []byte(c.src))[0]
+		if got := itoa(e.KeyLine) + ":" + itoa(e.KeyColumn) + " " + itoa(e.Line) + ":" + itoa(e.Column); got != c.want {
+			t.Errorf("%s: key and value at %s, want %s", c.format, got, c.want)
+		}
 	}
-	return b.String()
 }
 
 func TestJSONCPaths(t *testing.T) {
@@ -168,20 +154,6 @@ func TestBrokenJSONIsAnErrorAndAScanWarning(t *testing.T) {
 	}
 }
 
-func TestKeyPositionOfTextFormats(t *testing.T) {
-	for _, c := range []struct{ format, src, want string }{
-		{FormatOpenSSL, "[s]\n  Groups = X25519\n", "2:3 2:12"},
-		{FormatPostgreSQL, "  ssl_groups = 'X25519'\n", "1:3 1:17"},
-		{FormatNginx, "http {\n  ssl_protocols\n    TLSv1.3;\n}\n", "2:3 3:5"},
-		{FormatApache, "<V>\n  SSLProtocol TLSv1.3\n</V>\n", "2:3 2:15"},
-	} {
-		e := mustParse(t, c.format, "f", []byte(c.src))[0]
-		if got := itoa(e.KeyLine) + ":" + itoa(e.KeyColumn) + " " + itoa(e.Line) + ":" + itoa(e.Column); got != c.want {
-			t.Errorf("%s: key and value at %s, want %s", c.format, got, c.want)
-		}
-	}
-}
-
 func TestGlobs(t *testing.T) {
 	for _, c := range []struct {
 		glob, rel string
@@ -197,6 +169,86 @@ func TestGlobs(t *testing.T) {
 	} {
 		if got := MatchGlob(c.glob, c.rel); got != c.want {
 			t.Errorf("MatchGlob(%q, %q) = %v", c.glob, c.rel, got)
+		}
+	}
+}
+
+// Deep nesting is refused: each entry copies its path, so it would grow
+// quadratically with the file.
+func TestDeepNestingIsRefused(t *testing.T) {
+	for format, body := range map[string]string{
+		FormatApache: strings.Repeat("<a>\n", 5000) + "b c\n",
+		FormatNginx:  strings.Repeat("a {", 5000) + "b c;" + strings.Repeat("}", 5000),
+		FormatJSON:   strings.Repeat("[", 5000) + strings.Repeat("]", 5000),
+	} {
+		if entries, err := Parse(format, "x", []byte(body)); err == nil {
+			t.Errorf("%s: read %d entries, want an error", format, len(entries))
+		}
+	}
+	if _, err := Parse(FormatJSON, "x", []byte(strings.Repeat("[", 60)+strings.Repeat("]", 60))); err != nil {
+		t.Errorf("60 levels: %v", err)
+	}
+}
+
+// A file with more entries than any configuration has is refused before its
+// copied paths can outgrow memory.
+func TestTooManyEntriesIsRefused(t *testing.T) {
+	for format, body := range map[string]string{
+		FormatApache: strings.Repeat("A b\n", maxEntries+1),
+		FormatNginx:  strings.Repeat("a b;\n", maxEntries+1),
+		FormatJSON:   "[" + strings.Repeat("1,", maxEntries) + "1]",
+	} {
+		if entries, err := Parse(format, "x", []byte(body)); err == nil {
+			t.Errorf("%s: read %d entries, want an error", format, len(entries))
+		}
+	}
+}
+
+// A comma with no value before it, or a comment left open, is broken JSON.
+func TestJSONCRefusesWhatIsNotTrailing(t *testing.T) {
+	for _, src := range []string{`[,]`, `{,}`, `[1,,]`, `{"a": 1} /* open`} {
+		if out, err := Parse(FormatJSON, "x.json", []byte(src)); err == nil {
+			t.Errorf("%s: read %d entries, want an error", src, len(out))
+		}
+	}
+	if _, err := Parse(FormatJSON, "x.json", []byte(`{"a": [1, 2,], /* c */ "b": 3,}`)); err != nil {
+		t.Errorf("trailing commas: %v", err)
+	}
+}
+
+// A file that sets nothing, as a JSONC file commented out, is not broken.
+func TestJSONWithNothingSetHasNoEntries(t *testing.T) {
+	for _, src := range []string{"", "  \n", "// all commented out\n", "/* {\"a\": 1} */"} {
+		if out, err := Parse(FormatJSON, "x.json", []byte(src)); err != nil || len(out) != 0 {
+			t.Errorf("%q: %d entries, err %v", src, len(out), err)
+		}
+	}
+}
+
+func TestNginxNestedBlocks(t *testing.T) {
+	src := `# tls
+http {
+    ssl_protocols TLSv1.2 TLSv1.3;
+    server {
+        listen 443 ssl;
+        ssl_ciphers "ECDHE-RSA-AES128-GCM-SHA256:HIGH:!aNULL";   # comment
+        ssl_conf_command Groups X25519MLKEM768:X25519;
+    }
+    server { ssl_ecdh_curve prime256v1; }
+    include /etc/nginx/conf.d/*.conf;
+}
+`
+	got := mustParse(t, FormatNginx, "nginx.conf", []byte(src))
+	check(t, got, `nginx.conf:3:19 http/ssl_protocols=TLSv1.2 TLSv1.3
+nginx.conf:5:16 http/server/listen=443 ssl
+nginx.conf:6:22 http/server/ssl_ciphers=ECDHE-RSA-AES128-GCM-SHA256:HIGH:!aNULL
+nginx.conf:7:26 http/server/ssl_conf_command=Groups X25519MLKEM768:X25519
+nginx.conf:9:29 http/server/ssl_ecdh_curve=prime256v1
+nginx.conf:10:13 http/include=/etc/nginx/conf.d/*.conf
+`)
+	for _, e := range got {
+		if !strings.HasPrefix(src[e.Offset:], strings.Fields(e.Value)[0]) {
+			t.Errorf("offset %d of %v points at %q", e.Offset, e.Path, src[e.Offset:e.Offset+10])
 		}
 	}
 }
@@ -224,41 +276,10 @@ func TestNginxRefusesWhatNginxWould(t *testing.T) {
 	}
 }
 
-// Deep nesting is refused: each entry copies its path, so it would grow
-// quadratically with the file.
-func TestDeepNestingIsRefused(t *testing.T) {
-	for format, body := range map[string]string{
-		FormatJSON:   strings.Repeat("[", 5000) + strings.Repeat("]", 5000),
-		FormatNginx:  strings.Repeat("a {", 5000) + "b c;" + strings.Repeat("}", 5000),
-		FormatApache: strings.Repeat("<a>\n", 5000) + "b c\n",
-	} {
-		if entries, err := Parse(format, "x", []byte(body)); err == nil {
-			t.Errorf("%s: read %d entries, want an error", format, len(entries))
-		}
-	}
-	if _, err := Parse(FormatJSON, "x", []byte(strings.Repeat("[", 60)+strings.Repeat("]", 60))); err != nil {
-		t.Errorf("60 levels: %v", err)
-	}
-}
-
 func TestNginxDirectiveWithoutArgumentsSitsAtItsName(t *testing.T) {
 	entries := mustParse(t, FormatNginx, "x.conf", []byte("location /a {\n  internal;\n}\n"))
 	if e := entries[len(entries)-1]; e.Line != 2 || e.Column != 3 {
 		t.Errorf("internal at %d:%d, want 2:3", e.Line, e.Column)
-	}
-}
-
-// A file with more entries than any configuration has is refused before its
-// copied paths can outgrow memory.
-func TestTooManyEntriesIsRefused(t *testing.T) {
-	for format, body := range map[string]string{
-		FormatJSON:   "[" + strings.Repeat("1,", maxEntries) + "1]",
-		FormatNginx:  strings.Repeat("a b;\n", maxEntries+1),
-		FormatApache: strings.Repeat("A b\n", maxEntries+1),
-	} {
-		if entries, err := Parse(format, "x", []byte(body)); err == nil {
-			t.Errorf("%s: read %d entries, want an error", format, len(entries))
-		}
 	}
 }
 

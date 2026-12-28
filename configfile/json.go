@@ -16,7 +16,13 @@ import (
 // and arrays included, before what they hold. Anything but one whole JSON
 // value is an error.
 func parseJSON(data []byte) ([]Entry, error) {
-	clean := stripJSONC(data)
+	clean, err := stripJSONC(data)
+	if err != nil {
+		return nil, err
+	}
+	if len(bytes.TrimSpace(clean)) == 0 {
+		return nil, nil // empty or only comments: nothing set, not broken
+	}
 	dec := json.NewDecoder(bytes.NewReader(clean))
 	dec.UseNumber()
 	w := jsonWalker{data: clean, dec: dec, lines: newLineIndex(clean)}
@@ -115,8 +121,9 @@ func (w *jsonWalker) value(path []string, keyAt int) error {
 }
 
 // stripJSONC blanks comments and trailing commas outside strings, keeping
-// every byte offset and line in place.
-func stripJSONC(data []byte) []byte {
+// every byte offset and line in place. A comma right after an opening bracket
+// or another comma is left for the decoder to refuse.
+func stripJSONC(data []byte) ([]byte, error) {
 	out := bytes.Clone(bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")))
 	pad := len(data) - len(out) // a BOM keeps offsets by staying as blanks
 	if pad > 0 {
@@ -130,6 +137,7 @@ func stripJSONC(data []byte) []byte {
 		}
 	}
 	lastComma := -1
+	prev := byte(0) // last byte outside strings, comments and blanks
 	for i := 0; i < len(out); i++ {
 		switch c := out[i]; {
 		case c == '"':
@@ -138,7 +146,7 @@ func stripJSONC(data []byte) []byte {
 					i++
 				}
 			}
-			lastComma = -1
+			lastComma, prev = -1, '"'
 		case c == '/' && i+1 < len(out) && out[i+1] == '/':
 			j := bytes.IndexByte(out[i:], '\n')
 			if j < 0 {
@@ -148,23 +156,26 @@ func stripJSONC(data []byte) []byte {
 			i += j - 1
 		case c == '/' && i+1 < len(out) && out[i+1] == '*':
 			j := bytes.Index(out[i+2:], []byte("*/"))
-			end := len(out)
-			if j >= 0 {
-				end = i + 2 + j + 2
+			if j < 0 {
+				return nil, errors.New("json: unterminated comment")
 			}
+			end := i + 2 + j + 2
 			blank(i, end)
 			i = end - 1
 		case c == ',':
-			lastComma = i
+			if prev != '[' && prev != '{' && prev != ',' {
+				lastComma = i
+			}
+			prev = c
 		case c == '}' || c == ']':
 			if lastComma >= 0 {
 				out[lastComma] = ' '
 			}
-			lastComma = -1
+			lastComma, prev = -1, c
 		case c == ' ' || c == '\t' || c == '\r' || c == '\n':
 		default:
-			lastComma = -1
+			lastComma, prev = -1, c
 		}
 	}
-	return out
+	return out, nil
 }

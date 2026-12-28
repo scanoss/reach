@@ -67,6 +67,7 @@ composes.
 | `parsememo` | Cross-process parse memo, bound to the binary | standard library |
 | `fragbuild` | Builds the graph fragment of a call graph | `callgraph`, `callgraph/contracts`, `cpreproc`, `graphfrag`, `purl` |
 | `cpreproc` | Statically false C preprocessor regions of a C or C++ file | standard library, zerolog |
+| `configfile` | Configuration files read into generic entries (file, position, path, raw value); knows formats, not domains | `skip` |
 | `appreach` | Application reachability over a pinned closure: closure parsing, dependency-graph splice, fixed stitch policy, verdicts | `graphfrag`, `purl`, packageurl-go |
 | `cryptoreach` | Crypto caller of `appreach`: the SCANOSS API's reachability request and response, findings, info codes, PQC migration annotation | `appreach`, `graphfrag`, `paramcondition`, `cryptoreach/*`, packageurl-go, semver, go-enry |
 | `cryptoreach/conditioned`, `cryptoreach/pqc`, `cryptoreach/schema` | Conditioned crypto rules and their expansion over a closure; PQC classification and classical security assessment from crypto-pqc-dataset; the findings report schema | `graphfrag`, `paramcondition`, crypto-pqc-dataset |
