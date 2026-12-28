@@ -11,6 +11,7 @@ pull requests.
 
 - `configfile` reads configuration files into generic entries, each with its file, line, column, path and raw value; JSON and JSON with comments first. A file it cannot read is a warning, never an error, and a file nested too deep or with too many entries is refused.
 - `configfile` reads OpenSSL, PostgreSQL and Apache configuration: sections and keys, and Apache sections as nested blocks.
+- `configfile` reads nginx configuration: nested blocks and directives with no argument. Text nginx would refuse is refused, and the error names the offset, never the text.
 
 ### Changed
 
