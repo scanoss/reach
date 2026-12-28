@@ -114,17 +114,17 @@ type Finding struct {
 // CryptographicAsset represents a single detected cryptographic element.
 type CryptographicAsset struct {
 	// StartLine is the first line number where the asset was detected. Code
-	// assets always carry it; a file asset may omit it (v1.12+).
+	// assets always carry it; a config asset may omit it (v1.12+).
 	StartLine int `json:"start_line,omitempty"`
 
 	// EndLine is the last line number where the asset was detected.
 	EndLine int `json:"end_line,omitempty"`
 
-	// Origin says what the asset was read from: code or file (v1.12+). A
+	// Origin says what the asset was read from: code or config (v1.12+). A
 	// report older than 1.12 has none, which means code.
 	Origin string `json:"origin,omitempty"`
 
-	// ConfigEntry is the configuration entry an asset of origin file was
+	// ConfigEntry is the configuration entry an asset of origin config was
 	// read from (v1.12+).
 	ConfigEntry *ConfigEntry `json:"config_entry,omitempty"`
 
@@ -221,12 +221,13 @@ type CryptographicAsset struct {
 // Origins of an asset.
 const (
 	OriginCode = "code"
-	OriginFile = "file"
+	// OriginConfig: read from a configuration file, a certificate or a key.
+	OriginConfig = "config"
 )
 
 // Origins returns every origin a report may carry, so a consumer can check
 // it handles each one.
-func Origins() []string { return []string{OriginCode, OriginFile} }
+func Origins() []string { return []string{OriginCode, OriginConfig} }
 
 // ConfigEntry locates an asset inside the file it was read from.
 type ConfigEntry struct {

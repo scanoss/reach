@@ -91,11 +91,11 @@ func DecodeStoredReport(payload []byte, schemaColumn string) (StoredFindings, er
 
 	out := StoredFindings{Findings: make([]*FindingDTO, 0, len(files)), Schema: schema}
 	for _, file := range files {
-		// Served blocks describe a component's code: a finding read from a
-		// file of the component is not served, never served as code.
+		// Served blocks describe a component's code: only code assets are
+		// served, and a report older than 1.12 has no origin, which means code.
 		assets := make([]*CryptographicAssetDTO, 0, len(file.CryptographicAssets))
 		for i := range file.CryptographicAssets {
-			if file.CryptographicAssets[i].Origin == findingschema.OriginFile {
+			if o := file.CryptographicAssets[i].Origin; o != "" && o != findingschema.OriginCode {
 				continue
 			}
 			assets = append(assets, &file.CryptographicAssets[i].CryptographicAssetDTO)

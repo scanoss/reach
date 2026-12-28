@@ -98,6 +98,9 @@ func TestToFindingsEnvelope_ShapeAndDepPrefix(t *testing.T) {
 	if root.Match != "DigestUtils.md5(data)" || root.EndLine != 5 || root.OID != "1.2.840.113549.2.5" {
 		t.Errorf("root asset fields not carried through: %+v", root)
 	}
+	if root.Origin != "code" {
+		t.Errorf("root origin = %q, want code: a 1.12 envelope carries it on every asset", root.Origin)
+	}
 	if root.PURL != "pkg:maven/com.acme/crypto-api" {
 		t.Errorf("root PURL = %q, want pkg:maven/com.acme/crypto-api", root.PURL)
 	}

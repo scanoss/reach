@@ -260,7 +260,7 @@ func TestCodeAssetKeepsOriginAndLines(t *testing.T) {
 	if strings.Contains(string(data), "config_entry") {
 		t.Errorf("%s carries config_entry", data)
 	}
-	if got := schema.Origins(); !reflect.DeepEqual(got, []string{"code", "file"}) {
+	if got := schema.Origins(); !reflect.DeepEqual(got, []string{"code", "config"}) {
 		t.Errorf("Origins() = %v", got)
 	}
 }
