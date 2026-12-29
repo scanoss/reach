@@ -12,7 +12,7 @@ import (
 // Served blocks describe code: origin and config_entry are never served, and
 // a finding of any other origin, read from a configuration file or one not known yet, is left out.
 func TestServedFindingsLeaveConfigFindingsOut(t *testing.T) {
-	const findings = `{"version":"1.11","findings":[
+	const findings = `{"version":"1.12","findings":[
 		{"file_path":"a.go","language":"go","cryptographic_assets":[
 			{"finding_id":"c","match":"md5.New()","source":"direct","start_line":3,"end_line":3,"origin":"code",
 			 "metadata":{"assetType":"algorithm","algorithmName":"MD5"}},
