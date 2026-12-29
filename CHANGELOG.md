@@ -7,6 +7,8 @@ pull requests.
 
 ## [Unreleased]
 
+## [0.87.0] - 2026-12-29
+
 ### Added
 
 - `configfile` reads configuration files into generic entries, each with its file, line, column, path and raw value; JSON and JSON with comments first. A file it cannot read is a warning, never an error, and a file nested too deep or with too many entries is refused.
