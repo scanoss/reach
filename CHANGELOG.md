@@ -16,7 +16,7 @@ pull requests.
 
 ### Changed
 
-- An asset can say whether it was read from `code` or `config` (a configuration file, a certificate or a key); a config asset carries the `config_entry` it was read from and may have no line, and `schema.Origins()` lists every origin. Served blocks carry code assets only, and the rebuilt findings envelope marks every asset `code`. The findings schema version stays 1.11; it moves to 1.12 in a later release.
+- An asset can say whether it was read from `code` or `config` (a configuration file, a certificate or a key); a config asset carries the `config_entry` it was read from and may have no line, and `schema.Origins()` lists every origin. Served blocks carry code assets only, and the rebuilt findings envelope marks every asset `code`. `InterimFormatVersion` and `FindingsSchemaVersion` are `1.12`; reports from `1.0` to `1.11` are still read. A consumer that validates with `ValidateSchemaVersion` rejects 1.12 reports until it updates to this release.
 - crypto-pqc-dataset is v1.8.0: TLS cipher suites are classified by their components, static RSA suites read `deprecated` and `SHA-256d` no longer reads as SHA-1. A stored block mined by an older dataset is recomputed when served.
 
 ## [0.86.0] - 2026-12-24

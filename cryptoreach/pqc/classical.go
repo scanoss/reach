@@ -10,7 +10,7 @@ import (
 )
 
 // ClassicalAssessment is one finding's classical security, as crypto-finder
-// writes it into the scan report (schema 1.11) and the API serves it. It is
+// writes it into the scan report (schema 1.11 and later) and the API serves it. It is
 // independent of the post-quantum block: MD5 is not_applicable to PQC and
 // broken here.
 type ClassicalAssessment struct {
