@@ -95,3 +95,25 @@ func TestStoredReportKeepsCurrentClassical(t *testing.T) {
 		t.Errorf("classical = %+v, want the newer mined block", c)
 	}
 }
+
+func TestStoredReportFillsDecidedBy(t *testing.T) {
+	v := pqcdataset.Version()
+	findings := `{"version":"1.12","findings":[{"language":"go","file_path":"tls.go","cryptographic_assets":[
+		{"finding_id":"f-tls","match":"tls.VersionTLS10","source":"direct","start_line":1,"end_line":1,
+		 "metadata":{"protocolType":"tls","algorithmName":"TLSv1"},
+		 "classical":{"status":"deprecated","dataset_version":"` + v + `"}},
+		{"finding_id":"f-md5","match":"md5.New()","source":"direct","start_line":2,"end_line":2,
+		 "metadata":{"assetType":"algorithm","algorithmFamily":"MD5","algorithmName":"MD5"},
+		 "classical":{"status":"acceptable","family":"MD5","dataset_version":"` + v + `"}}]}]}`
+	stored, err := DecodeStoredReport([]byte(findings), "")
+	if err != nil {
+		t.Fatalf("DecodeStoredReport: %v", err)
+	}
+	assets := stored.Findings[0].CryptographicAssets
+	if c := assets[0].Classical; c == nil || c.Status != "deprecated" || c.DecidedBy != "TLS 1.0" {
+		t.Errorf("TLSv1 classical = %+v, want deprecated decided by TLS 1.0", c)
+	}
+	if c := assets[1].Classical; c == nil || c.Status != "acceptable" || c.DecidedBy != "" {
+		t.Errorf("MD5 classical = %+v, want the mined block kept as is when it disagrees", c)
+	}
+}

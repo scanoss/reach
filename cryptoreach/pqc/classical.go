@@ -19,6 +19,9 @@ type ClassicalAssessment struct {
 	Status string `json:"status"`
 	// Family is the dataset family whose rule decided the status.
 	Family string `json:"family,omitempty"`
+	// DecidedBy names what decided the status: the family, or what is no family
+	// (a protocol version "TLS 1.0", a suite property "static-rsa").
+	DecidedBy string `json:"decided_by,omitempty"`
 	// Reason says why, in English.
 	Reason string `json:"reason,omitempty"`
 	// Citations are the sources a broken or deprecated status rests on.
@@ -46,7 +49,10 @@ func ClassifyClassical(metadata map[string]string) *ClassicalAssessment {
 	}
 	a, _ := pqcdataset.ClassifyClassical(metadata)
 	out := &ClassicalAssessment{
-		Status: string(a.Status), Family: a.Family, Reason: a.Reason, DatasetVersion: a.DatasetVersion,
+		Status: string(a.Status), Family: a.Family, DecidedBy: a.Family, Reason: a.Reason, DatasetVersion: a.DatasetVersion,
+	}
+	if a.Component != "" {
+		out.DecidedBy = a.Component
 	}
 	for _, c := range a.Citations {
 		out.Citations = append(out.Citations, ClassicalCitation(c))
@@ -63,11 +69,30 @@ func ClassifyClassical(metadata map[string]string) *ClassicalAssessment {
 // Metadata values that are not strings are ignored.
 func CurrentClassical(mined *ClassicalAssessment, metadata json.RawMessage) *ClassicalAssessment {
 	if mined != nil && compareVersions(mined.DatasetVersion, pqcdataset.Version()) >= 0 {
-		return mined
+		return withDecidedBy(mined, metadata)
 	}
 	strs, ok := stringFields(metadata)
 	if !ok {
 		return nil
 	}
 	return ClassifyClassical(strs)
+}
+
+// withDecidedBy fills decided_by on a block mined before the field existed,
+// when this dataset version reproduces the mined status and family.
+func withDecidedBy(mined *ClassicalAssessment, metadata json.RawMessage) *ClassicalAssessment {
+	if mined.DecidedBy != "" || mined.DatasetVersion != pqcdataset.Version() {
+		return mined
+	}
+	strs, ok := stringFields(metadata)
+	if !ok {
+		return mined
+	}
+	now := ClassifyClassical(strs)
+	if now == nil || now.Status != mined.Status || now.Family != mined.Family {
+		return mined
+	}
+	out := *mined
+	out.DecidedBy = now.DecidedBy
+	return &out
 }

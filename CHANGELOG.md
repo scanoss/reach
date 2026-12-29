@@ -13,6 +13,7 @@ pull requests.
 - `configfile` reads OpenSSL, PostgreSQL and Apache configuration: sections and keys, and Apache sections as nested blocks.
 - `configfile` reads nginx configuration: nested blocks and directives with no argument. Text nginx would refuse is refused, and the error names the offset, never the text.
 - `configfile` reads certificates and keys in PEM and DER: structural facts such as OIDs, fingerprints, basic constraints and validity, with no signature check.
+- The served classical block carries `decided_by`: the family, protocol version (`TLS 1.0`) or cipher suite property (`static-rsa`) that decided its status. `family` is unchanged.
 
 ### Changed
 
