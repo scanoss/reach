@@ -68,3 +68,16 @@ func TestCurrentClassicalNamesNoAlgorithm(t *testing.T) {
 		}
 	}
 }
+
+func TestClassicalDecidedBy(t *testing.T) {
+	for _, tc := range []struct{ metadata, status, decidedBy string }{
+		{md5Metadata, "broken", "MD5"},
+		{`{"protocolType":"tls","algorithmName":"TLSv1"}`, "deprecated", "TLS 1.0"},
+		{`{"protocolType":"tls","algorithmName":"TLS_RSA_WITH_AES_128_GCM_SHA256"}`, "deprecated", "static-rsa"},
+	} {
+		c := CurrentClassical(nil, json.RawMessage(tc.metadata))
+		if c == nil || c.Status != tc.status || c.DecidedBy != tc.decidedBy {
+			t.Errorf("%s = %+v, want %s decided by %q", tc.metadata, c, tc.status, tc.decidedBy)
+		}
+	}
+}
