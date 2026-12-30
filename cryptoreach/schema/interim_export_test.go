@@ -212,7 +212,7 @@ func TestCryptographicAsset_TerminalColumnsRoundTrip(t *testing.T) {
 // and an asset without one carries no key at all.
 func TestCryptographicAssetClassicalWireShape(t *testing.T) {
 	asset := schema.CryptographicAsset{Classical: &schema.ClassicalAssessment{
-		Status: "broken", Family: "MD5", Reason: "collisions",
+		Status: "broken", Family: "MD5", DecidedBy: "MD5", Reason: "collisions",
 		Citations:      []schema.ClassicalCitation{{Document: "Doc", Section: "Sec. 1", URL: "https://example.com/doc"}},
 		Missing:        []string{"key_bits"},
 		DatasetVersion: "1.6.0",
@@ -228,7 +228,7 @@ func TestCryptographicAssetClassicalWireShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]any{
-		"status": "broken", "family": "MD5", "reason": "collisions",
+		"status": "broken", "family": "MD5", "decided_by": "MD5", "reason": "collisions",
 		"citations":       []any{map[string]any{"document": "Doc", "section": "Sec. 1", "url": "https://example.com/doc"}},
 		"missing":         []any{"key_bits"},
 		"dataset_version": "1.6.0",

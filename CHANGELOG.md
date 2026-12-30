@@ -7,6 +7,10 @@ pull requests.
 
 ## [Unreleased]
 
+### Added
+
+- `schema.ClassicalAssessment` carries `decided_by`, so a report can record what decided a classical status that is no algorithm family (`TLS 1.0`, `null-cipher`). The field is optional and the findings format stays 1.12.
+
 ## [0.87.0] - 2026-12-29
 
 ### Added
