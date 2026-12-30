@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	pqcdataset "github.com/scanoss/crypto-pqc-dataset"
+
+	"github.com/scanoss/reach/cryptoreach/schema"
 )
 
 // classicalFindings holds an MD5 digest, an RSA key with no size and an asset
@@ -115,5 +117,29 @@ func TestStoredReportFillsDecidedBy(t *testing.T) {
 	}
 	if c := assets[1].Classical; c == nil || c.Status != "acceptable" || c.DecidedBy != "" {
 		t.Errorf("MD5 classical = %+v, want the mined block kept as is when it disagrees", c)
+	}
+}
+
+// A newer dataset version than this one keeps the block from being refilled.
+func TestStoredReportKeepsWrittenDecidedBy(t *testing.T) {
+	v := "99.0.0"
+	report := schema.InterimReport{Version: "1.12", Findings: []schema.Finding{{
+		Language: "go", FilePath: "tls.go",
+		CryptographicAssets: []schema.CryptographicAsset{{
+			FindingID: "f-null", Match: "NULL-SHA", Source: "direct", StartLine: 1, EndLine: 1,
+			Metadata:  map[string]string{"protocolType": "tls", "algorithmName": "NULL-SHA"},
+			Classical: &schema.ClassicalAssessment{Status: "broken", DecidedBy: "null-cipher", DatasetVersion: v},
+		}},
+	}}}
+	data, err := json.Marshal(report)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := DecodeStoredReport(data, "")
+	if err != nil {
+		t.Fatalf("DecodeStoredReport: %v", err)
+	}
+	if c := stored.Findings[0].CryptographicAssets[0].Classical; c == nil || c.DecidedBy != "null-cipher" {
+		t.Errorf("classical = %+v, want the written decided_by served", c)
 	}
 }

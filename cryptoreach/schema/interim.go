@@ -286,6 +286,9 @@ type ClassicalAssessment struct {
 	// Family is the dataset family whose rule decided the status: the most
 	// severe algorithm the asset names. Empty when no family is known.
 	Family string `json:"family,omitempty"`
+	// DecidedBy names what decided the status: the family, or what is no family
+	// (a protocol version "TLS 1.0", a suite property "null-cipher").
+	DecidedBy string `json:"decided_by,omitempty"`
 	// Reason says why, in English.
 	Reason string `json:"reason,omitempty"`
 	// Citations are the sources a broken or deprecated status rests on, never
