@@ -825,11 +825,11 @@ func buildAdjacency(
 			delete(targetSet, key)
 		}
 		eco := fragmentEcosystem(fragment)
-		resolve := callEdgeResolver(key, eco, componentSigs, targetSet, functionsBySignature, functionsByCanonicalSignature, aliasByKey, byMethodArity, public, hierarchy)
+		resolve := callEdgeResolver(key, eco, componentSigs, targetSet, functionsBySignature, functionsByCanonicalSignature, aliasByKey, byMethodArity, public, hierarchy, nameOnly)
 		if closureTargets(key) {
 			others := componentSet(closure)
 			delete(others, key)
-			resolve = preferDeclared(resolve, callEdgeResolver(key, eco, componentSigs, others, functionsBySignature, functionsByCanonicalSignature, aliasByKey, byMethodArity, public, hierarchy))
+			resolve = preferDeclared(resolve, callEdgeResolver(key, eco, componentSigs, others, functionsBySignature, functionsByCanonicalSignature, aliasByKey, byMethodArity, public, hierarchy, nil))
 		}
 		typeConstructedReceivers(edges, resolve, functionsByNode)
 		if fragmentEcosystem(fragment) == "python" {
@@ -877,7 +877,7 @@ func buildAdjacency(
 		dispatchGroups := applyImmediateEdgePolicy(key, edges, immediate, adjacency, suppressed, dispatchSurfaces, ownerTypes, fragments, functionsByNode, ambiguous, nameOnly)
 		applyDispatchGroups(key, dispatchGroups, resolve, ownerTypes, fragments, functionsByNode, adjacency, suppressed, ambiguous)
 		if fallback != nil && len(*unresolved) > 0 {
-			full := callEdgeResolver(key, eco, componentSigs, fallback.others(key), functionsBySignature, functionsByCanonicalSignature, aliasByKey, byMethodArity, public, hierarchy)
+			full := callEdgeResolver(key, eco, componentSigs, fallback.others(key), functionsBySignature, functionsByCanonicalSignature, aliasByKey, byMethodArity, public, hierarchy, nil)
 			// The fallback's refusals are not the stitch's: nil records none.
 			groups := applyImmediateEdgePolicy(key, *unresolved, full, fallback.adjacency, nil, dispatchSurfaces, ownerTypes, fragments, functionsByNode, fallback.ambiguous, make(map[graphNode][]adjacencyEdge))
 			applyDispatchGroups(key, groups, full, ownerTypes, fragments, functionsByNode, fallback.adjacency, nil, fallback.ambiguous)
@@ -1003,9 +1003,9 @@ type edgeTargets struct {
 	// nodes: what a standard library function the closure holds calls back
 	// (stitch_go_stdlib_callbacks.go). Never traversed.
 	alsoNameOnly []graphNode
-	// candidateComponents, when set, supplies the distinct candidate components
+	// candidateComponents, when set, supplies the original candidate components
 	// for a suppressed name_only edge whose targets.nodes were collapsed into a
-	// synthetic hub node (stitch_go_stdlib_callbacks.go).
+	// synthetic hub node in the name-only walk.
 	candidateComponents []ComponentKey
 }
 
@@ -1025,7 +1025,12 @@ func callEdgeResolver(
 	byMethodArity map[string][]graphNode,
 	public pythonPublicNames,
 	hierarchy *typeHierarchy,
+	guesses map[graphNode][]adjacencyEdge,
 ) edgeResolver {
+	methods := nameOnlyMethods{component: key, scope: directDeps, methods: byMethodArity, local: componentSigs}
+	if eco == "java" || eco == "" {
+		methods.guesses = guesses
+	}
 	return func(e callEdge) edgeTargets {
 		if e.internal {
 			if componentSigs[e.target] {
@@ -1071,11 +1076,7 @@ func callEdgeResolver(
 			// direct dependencies' methods of that name and arity. The edge
 			// stays name_only, so it never proves reachability; it only lets
 			// the export say unknown (unresolved_dispatch) instead of nothing.
-			for _, callee := range byMethodArity[nameOnlyLookupKey(e)] {
-				if directDeps[callee.Component] {
-					targets.nodes = append(targets.nodes, callee)
-				}
-			}
+			return methods.lookup(e)
 		}
 		return targets
 	}
@@ -1317,7 +1318,7 @@ func applyImmediateEdgePolicy(
 	var callerHubs map[graphNode]map[graphNode]bool
 	var surfaceAmbiguousEmitted map[graphNode]bool
 	appendNameOnly := func(caller graphNode, nodes []graphNode, e *callEdge) {
-		if len(nodes) == 1 && isGoStdlibCallbackHub(nodes[0]) {
+		if len(nodes) == 1 && isNameOnlyHub(nodes[0]) {
 			hub := nodes[0]
 			if callerHubs == nil {
 				callerHubs = make(map[graphNode]map[graphNode]bool)
