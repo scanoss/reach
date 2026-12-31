@@ -160,3 +160,18 @@ func TestNameOnlyLeavesOtherEcosystemsAndSmallSetsAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestNameOnlyHubDoesNotActivateEntries(t *testing.T) {
+	root, deps, fragments := nameOnlyFanout(1, 25)
+	dep := deps[root][0]
+	guesses := guessedEdges(root, deps, fragments)
+	roots := []graphNode{{Component: root, Function: fragments[root].Functions[0].Signature}}
+	rules := []ActivatedEntry{{Functions: []string{fragments[dep].Functions[1].Signature}, WhenCalled: []string{"*:get#0"}}}
+	if got := activatedEntries(root, []ComponentKey{root, dep}, fragments, roots, rules, guesses); len(got) != 0 {
+		t.Errorf("synthetic hub activated %v", got)
+	}
+	rules[0].WhenCalled = []string{"backend.(Item0).get#0"}
+	if got := activatedEntries(root, []ComponentKey{root, dep}, fragments, roots, rules, guesses); len(got) != 1 {
+		t.Errorf("real candidate did not activate an entry: %v", got)
+	}
+}
