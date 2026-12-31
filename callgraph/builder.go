@@ -615,6 +615,7 @@ func (b *Builder) indexCallers(graph *CallGraph) {
 	resolveConstructedReceivers(graph)
 	b.buildCallerIndex(graph)
 	linkRedefinitionVariants(graph)
+	rekeyGoGuardVariants(graph)
 }
 
 // analyzePackage parses all source files in a package directory,
@@ -1168,6 +1169,12 @@ func (b *Builder) applyEcosystemAnalysisHooks(graph *CallGraph, analysis *FileAn
 			graph.GoBlocks = make(map[string][]GoBlock)
 		}
 		graph.GoBlocks[analysis.FilePath] = analysis.GoBlocks
+	}
+	if b.ecosystem == ecosystemGo && projectLocal && len(analysis.GoGuards) > 0 {
+		if graph.GoGuards == nil {
+			graph.GoGuards = make(map[string][]GoGuard)
+		}
+		graph.GoGuards[analysis.FilePath] = analysis.GoGuards
 	}
 	if b.ecosystem == ecosystemCSharp && projectLocal && len(analysis.CSharpUsings) > 0 {
 		if graph.CSharpUsings == nil {

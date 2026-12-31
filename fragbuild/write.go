@@ -140,6 +140,9 @@ func (w *compactJSONWriter) write(in Input, extras CompactExtrasFunc) error {
 	if err := w.writeRebindLines(&ctx, functionIndex, &meta); err != nil {
 		return err
 	}
+	if err := w.writeGoGuards(&ctx, functionIndex, &meta); err != nil {
+		return err
+	}
 	if err := w.writeImportsAndItems(&ctx); err != nil {
 		return err
 	}
@@ -342,6 +345,14 @@ func sharedEntryCall(call *graphfrag.GraphFragmentCallSite, shared []byte) *grap
 	default:
 		return call
 	}
+}
+
+func (w *compactJSONWriter) writeGoGuards(ctx *Context, functionIndex map[string]int, meta *graphfrag.GraphFragmentScanMetadata) error {
+	meta.GoGuards = ctx.Ecosystem == EcosystemGo
+	if guards := BuildGraphFragmentGoGuards(ctx, functionIndex); len(guards) > 0 {
+		return w.writeField("go_guards", guards)
+	}
+	return nil
 }
 
 func (w *compactJSONWriter) writeRebindLines(ctx *Context, functionIndex map[string]int, meta *graphfrag.GraphFragmentScanMetadata) error {

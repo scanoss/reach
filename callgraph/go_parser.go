@@ -1270,6 +1270,7 @@ func (p *GoParser) walkForCalls(
 	if b, ok := goBlockAt(node); ok {
 		analysis.GoBlocks = append(analysis.GoBlocks, b)
 	}
+	analysis.GoGuards = append(analysis.GoGuards, goGuardsAt(node, src)...)
 	if node.Type() == "call_expression" {
 		if call := p.parseCallExpr(node, src, filePath, analysis, currentReceiverType, currentReceiverVar, varTypes); call != nil {
 			p.anchors.set(call, node)
@@ -1798,7 +1799,8 @@ func (p *GoParser) collectGoParameterTypes(node *sitter.Node, src []byte, varTyp
 
 	for i := 0; i < int(node.ChildCount()); i++ {
 		child := node.Child(i)
-		if child.Type() != goNodeParameterDecl {
+		variadic := child.Type() == goNodeVariadicParam
+		if !variadic && child.Type() != goNodeParameterDecl {
 			continue
 		}
 
@@ -1810,6 +1812,9 @@ func (p *GoParser) collectGoParameterTypes(node *sitter.Node, src []byte, varTyp
 		typeText := strings.TrimSpace(child.NamedChild(namedCount - 1).Content(src))
 		if typeText == "" {
 			continue
+		}
+		if variadic {
+			typeText = "[]" + typeText
 		}
 
 		for j := 0; j < namedCount-1; j++ {

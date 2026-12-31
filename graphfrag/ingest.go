@@ -64,6 +64,7 @@ func (e *GraphFragmentExport) ToFragment(component ComponentKey) Fragment {
 	appendCryptoOperations(&frag, e.CryptoAnnotations)
 	appendSupportingCalls(&frag, e.SupportingCalls)
 	frag.CryptoEntryPoints = appendCryptoEntryPoints(frag.CryptoEntryPoints, e.CryptoEntryPoints, functionKeys)
+	frag.GoGuards = goGuardsByFunction(e, functionKeys, in)
 	if fragmentEcosystem(frag) == "go" && goImportsRecorded(e) {
 		frag.GoImports = goPackageImports(frag.Module, frag.Functions, e.Imports)
 	}

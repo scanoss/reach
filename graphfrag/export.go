@@ -633,6 +633,10 @@ type GraphFragmentExport struct {
 	// GoBlocks are, by file path, the blocks of the function bodies of each
 	// scanned Go file in source order, case clauses included (1.36).
 	GoBlocks map[string][]GraphFragmentGoBlock `json:"go_blocks,omitempty"`
+	// GoGuards are, by function, the conditions stretches of its body run
+	// under (Go, additive; scan_metadata.go_guards tells a producer that
+	// recorded them from one that did not).
+	GoGuards []GraphFragmentGoGuards `json:"go_guards,omitempty"`
 	// ObjectLiterals are, by file path, the outermost object expressions of
 	// each scanned file in source order (1.28, Node). The text of every object
 	// is written in full, so the field can be large on big files.
@@ -1469,6 +1473,9 @@ type GraphFragmentScanMetadata struct {
 	// RebindLines (1.23+) is true when the producer wrote rebind_lines: a
 	// function it does not list there then rebinds nothing.
 	RebindLines bool `json:"rebind_lines,omitempty"`
+	// GoGuards is true when the producer wrote go_guards: a Go function it
+	// does not list there then has no condition.
+	GoGuards bool `json:"go_guards,omitempty"`
 	// AbstractMethods (1.24+) is true when the producer marked abstract every
 	// function declared without a body: a function it does not mark then has
 	// one.

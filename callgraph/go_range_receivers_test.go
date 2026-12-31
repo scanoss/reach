@@ -43,6 +43,34 @@ func goRangeExpectNoCaller(t *testing.T, g *CallGraph, callee, caller string) {
 	}
 }
 
+// A variadic parameter is a slice of its type in the body: a range or an index
+// over it types the receiver.
+func TestGoBuilder_VariadicParameterElements(t *testing.T) {
+	g := buildGoGraph(t, goRangeDecls+`
+func LoadAll(name string, sources ...Source) {
+	for _, source := range sources {
+		source.Load()
+	}
+}
+
+func GetFirst(cms ...*Cm) { cms[0].Get() }
+
+func GetEach() {
+	each := func(cms ...*Cm) {
+		for _, cm := range cms {
+			cm.Get()
+		}
+	}
+	each()
+}
+`)
+	goRangeExpectEdge(t, g, "app.LoadAll", "app.(Source).Load", EdgeKindExact)
+	goRangeExpectEdge(t, g, "app.LoadAll", "app.(*remote).Load", EdgeKindInterfaceDispatch)
+	goRangeExpectEdge(t, g, "app.LoadAll", "app.(local).Load", EdgeKindInterfaceDispatch)
+	goRangeExpectEdge(t, g, "app.GetFirst", "app.(*Cm).Get", EdgeKindExact)
+	goRangeExpectEdge(t, g, "app.GetEach", "app.(*Cm).Get", EdgeKindExact)
+}
+
 func TestGoBuilder_RangeOverInterfaceSliceField(t *testing.T) {
 	g := buildGoGraph(t, goRangeDecls+`
 type Manager struct{ sources []Source }

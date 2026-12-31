@@ -104,6 +104,11 @@ type Fragment struct {
 	// links.
 	GoImports map[string][]string
 
+	// GoGuards maps each function of a Go fragment to the conditions stretches
+	// of its body run under (the fragment's `go_guards`). Nil when the
+	// producer recorded none; a function it does not hold has no condition.
+	GoGuards map[string][]GraphFragmentGoGuard
+
 	// CPPUsings maps each file of a C++ fragment to the using declarations
 	// and directives it writes at file scope (the fragment's `imports`,
 	// graph-algo-cpp-3+): a declaration as its qualified name ("zz::parse"),
@@ -884,6 +889,11 @@ type CallFrame struct {
 	// Module is the fragment's root module string (e.g. "net.crypto:lib"), used
 	// to stamp dependency_info.module at projection time.
 	Module string
+	// entryCol is the column that call starts at, zero when unrecorded.
+	entryCol int
+	// guards are the conditions of the function's body, nil when its fragment
+	// recorded none.
+	guards []GraphFragmentGoGuard
 }
 
 // ErrMissingFragment means the dependency closure references components whose

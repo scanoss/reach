@@ -38,3 +38,19 @@ func TestDecodeProducerGraphKeepsGoImports(t *testing.T) {
 		t.Fatalf("go imports %v, want %v", frag.GoImports, want)
 	}
 }
+
+// A served Go graph keeps the conditions its producer recorded: without them
+// the decoder would serve every call as unconditional.
+func TestDecodeProducerGraphKeepsGoGuards(t *testing.T) {
+	t.Parallel()
+	raw := []byte(`{"schema_version":"graph-fragment-1.43","scan_metadata":{"ecosystem":"go","graph_algo_version":"graph-algo-go-24","go_guards":true},
+		"functions":[{"key":"example.com/m.F","file_path":"f.go"}],
+		"go_guards":[{"function":0,"guards":[{"kind":"if","expression":"c.TLS","line":4,"start_line":4,"start_col":11,"end_line":6,"end_col":3}]}]}`)
+	frag, err := DecodeProducerGraph(ComponentKey{Purl: "pkg:golang/example.com/m", Version: "v1.0.0"}, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := frag.GoGuards["example.com/m.F"]; len(got) != 1 || got[0].Expression != "c.TLS" {
+		t.Fatalf("go guards %+v, want the recorded condition", frag.GoGuards)
+	}
+}

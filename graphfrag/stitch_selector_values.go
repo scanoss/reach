@@ -223,7 +223,7 @@ func traceSelectorValues(calls []SelectorCall, typed, ambiguous []map[graphNode]
 			for caller, out := range edges {
 				for _, edge := range out {
 					t.callers[edge.target] = append(t.callers[edge.target], selectorInbound{
-						caller: caller, entryCall: edge.entryCall, line: edge.line,
+						caller: caller, entryCall: edge.entryCall, line: int(edge.line),
 						ambiguous: i == 1, fallback: j > 0,
 					})
 				}

@@ -768,7 +768,14 @@ const nodeGraphAlgoPrefix = "graph-algo-node-"
 // nothing. A stored graph-algo-go-21 graph links every decoder gopacket/layers
 // converts in init from the init itself and must be mined again.
 // graph-algo-go-23 records unambiguous factory returns for dispatch.
-const GraphAlgoVersionGo = goGraphAlgoPrefix + "23"
+// graph-algo-go-24: the graph lists the conditions stretches of each project
+// function run under (GoGuards, the fragment's go_guards): if and else
+// bodies, switch clauses, and the code after an if one of whose branches
+// leaves the block. A stored graph-algo-go-23 graph carries none, and its
+// routes are served without conditions until it is mined again. It also types
+// the elements of a variadic parameter, so a call on one is dispatched instead
+// of left name_only.
+const GraphAlgoVersionGo = goGraphAlgoPrefix + "24"
 
 // goGraphAlgoPrefix starts every Go graph algorithm id: a fragment stamped
 // with one is a Go graph.
