@@ -25,7 +25,7 @@ import (
 )
 
 // CallgraphSchemaVersion is the inlined callgraph contract and the zero-value
-// SDK/stitch default. Local CLI exports default to the interned 6.18 contract;
+// SDK/stitch default. Local CLI exports default to the interned 6.19 contract;
 // --export-callgraph-interned-frames=false selects this compatibility render.
 // Both paths use CallgraphExportSchemaVersion to stamp the selected render.
 const CallgraphSchemaVersion = "6.14"
@@ -39,8 +39,9 @@ const CallgraphSchemaVersion = "6.14"
 // traversal_truncated, unresolved_dispatch and dependency_without_source.
 // 6.18 adds a chain frame's excerpt, excerpt_unavailable, entry_rule and
 // entry_call.call_site_column.
-// 6.15 to 6.17 artifacts remain valid against their own published schemas.
-const CallgraphInternedSchemaVersion = "6.18"
+// 6.19 adds a chain frame's conditions.
+// 6.15 to 6.18 artifacts remain valid against their own published schemas.
+const CallgraphInternedSchemaVersion = "6.19"
 
 // CallgraphExportSchemaVersion returns the stamped schema_version for a render.
 func CallgraphExportSchemaVersion(internedFrames bool) string {
@@ -552,6 +553,12 @@ type ExportChainNode struct {
 	// source and writes excerpt_unavailable no_source on every frame.
 	Excerpt            *ExportExcerpt `json:"excerpt,omitempty"`
 	ExcerptUnavailable string         `json:"excerpt_unavailable,omitempty"`
+	// Conditions (6.19+, Go) are the conditions in this frame's function that
+	// the call to the next frame runs under, outermost first, or on the last
+	// frame those of the crypto call. An empty list means the source has
+	// none; an absent one that the graph did not record them. A route is
+	// never dropped or downgraded for its conditions.
+	Conditions []ExportCondition `json:"conditions,omitzero"`
 	// CryptoCall is the matched crypto invocation, present only on the terminal frame.
 	CryptoCall *ExportCryptoCall `json:"crypto_call,omitempty"`
 }
@@ -1544,6 +1551,7 @@ func buildExportChain(fc *FindingChain, root ComponentKey, ecosystem string) ([]
 		}
 		nodes = append(nodes, node)
 	}
+	stampChainConditions(nodes, fc)
 	return nodes, resolvedFindingID
 }
 

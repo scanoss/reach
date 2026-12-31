@@ -1270,6 +1270,7 @@ func (p *GoParser) walkForCalls(
 	if b, ok := goBlockAt(node); ok {
 		analysis.GoBlocks = append(analysis.GoBlocks, b)
 	}
+	analysis.GoGuards = append(analysis.GoGuards, goGuardsAt(node, src)...)
 	if node.Type() == "call_expression" {
 		if call := p.parseCallExpr(node, src, filePath, analysis, currentReceiverType, currentReceiverVar, varTypes); call != nil {
 			p.anchors.set(call, node)

@@ -7,6 +7,15 @@ pull requests.
 
 ## [Unreleased]
 
+### Added
+
+- Each step of a Go call chain names the conditions its call runs under. `ExportChainNode.conditions` lists, outermost first, the `if`, `else`, `case` and `default` clauses that hold the call and the earlier `if` whose branch leaves the block (`after_exit`), with the text as written, its line, and `negated` when the call runs on the false outcome. The last step lists those of the crypto call. An empty list means the source has none; no list means the graph did not record them. Conditions never drop a route or change a verdict. An exit on `err != nil` is left out, since the code after it is the normal path. The interned callgraph schema is `6.19`.
+- Go fragments carry `go_guards`, the conditions of each function, and `scan_metadata.go_guards`. The field is additive and the fragment schema stays `graph-fragment-1.43`: an older reader ignores it. Rebuild cached graphs for `graph-algo-go-24`; an older graph keeps its routes and serves them without conditions.
+
+### Changed
+
+- The stitch keeps one shared set of name-only Java candidates per name, arity and dependency scope, so a large application needs less memory. Exports do not change.
+
 ## [0.88.0] - 2026-12-30
 
 ### Added

@@ -45,13 +45,13 @@ func goBlockAt(node *sitter.Node) (GoBlock, bool) {
 }
 
 // goFactMark is where a function's Go facts start in a FileAnalysis.
-type goFactMark struct{ values, blocks int }
+type goFactMark struct{ values, blocks, guards int }
 
 func markGoFacts(analysis *FileAnalysis) goFactMark {
-	return goFactMark{values: len(analysis.GoValues), blocks: len(analysis.GoBlocks)}
+	return goFactMark{values: len(analysis.GoValues), blocks: len(analysis.GoBlocks), guards: len(analysis.GoGuards)}
 }
 
-// keyGoFacts gives the values and blocks recorded since from the function
+// keyGoFacts gives the values, blocks and guards recorded since from the function
 // key.
 func keyGoFacts(analysis *FileAnalysis, from goFactMark, key string) {
 	for i := from.values; i < len(analysis.GoValues); i++ {
@@ -59,5 +59,8 @@ func keyGoFacts(analysis *FileAnalysis, from goFactMark, key string) {
 	}
 	for i := from.blocks; i < len(analysis.GoBlocks); i++ {
 		analysis.GoBlocks[i].Function = key
+	}
+	for i := from.guards; i < len(analysis.GoGuards); i++ {
+		analysis.GoGuards[i].Function = key
 	}
 }

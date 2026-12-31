@@ -871,6 +871,9 @@ type FileAnalysis struct {
 	// GoBlocks lists the blocks of the file's function bodies, case clauses
 	// included, in source order (Go only).
 	GoBlocks []GoBlock
+	// GoGuards lists the conditions stretches of the file's functions run
+	// under (Go only).
+	GoGuards []GoGuard
 	// NodeImports lists the imports, requires, dynamic imports and
 	// re-exports of the file, in source order (Node only).
 	NodeImports []NodeImport
@@ -999,6 +1002,9 @@ type CallGraph struct {
 	// GoBlocks holds the blocks of the function bodies of each project
 	// source file, by file path (Go only).
 	GoBlocks map[string][]GoBlock
+	// GoGuards holds the conditions stretches of each project source file's
+	// functions run under, by file path (Go only).
+	GoGuards map[string][]GoGuard
 	// NodeImports holds the imports, requires, dynamic imports and
 	// re-exports of each project source file, by file path (Node only), with
 	// module specifiers as written.

@@ -78,8 +78,8 @@ func TestToCallgraphExport_ContractsFrameIdentityIntoCatalog(t *testing.T) {
 	if out.SchemaVersion != CallgraphInternedSchemaVersion {
 		t.Fatalf("schema_version = %q, want %q", out.SchemaVersion, CallgraphInternedSchemaVersion)
 	}
-	if CallgraphInternedSchemaVersion != "6.18" {
-		t.Fatalf("CallgraphInternedSchemaVersion = %q, want 6.18", CallgraphInternedSchemaVersion)
+	if CallgraphInternedSchemaVersion != "6.19" {
+		t.Fatalf("CallgraphInternedSchemaVersion = %q, want 6.19", CallgraphInternedSchemaVersion)
 	}
 	if len(out.FindingGraphs) != 1 {
 		t.Fatalf("FindingGraphs len = %d, want 1", len(out.FindingGraphs))

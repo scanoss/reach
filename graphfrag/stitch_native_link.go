@@ -323,7 +323,7 @@ func addNativeLinkEdges(closure []ComponentKey, fragments map[ComponentKey]Fragm
 					if d == caller {
 						continue
 					}
-					edges = append(edges, adjacencyEdge{target: d, entryCall: c.EntryCall, line: c.CallSite, resolution: resolution, declaredType: declared})
+					edges = append(edges, adjacencyEdge{target: d, entryCall: c.EntryCall, line: int32(c.CallSite), col: int32(c.StartCol), resolution: resolution, declaredType: declared})
 				}
 				switch {
 				case len(edges) == 1 && !group.unresolved:

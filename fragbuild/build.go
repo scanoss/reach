@@ -140,6 +140,7 @@ func BuildStructure(ctx *Context, out *graphfrag.GraphFragmentExport) map[string
 	out.Imports = BuildGraphFragmentImports(ctx)
 	out.GoValues = BuildGraphFragmentGoValues(ctx)
 	out.GoBlocks = BuildGraphFragmentGoBlocks(ctx)
+	out.GoGuards = BuildGraphFragmentGoGuards(ctx, functionIndex)
 	out.ObjectLiterals = BuildGraphFragmentObjectLiterals(ctx)
 	out.PropertyReads = BuildGraphFragmentPropertyReads(ctx)
 	out.Items = BuildGraphFragmentItems(ctx)
@@ -151,6 +152,7 @@ func BuildStructure(ctx *Context, out *graphfrag.GraphFragmentExport) map[string
 	out.PublicPaths = graph.PythonPublicPaths
 	out.PublicTypePaths = graph.PublicTypePaths
 	out.ScanMetadata.RebindLines = WritesRebindLines(ctx)
+	out.ScanMetadata.GoGuards = ctx.Ecosystem == EcosystemGo
 	out.ScanMetadata.FunctionCount, out.ScanMetadata.InternalEdges, out.ScanMetadata.ExternalCalls = len(out.Functions), len(out.InternalEdges), len(out.ExternalCalls)
 	return functionIndex
 }

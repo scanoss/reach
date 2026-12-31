@@ -629,15 +629,15 @@ func TestToCallgraphExport_SeparatesTruncatedFindingIDByOccurrenceKey(t *testing
 	}
 }
 
-// TestCallgraphSchemaVersion_DefaultIs614InternedIs618 pins the served
-// callgraph schema at 6.14 and the interned contract at 6.18.
-func TestCallgraphSchemaVersion_DefaultIs614InternedIs618(t *testing.T) {
+// TestCallgraphSchemaVersion_DefaultIs614InternedIs619 pins the served
+// callgraph schema at 6.14 and the interned contract at 6.19.
+func TestCallgraphSchemaVersion_DefaultIs614InternedIs619(t *testing.T) {
 	t.Parallel()
 
 	if CallgraphSchemaVersion != "6.14" {
 		t.Fatalf("CallgraphSchemaVersion = %q, want %q", CallgraphSchemaVersion, "6.14")
 	}
-	if CallgraphInternedSchemaVersion != "6.18" {
-		t.Fatalf("CallgraphInternedSchemaVersion = %q, want 6.18", CallgraphInternedSchemaVersion)
+	if CallgraphInternedSchemaVersion != "6.19" {
+		t.Fatalf("CallgraphInternedSchemaVersion = %q, want 6.19", CallgraphInternedSchemaVersion)
 	}
 }

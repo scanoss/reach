@@ -42,6 +42,10 @@ type producerGraph struct {
 	// Imports keep only each import's path: a Go stitch reads which packages
 	// a program links from them.
 	Imports map[string][]importPath `json:"imports,omitempty"`
+	// GoGuards are the conditions a served chain names for each call.
+	// scan_metadata says a producer recorded them, so dropping them here would
+	// serve every call as unconditional.
+	GoGuards []gf.GraphFragmentGoGuards `json:"go_guards,omitempty"`
 }
 
 type importPath struct {
@@ -67,6 +71,7 @@ func DecodeProducerGraph(k ComponentKey, raw []byte) (*Fragment, error) {
 		Supertypes:           doc.Supertypes,
 		Exports:              doc.Exports,
 		ServiceProviders:     doc.ServiceProviders,
+		GoGuards:             doc.GoGuards,
 	}
 	if doc.Imports != nil {
 		export.Imports = make(map[string][]gf.GraphFragmentImport, len(doc.Imports))

@@ -548,9 +548,10 @@ type graphNode struct {
 type adjacencyEdge struct {
 	target    graphNode
 	entryCall *CallSite
-	// line is the call site's line in the caller, also when the edge kept no
-	// entryCall.
-	line int
+	// line and col are the call site's line and starting column in the caller,
+	// also when the edge kept no entryCall. A large stitch holds millions of
+	// edges, so the pair takes one word.
+	line, col int32
 	// resolution and declaredType describe how this edge was established. They
 	// travel to the served frame because a route is only evidence if a reader
 	// can tell a certain hop from an inferred one: a dispatch edge expands to
@@ -1414,7 +1415,7 @@ func expandDispatchSurfaces(
 		}
 		implEdges := make([]adjacencyEdge, 0, len(impls))
 		for _, impl := range impls {
-			implEdges = append(implEdges, adjacencyEdge{target: impl, entryCall: e.entryCall, line: e.callSite, resolution: e.resolution, declaredType: e.declaredType})
+			implEdges = append(implEdges, adjacencyEdge{target: impl, entryCall: e.entryCall, line: int32(e.callSite), col: int32(e.startCol), resolution: e.resolution, declaredType: e.declaredType})
 		}
 		candidates := implEdges
 		if concrete {
@@ -1578,7 +1579,8 @@ func appendAdjacencyEdges(
 		adjacency[caller] = append(adjacency[caller], adjacencyEdge{
 			target:       target,
 			entryCall:    edge.entryCall,
-			line:         edge.callSite,
+			line:         int32(edge.callSite),
+			col:          int32(edge.startCol),
 			resolution:   edge.resolution,
 			declaredType: edge.declaredType,
 		})
@@ -1595,7 +1597,7 @@ func distinctTargetEdges(edges []callEdge, resolve edgeResolver) []adjacencyEdge
 				continue
 			}
 			distinct[t] = true
-			targets = append(targets, adjacencyEdge{target: t, entryCall: e.entryCall, line: e.callSite, resolution: e.resolution, declaredType: e.declaredType})
+			targets = append(targets, adjacencyEdge{target: t, entryCall: e.entryCall, line: int32(e.callSite), col: int32(e.startCol), resolution: e.resolution, declaredType: e.declaredType})
 		}
 	}
 	return targets
@@ -1767,14 +1769,14 @@ type reverseEdge struct {
 // three always travel together, from the adjacency to the served frame.
 type inbound struct {
 	entryCall    *CallSite
-	line         int
+	line, col    int32
 	resolution   ResolutionKind
 	declaredType string
 }
 
 // inbound is how the edge arrives at its target.
 func (e adjacencyEdge) inbound() inbound {
-	return inbound{entryCall: e.entryCall, line: e.line, resolution: e.resolution, declaredType: e.declaredType}
+	return inbound{entryCall: e.entryCall, line: e.line, col: e.col, resolution: e.resolution, declaredType: e.declaredType}
 }
 
 // backwardChain is the chain being grown by the BFS, in entry->...->op order.
@@ -2317,12 +2319,14 @@ func buildFrame(
 		Component:         node.Component,
 		Signature:         node.Function,
 		EntryCall:         in.entryCall,
-		EntryLine:         in.line,
+		EntryLine:         int(in.line),
+		entryCol:          int(in.col),
 		EntryResolution:   in.resolution,
 		EntryDeclaredType: in.declaredType,
 	}
 	if frag, ok := fragments[node.Component]; ok {
 		frame.Module = frag.Module
+		frame.guards = frameGuards(&frag, node.Function)
 	}
 	if fn, ok := functionsByNode[node]; ok {
 		frame.Function = *fn
