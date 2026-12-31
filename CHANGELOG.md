@@ -16,6 +16,10 @@ pull requests.
 
 - The stitch keeps one shared set of name-only Java candidates per name, arity and dependency scope, so a large application needs less memory. Exports do not change.
 
+### Fixed
+
+- A Go call on an element of a variadic parameter (`for _, c := range codecs` with `codecs ...Codec`, or `codecs[0].Encode()`) is typed, so it reaches the methods that implement the interface. Before, the route stopped there and a finding behind it read `unreachable`.
+
 ## [0.88.0] - 2026-12-30
 
 ### Added

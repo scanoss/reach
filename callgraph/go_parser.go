@@ -1799,7 +1799,8 @@ func (p *GoParser) collectGoParameterTypes(node *sitter.Node, src []byte, varTyp
 
 	for i := 0; i < int(node.ChildCount()); i++ {
 		child := node.Child(i)
-		if child.Type() != goNodeParameterDecl {
+		variadic := child.Type() == goNodeVariadicParam
+		if !variadic && child.Type() != goNodeParameterDecl {
 			continue
 		}
 
@@ -1811,6 +1812,9 @@ func (p *GoParser) collectGoParameterTypes(node *sitter.Node, src []byte, varTyp
 		typeText := strings.TrimSpace(child.NamedChild(namedCount - 1).Content(src))
 		if typeText == "" {
 			continue
+		}
+		if variadic {
+			typeText = "[]" + typeText
 		}
 
 		for j := 0; j < namedCount-1; j++ {

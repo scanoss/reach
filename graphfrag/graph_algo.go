@@ -772,7 +772,9 @@ const nodeGraphAlgoPrefix = "graph-algo-node-"
 // function run under (GoGuards, the fragment's go_guards): if and else
 // bodies, switch clauses, and the code after an if one of whose branches
 // leaves the block. A stored graph-algo-go-23 graph carries none, and its
-// routes are served without conditions until it is mined again.
+// routes are served without conditions until it is mined again. It also types
+// the elements of a variadic parameter, so a call on one is dispatched instead
+// of left name_only.
 const GraphAlgoVersionGo = goGraphAlgoPrefix + "24"
 
 // goGraphAlgoPrefix starts every Go graph algorithm id: a fragment stamped
