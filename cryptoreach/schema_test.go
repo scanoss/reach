@@ -42,6 +42,7 @@ func TestValidateSchemaVersion(t *testing.T) {
 		{"current findings", FindingsSchemaVersion, FindingsSchemaVersion, false},
 		{"older findings", "1.0", FindingsSchemaVersion, false},
 		{"findings without origin", "1.11", FindingsSchemaVersion, false},
+		{"findings before nist", "1.12", FindingsSchemaVersion, false},
 		{"newer findings", nextSchema(FindingsSchemaVersion), FindingsSchemaVersion, true},
 		{"current graph fragment", SchemaVersion, SchemaVersion, false},
 		{"older graph fragment", "graph-fragment-1.2", SchemaVersion, false},

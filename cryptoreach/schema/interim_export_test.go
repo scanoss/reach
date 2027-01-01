@@ -65,8 +65,8 @@ func TestInterimReportPublicContract(t *testing.T) {
 		t.Errorf("internal field leaked in %s", data)
 	}
 
-	if schema.InterimFormatVersion != "1.12" {
-		t.Errorf("InterimFormatVersion = %q, want 1.12", schema.InterimFormatVersion)
+	if schema.InterimFormatVersion != "1.13" {
+		t.Errorf("InterimFormatVersion = %q, want 1.13", schema.InterimFormatVersion)
 	}
 }
 
