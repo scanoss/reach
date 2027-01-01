@@ -142,6 +142,33 @@ the guard's golden there.
 Each bump is documented in the comment above its constant
 (`graphfrag/graph_algo.go`, `graphfrag/export.go`).
 
+## Post-quantum dates of a finding
+
+`cryptoreach/pqc` dates each finding by its own curve or key size, with
+crypto-pqc-dataset. A reader of the `pqc` block tells the cases apart so:
+
+| Case | `nist` object | NIST entry in `deadlines` |
+|---|---|---|
+| Certain date | `basis: exact` | its years |
+| Inferred date | `basis: inferred`; `missing` names the unknown facts | the earliest years that could apply |
+| Deprecated already | `status: deprecated` | no `deprecated_after` |
+| Disallowed already | `status: disallowed` | no year |
+| Known, and NIST gives no date | `status: undated` | none |
+| Written before dates were per finding | absent, with the block's `status: vulnerable` | `NIST IR 8547`, superseded: do not show it as certain |
+
+- A year is the last one before the change: `disallowed_after: 2027` is allowed
+  through December 31, 2027.
+- `deadline` is the earliest year of every source. On an algorithm NIST
+  disallows already it is another source's, so read `nist.status` first.
+- Show the entry's `citation` and `nist.url` with the dates.
+- A hybrid or a finding that is not vulnerable has neither dates nor
+  a `nist` object.
+
+A stored block is recomputed when it is served, from the finding's stored
+`metadata`, if an older dataset wrote it or if it is vulnerable and has no
+`nist` object. A TLS finding that names no algorithm is recomputed from the
+default groups of its library, by its `purl` or `dependency_info`.
+
 ## Next step
 
 To build a new domain on reach, read [NEW_DOMAIN.md](NEW_DOMAIN.md).

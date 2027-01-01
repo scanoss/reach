@@ -98,6 +98,33 @@ func TestStoredReportKeepsCurrentClassical(t *testing.T) {
 	}
 }
 
+// A report stored with the family's superseded dates is served with the dates
+// of each finding, without mining it again.
+func TestStoredReportDatesEachFinding(t *testing.T) {
+	old := `"pqc":{"status":"vulnerable","family":"ECDSA","deadline":2030,"deadlines":[{"source":"NIST IR 8547","deprecated_after":2030,"disallowed_after":2035,"citation":"x"}],"dataset_version":"1.8.0"}`
+	findings := `{"version":"1.12","findings":[{"language":"java","file_path":"A.java","cryptographic_assets":[
+		{"finding_id":"f-256","match":"a","source":"direct","start_line":1,"end_line":1,
+		 "metadata":{"assetType":"algorithm","algorithmFamily":"ECDSA","ellipticCurve":"P-256"},` + old + `},
+		{"finding_id":"f-384","match":"b","source":"direct","start_line":2,"end_line":2,
+		 "metadata":{"assetType":"algorithm","algorithmFamily":"ECDSA","ellipticCurve":"P-384"},` + old + `},
+		{"finding_id":"f-tls","match":"c","source":"dependency","start_line":3,"end_line":3,
+		 "dependency_info":{"module":"org.bouncycastle:bctls-jdk18on","version":"1.78","purl":"pkg:maven/org.bouncycastle/bctls-jdk18on@1.78"},
+		 "metadata":{"assetType":"protocol","protocolType":"tls"},` + old + `}]}]}`
+	stored, err := DecodeStoredReport([]byte(findings), "")
+	if err != nil {
+		t.Fatalf("DecodeStoredReport: %v", err)
+	}
+	for i, want := range []struct {
+		nist     string
+		deadline int
+	}{{"deprecated", 2027}, {"approved", 2028}, {"deprecated", 2027}} {
+		asset := stored.Findings[0].CryptographicAssets[i]
+		if c := asset.PQC; c == nil || c.NIST == nil || c.NIST.Status != want.nist || c.NIST.Basis != "exact" || c.Deadline != want.deadline {
+			t.Errorf("%s: pqc = %+v, want %+v", asset.FindingID, c, want)
+		}
+	}
+}
+
 func TestStoredReportFillsDecidedBy(t *testing.T) {
 	v := pqcdataset.Version()
 	findings := `{"version":"1.12","findings":[{"language":"go","file_path":"tls.go","cryptographic_assets":[

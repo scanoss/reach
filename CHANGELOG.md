@@ -9,6 +9,23 @@ pull requests.
 
 ### Added
 
+- A finding's `pqc` block has a `nist` object that says what NIST states today about its own algorithm, curve and key size. `status` is `approved`, `deprecated` (already), `disallowed` (already) or `undated` (a known algorithm or curve NIST gives no date, such as X25519). `basis` is `exact`, or `inferred` with the unknown facts in `missing`. `url` is NIST's page. The object is optional and the findings format stays 1.12. A vulnerable block without it was written before this release, and its NIST dates must not be shown as certain.
+- `pqc.ClassifyTLSGroups` and `pqc.ClassifyTLSDefaults` classify offered TLS groups and a library's default ones, each group dated by its own curve. `pqc.CurrentInLibrary` is `Current` for a finding whose library is known.
+
+### Changed
+
+- Each finding gets the NIST dates of December 30, 2026 for its own curve or key size, instead of its family's superseded 2030 and 2035: P-256 is disallowed after 2027, P-384 and RSA from 2048 bits are deprecated after 2028. The entry's `source` is `NIST Transition Timelines`, `deadlines` lists the soonest first, and `deadline` is the earliest of the current years. CNSA 2.0 dates, statuses, families and migration paths do not change. crypto-pqc-dataset is v1.9.0.
+- A stored block is dated again when it is served, from the finding's stored metadata, if an older dataset wrote it or if it carries the family's dates. No component needs mining again. Dating a stored vulnerable finding again takes about 0.1 ms.
+- `pqc.Classification` and `pqc.Deadline` are aliases of the schema's types, so a report producer can use `pqc.Classify` directly.
+
+### Fixed
+
+- A stored TLS finding classified by its library's default groups keeps its `pqc` block when a newer dataset recomputes it. Before, the block was dropped.
+
+## [0.89.0] - 2026-12-31
+
+### Added
+
 - Each step of a Go call chain names the conditions its call runs under. `ExportChainNode.conditions` lists, outermost first, the `if`, `else`, `case` and `default` clauses that hold the call and the earlier `if` whose branch leaves the block (`after_exit`), with the text as written, its line, and `negated` when the call runs on the false outcome. The last step lists those of the crypto call. An empty list means the source has none; no list means the graph did not record them. Conditions never drop a route or change a verdict. An exit on `err != nil` is left out, since the code after it is the normal path. The interned callgraph schema is `6.19`.
 - Go fragments carry `go_guards`, the conditions of each function, and `scan_metadata.go_guards`. The field is additive and the fragment schema stays `graph-fragment-1.43`: an older reader ignores it. Rebuild cached graphs for `graph-algo-go-24`; an older graph keeps its routes and serves them without conditions.
 

@@ -472,7 +472,8 @@ func TestComponentBlockComputesPQCBlock(t *testing.T) {
 		t.Fatalf("ComponentBlock: %v", err)
 	}
 	assets := block.Findings[0].CryptographicAssets
-	if c := assets[0].PQC; c == nil || c.Status != "vulnerable" || c.Family != "RSA" || c.Deadline != 2030 || len(c.Deadlines) != 2 {
+	if c := assets[0].PQC; c == nil || c.Status != "vulnerable" || c.Family != "RSA" || c.Deadline != 2028 || len(c.Deadlines) != 2 ||
+		c.NIST == nil || c.NIST.Status != "approved" || c.NIST.Basis != "inferred" {
 		t.Errorf("RSA-OAEP pqc = %+v", c)
 	}
 	var metadata map[string]any

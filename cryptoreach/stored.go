@@ -109,7 +109,7 @@ func DecodeStoredReport(payload []byte, schemaColumn string) (StoredFindings, er
 			CryptographicAssets: assets,
 		}
 		for _, asset := range assets {
-			asset.PQC = pqc.Current(asset.PQC, asset.Metadata)
+			asset.PQC = pqc.CurrentInLibrary(asset.PQC, asset.Metadata, asset.PURL, pqcDependency(asset.DependencyInfo))
 			asset.Classical = pqc.CurrentClassical(asset.Classical, asset.Metadata)
 			if asset.Source == storedSourceDependency {
 				asset.Source = SourceIndirect

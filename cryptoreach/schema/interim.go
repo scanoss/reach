@@ -251,24 +251,73 @@ type ServedReachability struct {
 	Analysis   json.RawMessage
 }
 
-// PQCClassification is an asset's post-quantum status, with each source's
-// cited deadlines for its family.
+// PQCClassification is an asset's post-quantum status, with the dates each
+// source sets for it.
 type PQCClassification struct {
 	// Status is vulnerable, safe, hybrid, not_applicable or unassessed; new
 	// values may appear.
 	Status string `json:"status"`
 	// Family is the dataset family the status was read from; empty when unassessed.
 	Family string `json:"family,omitempty"`
-	// Deadline is the earliest year any source sets for the family: the worst case.
+	// Deadline is the earliest year any source in Deadlines sets. An algorithm
+	// NIST disallows already has no NIST year, so it is then another source's:
+	// read NIST.Status first.
 	Deadline int `json:"deadline,omitempty"`
-	// Deadlines holds one cited schedule per source that dates the family.
+	// Deadlines holds one cited schedule per source that dates the asset, what
+	// is disallowed already first, then the closest year.
 	Deadlines []PQCDeadline `json:"deadlines,omitempty"`
+	// NIST says how to read NIST's entry in Deadlines. It is set on every
+	// vulnerable asset. Nil on one means that the block was written before
+	// dates were per asset: its NIST dates are its family's, superseded, and
+	// must not be shown as certain.
+	NIST *PQCNISTStatus `json:"nist,omitempty"`
 	// DatasetVersion is the PQC dataset version that produced the classification.
 	DatasetVersion string `json:"dataset_version"`
 }
 
-// PQCDeadline is one source's schedule for a family; a year the source does
-// not set is zero.
+// PQCNISTStatus is what NIST says today about new use of an asset's own
+// algorithm, curve and key size.
+type PQCNISTStatus struct {
+	// Status is NISTApproved, NISTDeprecated, NISTDisallowed or NISTUndated;
+	// new values may appear.
+	Status string `json:"status"`
+	// Basis is BasisExact or BasisInferred; empty on NISTUndated.
+	Basis string `json:"basis,omitempty"`
+	// Missing lists, on BasisInferred, the facts the asset does not state
+	// (curve, key_bits, dh_group, operation, identity).
+	Missing []string `json:"missing,omitempty"`
+	// URL links to NIST's page, to show with the entry's citation; empty on
+	// NISTUndated.
+	URL string `json:"url,omitempty"`
+}
+
+// Values of PQCNISTStatus.Status.
+const (
+	// NISTApproved: approved until the first year of NIST's entry passes.
+	NISTApproved = "approved"
+	// NISTDeprecated: deprecated already. NIST does not say since when, so the
+	// entry has no DeprecatedAfter.
+	NISTDeprecated = "deprecated"
+	// NISTDisallowed: disallowed already, so the entry has no year at all.
+	NISTDisallowed = "disallowed"
+	// NISTUndated: the algorithm or curve is known and NIST gives it no date
+	// (X25519, secp256k1), so Deadlines has no NIST entry.
+	NISTUndated = "undated"
+)
+
+// Values of PQCNISTStatus.Basis.
+const (
+	// BasisExact: the asset's own curve or key size decides the dates.
+	BasisExact = "exact"
+	// BasisInferred: the asset does not state the facts in Missing, so these
+	// are the earliest dates that could apply.
+	BasisInferred = "inferred"
+)
+
+// PQCDeadline is one source's schedule for an asset. Each year is the last one
+// before the change: DisallowedAfter 2027 is disallowed from January 1, 2028. A
+// year the source does not set is zero, also when the change is in force
+// already; PQCClassification.NIST tells the two apart.
 type PQCDeadline struct {
 	Source          string `json:"source"`
 	DeprecatedAfter int    `json:"deprecated_after,omitempty"`

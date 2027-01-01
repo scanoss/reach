@@ -54,9 +54,7 @@ func AnnotateMigration(block *ComponentDataDTO) { //nolint:gocognit,gocyclo // c
 				if info == nil {
 					info = f.DependencyInfo
 				}
-				if info != nil {
-					dep = &pqc.Dependency{Module: info.Module, Version: info.Version, Purl: info.PURL}
-				}
+				dep = pqcDependency(info)
 			}
 			a.Migration = pqc.MigrationFor(a.PQC, a.Metadata, source, a.PURL, dep)
 			if a.Migration == nil {
@@ -96,6 +94,13 @@ func AnnotateMigration(block *ComponentDataDTO) { //nolint:gocognit,gocyclo // c
 		g.summary.Path, g.summary.Counts = pqc.SummarizePaths(g.paths)
 		block.MigrationSummary = append(block.MigrationSummary, g.summary)
 	}
+}
+
+func pqcDependency(info *DependencyInfoDTO) *pqc.Dependency {
+	if info == nil {
+		return nil
+	}
+	return &pqc.Dependency{Module: info.Module, Version: info.Version, Purl: info.PURL}
 }
 
 // withVersion appends version to a purl that names none, before its qualifiers
