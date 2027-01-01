@@ -16,7 +16,7 @@ pull requests.
 
 - Each finding gets the NIST dates of December 30, 2026 for its own curve or key size, instead of its family's superseded 2030 and 2035: P-256 is disallowed after 2027, P-384 and RSA from 2048 bits are deprecated after 2028. The entry's `source` is `NIST Transition Timelines`, `deadlines` lists the soonest first, and `deadline` is the earliest of the current years. CNSA 2.0 dates, statuses, families and migration paths do not change. crypto-pqc-dataset is v1.9.0.
 - A stored block is dated again when it is served, from the finding's stored metadata, if an older dataset wrote it or if its NIST dates are its family's or contradict each other. No component needs mining again. On a report of 3,615 distinct older findings this takes about 89 ms, against 33 ms before; findings with the same metadata are assessed once per report.
-- A stored verdict is never lost. When the metadata cannot replace it, the status, family and other sources' dates stay, and the NIST dates become the inferred ones of its family, or none. A block that a newer dataset wrote keeps its verdict, `dataset_version` and other sources; only NIST dates it cannot support are replaced.
+- When the metadata cannot replace it, the status, family and other sources' dates stay, and the NIST dates become the inferred ones of its family, or none. A block that a newer dataset wrote keeps its verdict, `dataset_version` and other sources; only NIST dates it cannot support are replaced.
 - A finding that states a TLS cipher suite and no algorithm is classified by the suite. Before, it had no `pqc` block unless the scan wrote one.
 - `pqc.Refresher` brings the findings of one report up to date. `pqc.Classification` has a `NIST` field, so a literal without field names no longer compiles; `ToSchema` and `FromSchema` convert it to and from `schema.PQCClassification`.
 
@@ -24,7 +24,7 @@ pull requests.
 
 - A stored TLS finding classified by its library's default groups keeps its `pqc` block when a newer dataset recomputes it. Before, the block was dropped. A suite, curve or size that the finding states rules the library's defaults out.
 - `ComponentBlock` keeps the `pqc` and `classical` blocks that a findings report carries, so it gives a finding the same blocks as `DecodeStoredReport`. Before, it ignored them.
-- A finding added for a conditioned value that states no algorithm keeps its anchor's `pqc` and `classical` blocks. If the value adds a fact, such as a size, curve or operation, the anchor's facts are assessed with it. Before, the finding had neither block.
+- A finding added for a conditioned value that states no other algorithm gets its `pqc` and `classical` blocks from its anchor. Before, it had neither. The value's facts are assessed with the anchor's metadata if that metadata still gives the anchor's verdict. If not, the verdict stays, unless the value states a suite, or the curve, size or mode that the verdict rests on. An operation, or the name of the same family, never replaces a verdict.
 - A stored `classical` verdict stays when the metadata lacks what the verdict needs, such as the key size.
 - A finding has no exact NIST date when a field that decides the date is not a string.
 
