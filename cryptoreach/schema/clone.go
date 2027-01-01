@@ -61,6 +61,10 @@ func (c *CryptographicAsset) clone() CryptographicAsset {
 	if c.PQC != nil {
 		pqc := *c.PQC
 		pqc.Deadlines = slices.Clone(c.PQC.Deadlines)
+		pqc.NIST = clonePointer(c.PQC.NIST)
+		if pqc.NIST != nil {
+			pqc.NIST.Missing = slices.Clone(c.PQC.NIST.Missing)
+		}
 		a.PQC = &pqc
 	}
 	if c.ConfigEntry != nil {

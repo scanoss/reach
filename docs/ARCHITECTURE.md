@@ -142,6 +142,55 @@ the guard's golden there.
 Each bump is documented in the comment above its constant
 (`graphfrag/graph_algo.go`, `graphfrag/export.go`).
 
+## Post-quantum dates of a finding
+
+`cryptoreach/pqc` dates each finding by its own curve or key size, with
+crypto-pqc-dataset. A reader of the `pqc` block tells the cases apart so:
+
+| Case | `nist` object | NIST entry in `deadlines` |
+|---|---|---|
+| Certain date | `basis: exact` | its years |
+| Inferred date | `basis: inferred`; `missing` names the unknown facts | the earliest years that could apply |
+| Deprecated already | `status: deprecated` | no `deprecated_after` |
+| Disallowed already | `status: disallowed` | no year |
+| Known, and NIST gives no date | `status: undated` | none |
+| Written before dates were per finding | absent, with the block's `status: vulnerable` | `NIST IR 8547`, superseded: do not show it as certain |
+
+- A year is the last one before the change: `disallowed_after: 2027` is allowed
+  through December 31, 2027.
+- `deadline` is the earliest year of every source. On an algorithm NIST
+  disallows already it is another source's, so read `nist.status` first.
+- Show the entry's `citation` and `nist.url` with the dates.
+- A hybrid or a finding that is not vulnerable has neither dates nor
+  a `nist` object.
+
+`pqc.Refresher` brings a stored block up to date when it is served, the same
+way in `DecodeStoredReport` and `ComponentBlock`:
+
+| Stored block | Served block |
+|---|---|
+| Current dataset, coherent | as stored |
+| Older dataset, or a `nist` object that is absent, incomplete or contradicts the block | computed again from the finding's `metadata`; schedules of sources the dataset does not know stay |
+| The metadata cannot replace the verdict | the stored verdict and `dataset_version`, with inferred NIST dates of its family, or no `nist` object when the family is unknown |
+| Newer dataset | as stored; only NIST dates it cannot support are replaced |
+| None | computed from `metadata` alone |
+
+- A TLS finding that states no algorithm, suite, curve or size is read from the
+  default groups of its library, by its `purl` or `dependency_info`. This needs
+  a stored block: without one, nothing says the scan judged the defaults in use.
+- A stored `classical` verdict also stays when the metadata gives none, for
+  example an RSA finding whose key size was not stored.
+- A field that decides the date and is not a string makes the date inferred.
+- A conditioned finding is assessed only from what its rule states. Padding, a
+  hash or a size known only at the anchor is not taken into account.
+- One `Refresher` serves one report and assesses equal metadata once. It
+  remembers only what the metadata gives; the stored block and the library are
+  read for every finding.
+- `sameClassicalRules` lets an older `classical` block be reused when both
+  dataset versions have the same classical rules. Update it on a dataset bump
+  only after you compare the rules; without an entry, older blocks are computed
+  again.
+
 ## Next step
 
 To build a new domain on reach, read [NEW_DOMAIN.md](NEW_DOMAIN.md).
