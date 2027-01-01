@@ -7,6 +7,8 @@ pull requests.
 
 ## [Unreleased]
 
+## [0.90.0] - 2027-01-01
+
 ### Added
 
 - A finding's `pqc` block has a `nist` object that says what NIST states today about its own algorithm, curve and key size. `status` is `approved`, `deprecated` (already), `disallowed` (already) or `undated` (a known algorithm or curve NIST gives no date, such as X25519). `basis` is `exact`, or `inferred` with the unknown facts in `missing`. `url` is NIST's page. The object is optional and the findings format stays 1.12. A vulnerable block without it was written before this release, and its NIST dates must not be shown as certain.
