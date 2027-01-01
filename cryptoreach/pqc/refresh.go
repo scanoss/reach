@@ -24,25 +24,23 @@ type Refresher struct {
 	seen map[string]*assessed
 }
 
-// assessed is what one metadata object gives, each part computed on first use.
+// assessed is what one metadata object gives. The two blocks are computed on
+// first use, since a stored classical block rarely needs its own again.
 type assessed struct {
-	fields    map[string]string
-	opaque    bool // see stringFields
-	pqc       func() *Classification
-	classical func() *ClassicalAssessment
+	fields map[string]string
+	opaque bool // see stringFields
+
+	pqcBlock               *Classification
+	classicalBlock         *ClassicalAssessment
+	pqcDone, classicalDone bool
 }
 
 func (r *Refresher) assess(metadata json.RawMessage) *assessed {
 	if a, ok := r.seen[string(metadata)]; ok {
 		return a
 	}
-	fields, opaque := stringFields(metadata)
-	a := &assessed{
-		fields:    fields,
-		opaque:    opaque,
-		pqc:       once(func() *Classification { return Classify(fields) }),
-		classical: once(func() *ClassicalAssessment { return ClassifyClassical(fields) }),
-	}
+	a := &assessed{}
+	a.fields, a.opaque = stringFields(metadata)
 	if r.seen == nil {
 		r.seen = map[string]*assessed{}
 	}
@@ -50,18 +48,37 @@ func (r *Refresher) assess(metadata json.RawMessage) *assessed {
 	return a
 }
 
-// once is sync.OnceValue without its locking.
-func once[T any](f func() T) func() T {
-	var (
-		v    T
-		done bool
-	)
-	return func() T {
-		if !done {
-			v, done = f(), true
+// pqc is the metadata's post-quantum block. A field it states and this package
+// cannot read may change the date, so the block then claims no exact one.
+func (a *assessed) pqc() *Classification {
+	if !a.pqcDone {
+		a.pqcBlock, a.pqcDone = Classify(a.fields), true
+		if a.opaque {
+			a.pqcBlock = a.pqcBlock.uncertain()
 		}
-		return v
 	}
+	return a.pqcBlock
+}
+
+func (a *assessed) classical() *ClassicalAssessment {
+	if !a.classicalDone {
+		a.classicalBlock, a.classicalDone = ClassifyClassical(a.fields), true
+	}
+	return a.classicalBlock
+}
+
+// uncertain is the block with the earliest dates its family can have, or its
+// own when NIST disallows it already, marked as inferred.
+func (c *Classification) uncertain() *Classification {
+	if c == nil || c.NIST == nil || c.NIST.Basis == schema.BasisInferred {
+		return c
+	}
+	if c.NIST.Status != schema.NISTDisallowed {
+		return c.withNIST(familyDates(c, nil))
+	}
+	out := c.clone()
+	out.NIST.Basis, out.NIST.Missing = schema.BasisInferred, []string{string(pqcdataset.FactIdentity)}
+	return out
 }
 
 // Current is CurrentInLibrary for a finding whose library is not known.
@@ -261,7 +278,7 @@ func stringFields(metadata json.RawMessage) (strs map[string]string, opaque bool
 	for k, v := range fields {
 		if s, ok := v.(string); ok {
 			strs[k] = s
-		} else if v != nil && (slices.Contains(statingFields, k) || slices.Contains(namingFields, k)) {
+		} else if v != nil && (slices.Contains(statingFields, k) || slices.Contains(namingFields, k) || k == "protocolVersion") {
 			opaque = true
 		}
 	}

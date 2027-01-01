@@ -4,6 +4,7 @@
 package cryptoreach
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
 
@@ -73,6 +74,7 @@ func TestMalformedNISTDoesNotHideTheReport(t *testing.T) {
 // that states an algorithm is classified by it.
 func TestConditionedFindingKeepsTheClassification(t *testing.T) {
 	anchor := &CryptographicAssetDTO{
+		Metadata:       json.RawMessage(`{"assetType":"protocol","protocolType":"tls"}`),
 		PQC:            pqc.ClassifyTLSGroups([]string{"x25519", "secp256r1"}),
 		DependencyInfo: &DependencyInfoDTO{Module: "org.bouncycastle:bctls-jdk18on", Version: "1.78", PURL: "pkg:maven/org.bouncycastle/bctls-jdk18on@1.78"},
 	}
@@ -91,6 +93,16 @@ func TestConditionedFindingKeepsTheClassification(t *testing.T) {
 	}
 	if got := specialize(anchor, map[string]string{"ellipticCurve": "P-384"}); got == nil || got.NIST == nil || got.NIST.Basis != "inferred" {
 		t.Errorf("curve alone: %+v, want an inferred date", got)
+	}
+	x25519 := map[string]string{"algorithmName": "X25519"}
+	named := &CryptographicAssetDTO{
+		Metadata: json.RawMessage(`{"algorithmName":"X25519"}`), PURL: "pkg:maven/org.bouncycastle/bctls-jdk18on@1.78",
+		PQC: pqc.Classify(x25519), Classical: pqc.ClassifyClassical(x25519),
+	}
+	for _, value := range []map[string]string{{"assetType": "protocol", "protocolType": "tls"}, {"operation": "derive"}} {
+		if got := specialize(named, value); !reflect.DeepEqual(got, named.PQC) {
+			t.Errorf("X25519 with %v: %+v, want it undated", value, got)
+		}
 	}
 	if got := specialize(&CryptographicAssetDTO{}, map[string]string{"assetType": "protocol", "protocolType": "tls"}); got != nil {
 		t.Errorf("no anchor block: %+v, want none", got)

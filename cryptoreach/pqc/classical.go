@@ -77,8 +77,9 @@ func CurrentClassical(mined *ClassicalAssessment, metadata json.RawMessage) *Cla
 // CurrentClassical returns the finding's classical assessment: the mined one
 // when this dataset version, a newer one or an older one with the same rules
 // wrote it, recomputed from the metadata otherwise (a report from before schema
-// 1.11 carries none). The mined one also stands when the metadata names no
-// algorithm the dataset knows. Metadata values that are not strings are ignored.
+// 1.11 carries none). The mined verdict also stands when the metadata alone
+// gives none, since it may lack what the scan knew. Metadata values that are
+// not strings are ignored.
 func (r *Refresher) CurrentClassical(mined *ClassicalAssessment, metadata json.RawMessage) *ClassicalAssessment {
 	if mined == nil || mined.Status == "" {
 		return r.assess(metadata).classical().clone()
@@ -87,16 +88,21 @@ func (r *Refresher) CurrentClassical(mined *ClassicalAssessment, metadata json.R
 	if compareVersions(mined.DatasetVersion, version) >= 0 {
 		return r.withDecidedBy(mined, metadata)
 	}
-	if since, ok := sameClassicalRules[version]; ok && mined.DecidedBy != "" && compareVersions(mined.DatasetVersion, since) >= 0 {
+	if since, ok := sameClassicalRules[version]; ok && compareVersions(mined.DatasetVersion, since) >= 0 {
 		out := mined.clone()
 		out.DatasetVersion = version
-		return out
+		return r.withDecidedBy(out, metadata)
 	}
 	now := r.assess(metadata).classical()
-	if now == nil || (now.Status == string(pqcdataset.ClassicalUnassessed) && now.Family == "") {
+	if now == nil || (!now.judged() && (mined.judged() || now.Family == "")) {
 		return mined
 	}
 	return now.clone()
+}
+
+// judged reports whether the assessment reached a verdict.
+func (a *ClassicalAssessment) judged() bool {
+	return a.Status != string(pqcdataset.ClassicalUnassessed)
 }
 
 func (a *ClassicalAssessment) clone() *ClassicalAssessment {

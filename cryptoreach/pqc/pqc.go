@@ -55,8 +55,7 @@ func (c *Classification) ToSchema() *schema.PQCClassification {
 	if c == nil {
 		return nil
 	}
-	c = c.clone()
-	out := &schema.PQCClassification{Status: c.Status, Family: c.Family, Deadline: c.Deadline, NIST: c.NIST, DatasetVersion: c.DatasetVersion}
+	out := &schema.PQCClassification{Status: c.Status, Family: c.Family, Deadline: c.Deadline, NIST: cloneNIST(c.NIST), DatasetVersion: c.DatasetVersion}
 	for _, d := range c.Deadlines {
 		out.Deadlines = append(out.Deadlines, schema.PQCDeadline(d))
 	}
@@ -68,11 +67,11 @@ func FromSchema(s *schema.PQCClassification) *Classification {
 	if s == nil {
 		return nil
 	}
-	out := &Classification{Status: s.Status, Family: s.Family, Deadline: s.Deadline, NIST: s.NIST, DatasetVersion: s.DatasetVersion}
+	out := &Classification{Status: s.Status, Family: s.Family, Deadline: s.Deadline, NIST: cloneNIST(s.NIST), DatasetVersion: s.DatasetVersion}
 	for _, d := range s.Deadlines {
 		out.Deadlines = append(out.Deadlines, Deadline(d))
 	}
-	return out.clone()
+	return out
 }
 
 func (c *Classification) clone() *Classification {
@@ -81,11 +80,16 @@ func (c *Classification) clone() *Classification {
 	}
 	out := *c
 	out.Deadlines = slices.Clone(c.Deadlines)
-	if c.NIST != nil {
-		nist := *c.NIST
-		nist.Missing = slices.Clone(c.NIST.Missing)
-		out.NIST = &nist
+	out.NIST = cloneNIST(c.NIST)
+	return &out
+}
+
+func cloneNIST(n *schema.PQCNISTStatus) *schema.PQCNISTStatus {
+	if n == nil {
+		return nil
 	}
+	out := *n
+	out.Missing = slices.Clone(n.Missing)
 	return &out
 }
 
@@ -170,10 +174,17 @@ var namingFields = []string{"algorithmFamily", "materialAlgorithm", "algorithmNa
 
 // statingFields are the metadata fields, besides an algorithm's name, that
 // state a suite, curve, group or size the dataset dates a finding by.
-var statingFields = []string{
-	"protocolCipherSuites", "classicalAlgorithm", "ellipticCurve", "materialCurve", "curve",
-	"algorithmParameterSetIdentifier", "keyLength", "materialSize", "algorithmPadding", "padding",
-}
+var statingFields = slices.Concat(curveFields, sizeFields, []string{
+	parameterSetField, "protocolCipherSuites", "classicalAlgorithm", "algorithmPadding", "padding",
+})
+
+// curveFields and sizeFields state a curve or a size; parameterSetField states
+// either.
+var (
+	curveFields       = []string{"ellipticCurve", "materialCurve", "curve"}
+	sizeFields        = []string{"keyLength", "materialSize"}
+	parameterSetField = "algorithmParameterSetIdentifier"
+)
 
 // ClassifyTLSDefaults classifies a TLS finding that states no algorithm, suite,
 // curve or size by the key-exchange groups its library offers when the code

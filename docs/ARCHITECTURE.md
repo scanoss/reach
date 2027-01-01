@@ -178,6 +178,13 @@ way in `DecodeStoredReport` and `ComponentBlock`:
 - A TLS finding that states no algorithm, suite, curve or size is read from the
   default groups of its library, by its `purl` or `dependency_info`. This needs
   a stored block: without one, nothing says the scan judged the defaults in use.
+- A stored `classical` verdict also stays when the metadata gives none, for
+  example an RSA finding whose key size was not stored.
+- A field that decides the date and is not a string makes the date inferred.
+- `Refresher.Specialize` gives the blocks of a finding that a conditioned value
+  adds. A value that states another algorithm is assessed alone. One that adds a
+  size, curve, operation or suite is assessed with its anchor's facts. Any other
+  keeps the anchor's blocks.
 - One `Refresher` serves one report and assesses equal metadata once. It
   remembers only what the metadata gives; the stored block and the library are
   read for every finding.
