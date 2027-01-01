@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	pqcdataset "github.com/scanoss/crypto-pqc-dataset"
@@ -312,5 +313,83 @@ func TestSchemaConversion(t *testing.T) {
 	}
 	if (*Classification)(nil).ToSchema() != nil || FromSchema(nil) != nil {
 		t.Error("nil is not kept")
+	}
+}
+
+// A stored verdict stays when the metadata lacks what it needs, whatever
+// version wrote it and whether or not the family is still there.
+func TestStoredVerdictsOutliveTheirFacts(t *testing.T) {
+	type facts = map[string]string
+	ecb := facts{"algorithmFamily": "AES", "algorithmMode": "ECB"}
+	for _, full := range []facts{
+		{"algorithmName": "X25519"}, {"algorithmFamily": "ECDSA", "ellipticCurve": "P-384", "keyLength": "384"},
+		{"algorithmFamily": "RSA", "keyLength": "1024"}, {"algorithmName": "X25519MLKEM768"}, ecb, {"algorithmFamily": "MD5"},
+	} {
+		family := Classify(full).Family
+		left := []facts{nil, {"operation": "sign"}, {"algorithmFamily": "Kupyna"}}
+		if full["algorithmFamily"] != "" && full["algorithmMode"] == "" {
+			left = append(left, facts{"algorithmFamily": family})
+		}
+		for _, l := range left {
+			metadata, err := json.Marshal(l)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, version := range []string{"1.7.0", "1.8.0", pqcdataset.Version(), "99.0.0"} {
+				for _, decided := range []bool{true, false} {
+					classical := ClassifyClassical(full)
+					classical.DatasetVersion = version
+					if !decided {
+						classical.DecidedBy = ""
+					}
+					if got := CurrentClassical(classical, metadata); got == nil || got.Status != classical.Status || got.Family != classical.Family {
+						t.Errorf("%v stored by %s, %s left: classical %+v, want %s", full, version, metadata, got, classical.Status)
+					}
+				}
+				q := Classify(full)
+				q.DatasetVersion = version
+				if got := Current(q, metadata); got == nil || got.Status != q.Status || got.Family != family {
+					t.Errorf("%v stored by %s, %s left: %+v, want %s", full, version, metadata, got, q.Status)
+				}
+			}
+		}
+	}
+	// With the same rules, another verdict means that the metadata lost a fact.
+	stored := ClassifyClassical(ecb)
+	stored.DatasetVersion, stored.DecidedBy = "1.8.0", ""
+	if got := CurrentClassical(stored, json.RawMessage(`{"algorithmFamily":"AES"}`)); got.Status != "deprecated" {
+		t.Errorf("AES without its mode = %+v, want the stored verdict", got)
+	}
+	// Facts that are there replace an old verdict.
+	old := &ClassicalAssessment{Status: "deprecated", Family: "RSA", DatasetVersion: "1.7.0"}
+	if got := CurrentClassical(old, json.RawMessage(`{"algorithmFamily":"RSA","keyLength":"3072"}`)); got.Status != "acceptable" {
+		t.Errorf("RSA-3072 = %+v", got)
+	}
+}
+
+// A field that decides the date and cannot be read leaves no exact date, and no
+// claim that NIST gives none.
+func TestUnreadableFactsAreNotExact(t *testing.T) {
+	for _, named := range []string{
+		`"algorithmName":"secp384r1"`, `"algorithmName":"X25519"`, `"algorithmFamily":"ECDSA","ellipticCurve":"P-384"`,
+		`"algorithmFamily":"RSA","algorithmName":"RSA-2048"`, `"algorithmName":"TLS_RSA_WITH_AES_128_CBC_SHA"`,
+	} {
+		for _, field := range append([]string{"protocolVersion"}, statingFields...) {
+			if strings.Contains(named, `"`+field+`"`) {
+				continue
+			}
+			metadata := json.RawMessage(`{"assetType":"protocol","protocolType":"tls",` + named + `,"` + field + `":["x"]}`)
+			for _, mined := range []*Classification{nil, oldBlock(t, "ECDH", "1.8.0")} {
+				if got := CurrentInLibrary(mined, metadata, bctls, nil); got == nil || got.NIST == nil || got.NIST.Basis != schema.BasisInferred || len(got.NIST.Missing) == 0 {
+					t.Errorf("%s: %+v, want an inferred date", metadata, got)
+				} else if strings.Contains(named, "TLS_RSA") && got.NIST.Status != schema.NISTDisallowed {
+					t.Errorf("%s: %+v, want it still disallowed", metadata, got.NIST)
+				}
+			}
+		}
+	}
+	absent := json.RawMessage(`{"algorithmFamily":"ECDSA","ellipticCurve":"P-384","keyLength":null,"api":["x"]}`)
+	if got := Current(nil, absent); got.NIST.Basis != schema.BasisExact {
+		t.Errorf("null and unrelated fields: %+v, want exact", got.NIST)
 	}
 }

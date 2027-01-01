@@ -10,6 +10,7 @@ import (
 
 	"github.com/scanoss/reach/cryptoreach/conditioned"
 	"github.com/scanoss/reach/cryptoreach/pqc"
+	"github.com/scanoss/reach/cryptoreach/schema"
 	gf "github.com/scanoss/reach/graphfrag"
 )
 
@@ -70,41 +71,53 @@ func TestMalformedNISTDoesNotHideTheReport(t *testing.T) {
 	}
 }
 
-// A conditioned value that states no algorithm keeps its anchor's verdict; one
-// that states an algorithm is classified by it.
-func TestConditionedFindingKeepsTheClassification(t *testing.T) {
-	anchor := &CryptographicAssetDTO{
-		Metadata:       json.RawMessage(`{"assetType":"protocol","protocolType":"tls"}`),
-		PQC:            pqc.ClassifyTLSGroups([]string{"x25519", "secp256r1"}),
-		DependencyInfo: &DependencyInfoDTO{Module: "org.bouncycastle:bctls-jdk18on", Version: "1.78", PURL: "pkg:maven/org.bouncycastle/bctls-jdk18on@1.78"},
+// A conditioned finding is assessed from what its rule states. Nothing of the
+// anchor's metadata or blocks reaches it.
+func TestConditionedFindingIsAssessedAlone(t *testing.T) {
+	type facts = map[string]string
+	anchors := []facts{
+		{"algorithmName": "SHA1withRSA", "keyLength": "1024", "algorithmPadding": "PKCS1v15"},
+		{"algorithmFamily": "ECDSA", "ellipticCurve": "P-256"}, {"algorithmFamily": "AES", "algorithmMode": "ECB"}, {},
 	}
-	specialize := func(anchor *CryptographicAssetDTO, metadata map[string]string) *pqc.Classification {
-		var spec conditioned.ClosureSpecialization
-		spec.Rule, spec.Metadata = &conditioned.Rule{ID: "r"}, metadata
-		return specializedAsset(&Fragment{}, "A.java", anchor, conditioned.Expansion{Anchor: &conditioned.Anchor{Operation: &gf.CryptoOperation{}}}, spec).PQC
-	}
-	tls := map[string]string{"assetType": "protocol", "protocolType": "tls", "protocolVersion": "1.3"}
-	if got := specialize(anchor, tls); !reflect.DeepEqual(got, anchor.PQC) {
-		t.Errorf("TLS defaults: %+v, want %+v", got, anchor.PQC)
-	}
-	tls["protocolCipherSuites"] = "TLS_RSA_WITH_AES_128_CBC_SHA"
-	if got := specialize(anchor, tls); got == nil || got.Family != "RSA" {
-		t.Errorf("stated suite: %+v, want RSA", got)
-	}
-	if got := specialize(anchor, map[string]string{"ellipticCurve": "P-384"}); got == nil || got.NIST == nil || got.NIST.Basis != "inferred" {
-		t.Errorf("curve alone: %+v, want an inferred date", got)
-	}
-	x25519 := map[string]string{"algorithmName": "X25519"}
-	named := &CryptographicAssetDTO{
-		Metadata: json.RawMessage(`{"algorithmName":"X25519"}`), PURL: "pkg:maven/org.bouncycastle/bctls-jdk18on@1.78",
-		PQC: pqc.Classify(x25519), Classical: pqc.ClassifyClassical(x25519),
-	}
-	for _, value := range []map[string]string{{"assetType": "protocol", "protocolType": "tls"}, {"operation": "derive"}} {
-		if got := specialize(named, value); !reflect.DeepEqual(got, named.PQC) {
-			t.Errorf("X25519 with %v: %+v, want it undated", value, got)
+	for _, tc := range []struct {
+		value     facts
+		family    string // empty for no blocks
+		deadline  int
+		nist      schema.PQCNISTStatus
+		classical string
+	}{
+		{facts{"algorithmFamily": "ECDSA", "ellipticCurve": "P-384"}, "ECDSA", 2028, schema.PQCNISTStatus{Status: "approved", Basis: "exact"}, "acceptable"},
+		{facts{"algorithmFamily": "ECDSA"}, "ECDSA", 2027, schema.PQCNISTStatus{Status: "deprecated", Basis: "inferred", Missing: []string{"curve"}}, "unassessed"},
+		{facts{"algorithmFamily": "RSA", "keyLength": "3072"}, "RSA", 2028, schema.PQCNISTStatus{Status: "approved", Basis: "exact"}, "acceptable"},
+		{value: facts{"operation": "sign"}},
+		{value: facts{"assetType": "protocol", "protocolType": "tls"}},
+	} {
+		for _, anchor := range anchors {
+			metadata, err := json.Marshal(anchor)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var spec conditioned.ClosureSpecialization
+			spec.Rule, spec.Metadata = &conditioned.Rule{ID: "r"}, tc.value
+			got := specializedAsset(&Fragment{}, "A.java", &CryptographicAssetDTO{
+				Metadata: metadata, PURL: "pkg:maven/org.bouncycastle/bctls-jdk18on@1.78",
+				PQC: pqc.Classify(anchor), Classical: pqc.ClassifyClassical(anchor),
+			}, conditioned.Expansion{Anchor: &conditioned.Anchor{Operation: &gf.CryptoOperation{}}}, spec)
+			if tc.family == "" {
+				if got.PQC != nil || got.Classical != nil {
+					t.Errorf("%v on %v: %+v %+v, want no block", tc.value, anchor, got.PQC, got.Classical)
+				}
+				continue
+			}
+			if got.PQC == nil || got.PQC.NIST == nil || got.Classical == nil {
+				t.Errorf("%v on %v: %+v %+v, want both blocks", tc.value, anchor, got.PQC, got.Classical)
+				continue
+			}
+			nist := *got.PQC.NIST
+			nist.URL = ""
+			if got.PQC.Family != tc.family || got.PQC.Deadline != tc.deadline || !reflect.DeepEqual(nist, tc.nist) || got.Classical.Status != tc.classical {
+				t.Errorf("%v on %v: %+v %+v %+v, want %+v", tc.value, anchor, got.PQC, nist, got.Classical, tc)
+			}
 		}
-	}
-	if got := specialize(&CryptographicAssetDTO{}, map[string]string{"assetType": "protocol", "protocolType": "tls"}); got != nil {
-		t.Errorf("no anchor block: %+v, want none", got)
 	}
 }

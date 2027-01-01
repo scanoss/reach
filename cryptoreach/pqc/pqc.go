@@ -174,17 +174,10 @@ var namingFields = []string{"algorithmFamily", "materialAlgorithm", "algorithmNa
 
 // statingFields are the metadata fields, besides an algorithm's name, that
 // state a suite, curve, group or size the dataset dates a finding by.
-var statingFields = slices.Concat(curveFields, sizeFields, []string{
-	parameterSetField, "protocolCipherSuites", "classicalAlgorithm", "algorithmPadding", "padding",
-})
-
-// curveFields and sizeFields state a curve or a size; parameterSetField states
-// either.
-var (
-	curveFields       = []string{"ellipticCurve", "materialCurve", "curve"}
-	sizeFields        = []string{"keyLength", "materialSize"}
-	parameterSetField = "algorithmParameterSetIdentifier"
-)
+var statingFields = []string{
+	"protocolCipherSuites", "classicalAlgorithm", "ellipticCurve", "materialCurve", "curve",
+	"algorithmParameterSetIdentifier", "keyLength", "materialSize", "algorithmPadding", "padding",
+}
 
 // ClassifyTLSDefaults classifies a TLS finding that states no algorithm, suite,
 // curve or size by the key-exchange groups its library offers when the code

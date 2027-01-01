@@ -110,11 +110,8 @@ func specializedAsset(frag *Fragment, storedPath string, anchor *CryptographicAs
 	asset.ConditionedValue = spec.ConditionedValue
 	asset.TerminalStartCol, asset.TerminalEndCol = conditioned.TerminalColumns(frag, e.Anchor.Operation, anchor.StartCol, anchor.EndCol)
 	asset.OccurrenceKey = conditioned.OccurrenceKey(anchor.OccurrenceKey, spec.ConditionedValue)
-	asset.Migration = nil
-	asset.PQC, asset.Classical = new(pqc.Refresher).Specialize(&pqc.Assessed{
-		PQC: anchor.PQC, Classical: anchor.Classical, Metadata: anchor.Metadata,
-		LibraryPurl: anchor.PURL, Dependency: pqcDependency(anchor.DependencyInfo),
-	}, spec.Metadata)
+	asset.PQC, asset.Migration = pqc.Current(nil, metadata), nil
+	asset.Classical = pqc.CurrentClassical(nil, metadata)
 	asset.CallChains, asset.ForwardCalls, asset.SupportingCallIDs = nil, nil, nil
 	asset.Reachability, asset.ReachabilityReason = spec.Reachability, spec.UnresolvedReason
 	if verdictRank(anchor.Reachability) < verdictRank(spec.Reachability) {

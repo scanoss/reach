@@ -181,22 +181,8 @@ way in `DecodeStoredReport` and `ComponentBlock`:
 - A stored `classical` verdict also stays when the metadata gives none, for
   example an RSA finding whose key size was not stored.
 - A field that decides the date and is not a string makes the date inferred.
-- `Refresher.Specialize` gives the blocks of a finding that a conditioned value
-  adds. A value that states another algorithm is assessed alone; the anchor's own
-  family is not another one. For the rest, each block follows one rule. If the
-  anchor's metadata, unmodified, still gives what the anchor's block says, the
-  value's facts are assessed with it. If not, the block stays, unless the value
-  states what the block rests on: a suite, or the curve, size or mode that
-  decides for its family. The library's default groups count only when the
-  anchor's block came from them.
-- That rule compares what two blocks say, not their bytes. The `pqc` blocks need
-  the same status, family, NIST basis and missing facts; the `classical` blocks
-  the same status, family and, when both have it, `decided_by`. Not compared:
-  the dataset version, superseded or incoherent NIST dates, other sources,
-  reasons and citations, and NIST's years in a block of another dataset version.
-  So neither an older nor a newer block counts as one that lost its evidence.
-- A finding that keeps its anchor's block shows a verdict whose facts its own
-  `metadata` may not have.
+- A conditioned finding is assessed only from what its rule states. Padding, a
+  hash or a size known only at the anchor is not taken into account.
 - One `Refresher` serves one report and assesses equal metadata once. It
   remembers only what the metadata gives; the stored block and the library are
   read for every finding.
