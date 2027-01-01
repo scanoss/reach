@@ -89,6 +89,7 @@ func DecodeStoredReport(payload []byte, schemaColumn string) (StoredFindings, er
 		return StoredFindings{}, fmt.Errorf("decode stored findings: %w", err)
 	}
 
+	var refresher pqc.Refresher
 	out := StoredFindings{Findings: make([]*FindingDTO, 0, len(files)), Schema: schema}
 	for _, file := range files {
 		// Served blocks describe a component's code: only code assets are
@@ -109,8 +110,8 @@ func DecodeStoredReport(payload []byte, schemaColumn string) (StoredFindings, er
 			CryptographicAssets: assets,
 		}
 		for _, asset := range assets {
-			asset.PQC = pqc.CurrentInLibrary(asset.PQC, asset.Metadata, asset.PURL, pqcDependency(asset.DependencyInfo))
-			asset.Classical = pqc.CurrentClassical(asset.Classical, asset.Metadata)
+			asset.PQC = refresher.Current(asset.PQC, asset.Metadata, asset.PURL, pqcDependency(asset.DependencyInfo))
+			asset.Classical = refresher.CurrentClassical(asset.Classical, asset.Metadata)
 			if asset.Source == storedSourceDependency {
 				asset.Source = SourceIndirect
 			}

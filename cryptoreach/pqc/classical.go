@@ -5,6 +5,7 @@ package pqc
 
 import (
 	"encoding/json"
+	"slices"
 
 	pqcdataset "github.com/scanoss/crypto-pqc-dataset"
 )
@@ -63,32 +64,58 @@ func ClassifyClassical(metadata map[string]string) *ClassicalAssessment {
 	return out
 }
 
-// CurrentClassical returns the finding's classical assessment: the mined one
-// when the API's dataset version or a newer one produced it, recomputed from
-// the metadata otherwise (a report from before schema 1.11 carries none).
-// Metadata values that are not strings are ignored.
+// sameClassicalRules gives, for a dataset version, the oldest one whose
+// classical rules, names and TLS tables are the same, so that it assesses every
+// finding alike. A dataset version with no entry recomputes every older block.
+var sameClassicalRules = map[string]string{"1.9.0": "1.8.0"}
+
+// CurrentClassical is Refresher.CurrentClassical for one finding.
 func CurrentClassical(mined *ClassicalAssessment, metadata json.RawMessage) *ClassicalAssessment {
-	if mined != nil && compareVersions(mined.DatasetVersion, pqcdataset.Version()) >= 0 {
-		return withDecidedBy(mined, metadata)
+	return new(Refresher).CurrentClassical(mined, metadata)
+}
+
+// CurrentClassical returns the finding's classical assessment: the mined one
+// when this dataset version, a newer one or an older one with the same rules
+// wrote it, recomputed from the metadata otherwise (a report from before schema
+// 1.11 carries none). The mined one also stands when the metadata names no
+// algorithm the dataset knows. Metadata values that are not strings are ignored.
+func (r *Refresher) CurrentClassical(mined *ClassicalAssessment, metadata json.RawMessage) *ClassicalAssessment {
+	if mined == nil || mined.Status == "" {
+		return r.assess(metadata).classical().clone()
 	}
-	strs, ok := stringFields(metadata)
-	if !ok {
+	version := pqcdataset.Version()
+	if compareVersions(mined.DatasetVersion, version) >= 0 {
+		return r.withDecidedBy(mined, metadata)
+	}
+	if since, ok := sameClassicalRules[version]; ok && mined.DecidedBy != "" && compareVersions(mined.DatasetVersion, since) >= 0 {
+		out := mined.clone()
+		out.DatasetVersion = version
+		return out
+	}
+	now := r.assess(metadata).classical()
+	if now == nil || (now.Status == string(pqcdataset.ClassicalUnassessed) && now.Family == "") {
+		return mined
+	}
+	return now.clone()
+}
+
+func (a *ClassicalAssessment) clone() *ClassicalAssessment {
+	if a == nil {
 		return nil
 	}
-	return ClassifyClassical(strs)
+	out := *a
+	out.Citations = slices.Clone(a.Citations)
+	out.Missing = slices.Clone(a.Missing)
+	return &out
 }
 
 // withDecidedBy fills decided_by on a block mined before the field existed,
 // when this dataset version reproduces the mined status and family.
-func withDecidedBy(mined *ClassicalAssessment, metadata json.RawMessage) *ClassicalAssessment {
+func (r *Refresher) withDecidedBy(mined *ClassicalAssessment, metadata json.RawMessage) *ClassicalAssessment {
 	if mined.DecidedBy != "" || mined.DatasetVersion != pqcdataset.Version() {
 		return mined
 	}
-	strs, ok := stringFields(metadata)
-	if !ok {
-		return mined
-	}
-	now := ClassifyClassical(strs)
+	now := r.assess(metadata).classical()
 	if now == nil || now.Status != mined.Status || now.Family != mined.Family {
 		return mined
 	}

@@ -267,9 +267,8 @@ type PQCClassification struct {
 	// is disallowed already first, then the closest year.
 	Deadlines []PQCDeadline `json:"deadlines,omitempty"`
 	// NIST says how to read NIST's entry in Deadlines. It is set on every
-	// vulnerable asset. Nil on one means that the block was written before
-	// dates were per asset: its NIST dates are its family's, superseded, and
-	// must not be shown as certain.
+	// vulnerable asset it can date. Nil on one means that its NIST dates, if it
+	// has any, are its family's superseded ones: never show them as certain.
 	NIST *PQCNISTStatus `json:"nist,omitempty"`
 	// DatasetVersion is the PQC dataset version that produced the classification.
 	DatasetVersion string `json:"dataset_version"`
@@ -289,6 +288,18 @@ type PQCNISTStatus struct {
 	// URL links to NIST's page, to show with the entry's citation; empty on
 	// NISTUndated.
 	URL string `json:"url,omitempty"`
+}
+
+// UnmarshalJSON reads an object of another shape as the zero value, which no
+// reader may trust: an optional field must not make a whole report unreadable.
+func (s *PQCNISTStatus) UnmarshalJSON(data []byte) error {
+	type plain PQCNISTStatus
+	var p plain
+	if json.Unmarshal(data, &p) != nil {
+		p = plain{}
+	}
+	*s = PQCNISTStatus(p)
+	return nil
 }
 
 // Values of PQCNISTStatus.Status.

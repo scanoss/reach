@@ -45,6 +45,23 @@ type rawCryptoAsset struct {
 	Metadata            json.RawMessage    `json:"metadata"`
 	ParameterConditions json.RawMessage    `json:"parameter_conditions,omitempty"`
 	Rules               []CryptoRuleDTO    `json:"rules,omitempty"`
+	// PQC and Classical are the blocks of findings that come from a scan
+	// report. Findings rebuilt from annotations have none.
+	PQC       json.RawMessage `json:"pqc,omitempty"`
+	Classical json.RawMessage `json:"classical,omitempty"`
+}
+
+// minedBlock decodes an optional block. One of another shape reads as absent, so
+// it is recomputed from the metadata.
+func minedBlock[T any](raw json.RawMessage) *T {
+	if len(raw) == 0 {
+		return nil
+	}
+	var block *T
+	if json.Unmarshal(raw, &block) != nil {
+		return nil
+	}
+	return block
 }
 
 // rawDependencyInfo mirrors crypto-finder's findings.json (v1.6)
@@ -179,6 +196,7 @@ func ComponentBlock(in ComponentInput) (*ComponentDataDTO, *BlockReport, error) 
 	survivingIDs := make(map[string]bool)
 	referencedSupporting := make(map[string]bool)
 
+	var refresher pqc.Refresher
 	for _, file := range env.Findings {
 		assets := make([]*CryptographicAssetDTO, 0, len(file.CryptographicAssets))
 		var fileDependencyInfo *DependencyInfoDTO
@@ -202,8 +220,8 @@ func ComponentBlock(in ComponentInput) (*ComponentDataDTO, *BlockReport, error) 
 				Metadata:            raw.Metadata,
 				ParameterConditions: raw.ParameterConditions,
 				Rules:               raw.Rules,
-				PQC:                 pqc.Current(nil, raw.Metadata),
-				Classical:           pqc.CurrentClassical(nil, raw.Metadata),
+				PQC:                 refresher.Current(minedBlock[pqc.Classification](raw.PQC), raw.Metadata, raw.PURL, pqcDependency(toDependencyInfoDTO(raw.DependencyInfo))),
+				Classical:           refresher.CurrentClassical(minedBlock[pqc.ClassicalAssessment](raw.Classical), raw.Metadata),
 			}
 
 			rawChains := chainsByID[raw.FindingID]

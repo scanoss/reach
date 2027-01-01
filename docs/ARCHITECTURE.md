@@ -164,10 +164,27 @@ crypto-pqc-dataset. A reader of the `pqc` block tells the cases apart so:
 - A hybrid or a finding that is not vulnerable has neither dates nor
   a `nist` object.
 
-A stored block is recomputed when it is served, from the finding's stored
-`metadata`, if an older dataset wrote it or if it is vulnerable and has no
-`nist` object. A TLS finding that names no algorithm is recomputed from the
-default groups of its library, by its `purl` or `dependency_info`.
+`pqc.Refresher` brings a stored block up to date when it is served, the same
+way in `DecodeStoredReport` and `ComponentBlock`:
+
+| Stored block | Served block |
+|---|---|
+| Current dataset, coherent | as stored |
+| Older dataset, or a `nist` object that is absent, incomplete or contradicts the block | computed again from the finding's `metadata`; schedules of sources the dataset does not know stay |
+| The metadata cannot replace the verdict | the stored verdict and `dataset_version`, with inferred NIST dates of its family, or no `nist` object when the family is unknown |
+| Newer dataset | as stored; only NIST dates it cannot support are replaced |
+| None | computed from `metadata` alone |
+
+- A TLS finding that states no algorithm, suite, curve or size is read from the
+  default groups of its library, by its `purl` or `dependency_info`. This needs
+  a stored block: without one, nothing says the scan judged the defaults in use.
+- One `Refresher` serves one report and assesses equal metadata once. It
+  remembers only what the metadata gives; the stored block and the library are
+  read for every finding.
+- `sameClassicalRules` lets an older `classical` block be reused when both
+  dataset versions have the same classical rules. Update it on a dataset bump
+  only after you compare the rules; without an entry, older blocks are computed
+  again.
 
 ## Next step
 

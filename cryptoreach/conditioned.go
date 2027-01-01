@@ -110,8 +110,16 @@ func specializedAsset(frag *Fragment, storedPath string, anchor *CryptographicAs
 	asset.ConditionedValue = spec.ConditionedValue
 	asset.TerminalStartCol, asset.TerminalEndCol = conditioned.TerminalColumns(frag, e.Anchor.Operation, anchor.StartCol, anchor.EndCol)
 	asset.OccurrenceKey = conditioned.OccurrenceKey(anchor.OccurrenceKey, spec.ConditionedValue)
-	asset.PQC, asset.Migration = pqc.Current(nil, metadata), nil
-	asset.Classical = pqc.CurrentClassical(nil, metadata)
+	var refresher pqc.Refresher
+	asset.PQC, asset.Migration = refresher.Current(nil, metadata, "", nil), nil
+	if asset.PQC == nil && anchor.PQC != nil {
+		// The value states no algorithm, so the anchor's verdict still holds. Its
+		// dates are read again, since the value may state a curve or a size.
+		verdict := *anchor.PQC
+		verdict.NIST = nil
+		asset.PQC = refresher.Current(&verdict, metadata, anchor.PURL, pqcDependency(anchor.DependencyInfo))
+	}
+	asset.Classical = refresher.CurrentClassical(nil, metadata)
 	asset.CallChains, asset.ForwardCalls, asset.SupportingCallIDs = nil, nil, nil
 	asset.Reachability, asset.ReachabilityReason = spec.Reachability, spec.UnresolvedReason
 	if verdictRank(anchor.Reachability) < verdictRank(spec.Reachability) {

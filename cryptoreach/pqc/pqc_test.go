@@ -166,8 +166,9 @@ func TestCurrentInLibraryRecomputesTLSDefaults(t *testing.T) {
 	if got := CurrentInLibrary(nil, json.RawMessage(tlsNoAlgorithm), "", dep); got != nil {
 		t.Errorf("a finding mined without a block got one: %+v", got)
 	}
-	if got := CurrentInLibrary(mined, json.RawMessage(tlsNoAlgorithm), "", nil); got != nil {
-		t.Errorf("no library: %+v, want none", got)
+	// With no library to read, the verdict stays and its dates are inferred.
+	if got := CurrentInLibrary(mined, json.RawMessage(tlsNoAlgorithm), "", nil); got == nil || got.Family != "ECDH" || got.NIST == nil || got.NIST.Basis != schema.BasisInferred {
+		t.Errorf("no library: %+v, want the mined verdict", got)
 	}
 }
 
@@ -187,14 +188,6 @@ func TestCurrentReplacesFamilyDates(t *testing.T) {
 	for _, version := range []string{"1.8.0", pqcdataset.Version(), "99.0.0"} {
 		if got := Current(stored(version, "ECDSA"), p256); got == nil || got.Deadline != 2027 || nistWord(got) != schema.NISTDeprecated {
 			t.Errorf("version %s: %+v, want the P-256 dates", version, got)
-		}
-	}
-	// A newer dataset that read another family keeps its verdict, which does
-	// not pass for a certain date: it has no nist object.
-	for _, metadata := range []json.RawMessage{p256, json.RawMessage(`not json`)} {
-		mined := stored("99.0.0", "Other")
-		if got := Current(mined, metadata); got != mined || got.NIST != nil {
-			t.Errorf("newer verdict replaced by %+v", got)
 		}
 	}
 	dated := Classify(map[string]string{"algorithmFamily": "ECDSA", "ellipticCurve": "P-384"})

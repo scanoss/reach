@@ -8,7 +8,7 @@
 package pqc
 
 import (
-	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -18,21 +18,86 @@ import (
 	"github.com/scanoss/reach/purl"
 )
 
-// Classification is one finding's post-quantum block. The scan report and the
-// API carry the same type.
-type Classification = schema.PQCClassification
+// Classification is one finding's post-quantum block, as crypto-finder writes
+// it into the scan report and the API serves it. schema.PQCClassification
+// documents the fields; ToSchema and FromSchema convert between the two.
+type Classification struct {
+	Status         string                `json:"status"`
+	Family         string                `json:"family,omitempty"`
+	Deadline       int                   `json:"deadline,omitempty"`
+	Deadlines      []Deadline            `json:"deadlines,omitempty"`
+	NIST           *schema.PQCNISTStatus `json:"nist,omitempty"`
+	DatasetVersion string                `json:"dataset_version"`
+}
 
 // Deadline is one source's cited schedule for a finding.
-type Deadline = schema.PQCDeadline
+type Deadline struct {
+	Source          string `json:"source"`
+	DeprecatedAfter int    `json:"deprecated_after,omitempty"`
+	DisallowedAfter int    `json:"disallowed_after,omitempty"`
+	MigrateBy       int    `json:"migrate_by,omitempty"`
+	Citation        string `json:"citation"`
+}
 
-// Classify classifies crypto-finder metadata, with the dates of the finding's
-// own curve or key size. It returns nil when the metadata names no algorithm.
-func Classify(metadata map[string]string) *Classification {
-	if !pqcdataset.NamesAlgorithm(metadata) {
+// earliestYear is the first year the source sets; 0 when it sets none.
+func (d *Deadline) earliestYear() int {
+	year := 0
+	for _, y := range []int{d.DeprecatedAfter, d.DisallowedAfter, d.MigrateBy} {
+		if y != 0 && (year == 0 || y < year) {
+			year = y
+		}
+	}
+	return year
+}
+
+// ToSchema is the block as a scan report holds it. They share no memory.
+func (c *Classification) ToSchema() *schema.PQCClassification {
+	if c == nil {
 		return nil
 	}
+	c = c.clone()
+	out := &schema.PQCClassification{Status: c.Status, Family: c.Family, Deadline: c.Deadline, NIST: c.NIST, DatasetVersion: c.DatasetVersion}
+	for _, d := range c.Deadlines {
+		out.Deadlines = append(out.Deadlines, schema.PQCDeadline(d))
+	}
+	return out
+}
+
+// FromSchema is the inverse of ToSchema.
+func FromSchema(s *schema.PQCClassification) *Classification {
+	if s == nil {
+		return nil
+	}
+	out := &Classification{Status: s.Status, Family: s.Family, Deadline: s.Deadline, NIST: s.NIST, DatasetVersion: s.DatasetVersion}
+	for _, d := range s.Deadlines {
+		out.Deadlines = append(out.Deadlines, Deadline(d))
+	}
+	return out.clone()
+}
+
+func (c *Classification) clone() *Classification {
+	if c == nil {
+		return nil
+	}
+	out := *c
+	out.Deadlines = slices.Clone(c.Deadlines)
+	if c.NIST != nil {
+		nist := *c.NIST
+		nist.Missing = slices.Clone(c.NIST.Missing)
+		out.NIST = &nist
+	}
+	return &out
+}
+
+// Classify classifies crypto-finder metadata, with the dates of the finding's
+// own curve or key size. It returns nil when the metadata names no algorithm
+// and states no cipher suite the dataset knows.
+func Classify(metadata map[string]string) *Classification {
 	f, ok := pqcdataset.Classify(metadata)
 	if !ok {
+		if !pqcdataset.NamesAlgorithm(metadata) {
+			return nil
+		}
 		return &Classification{Status: string(pqcdataset.Unassessed), DatasetVersion: pqcdataset.Version()}
 	}
 	asset := pqcdataset.Asset{Family: f}
@@ -100,13 +165,24 @@ func groupRank(status pqcdataset.Status) int {
 	return 2 // a status a later dataset adds is not known to be safe
 }
 
-// ClassifyTLSDefaults classifies a TLS finding that names no algorithm by the
-// key-exchange groups its library offers when the code configures none. The
-// library is the finding's own purl when it has a version, its dependency
-// otherwise. It returns nil for any other finding, and when the dataset does
-// not know the defaults of that version.
+// namingFields are the metadata fields pqcdataset.NamesAlgorithm reads.
+var namingFields = []string{"algorithmFamily", "materialAlgorithm", "algorithmName", "certificateAlgorithm", "signatureAlgorithm"}
+
+// statingFields are the metadata fields, besides an algorithm's name, that
+// state a suite, curve, group or size the dataset dates a finding by.
+var statingFields = []string{
+	"protocolCipherSuites", "classicalAlgorithm", "ellipticCurve", "materialCurve", "curve",
+	"algorithmParameterSetIdentifier", "keyLength", "materialSize", "algorithmPadding", "padding",
+}
+
+// ClassifyTLSDefaults classifies a TLS finding that states no algorithm, suite,
+// curve or size by the key-exchange groups its library offers when the code
+// configures none. The library is the finding's own purl when it has a version,
+// its dependency otherwise. It returns nil for any other finding, and when the
+// dataset does not know the defaults of that version.
 func ClassifyTLSDefaults(metadata map[string]string, libraryPurl string, dep *Dependency) *Classification {
-	if metadata["assetType"] != "protocol" || metadata["protocolType"] != "tls" || pqcdataset.NamesAlgorithm(metadata) {
+	if metadata["assetType"] != "protocol" || metadata["protocolType"] != "tls" || pqcdataset.NamesAlgorithm(metadata) ||
+		slices.ContainsFunc(statingFields, func(key string) bool { return strings.TrimSpace(metadata[key]) != "" }) {
 		return nil
 	}
 	library, version := libraryVersion(libraryPurl, dep)
@@ -166,55 +242,6 @@ func nistStatus(d *pqcdataset.AssetDeadline) *schema.PQCNISTStatus {
 		out.Missing = append(out.Missing, string(fact))
 	}
 	return out
-}
-
-// Current is CurrentInLibrary for a finding whose library is not known.
-func Current(mined *Classification, metadata json.RawMessage) *Classification {
-	return CurrentInLibrary(mined, metadata, "", nil)
-}
-
-// CurrentInLibrary returns the finding's classification: the mined one when the
-// API's dataset version or a newer one produced it with per-finding dates,
-// recomputed from the metadata otherwise. A mined block whose metadata names no
-// algorithm came from its library's TLS defaults, so it is recomputed from
-// those. Metadata values that are not strings are ignored.
-func CurrentInLibrary(mined *Classification, metadata json.RawMessage, libraryPurl string, dep *Dependency) *Classification {
-	current := mined != nil && compareVersions(mined.DatasetVersion, pqcdataset.Version()) >= 0
-	if current && !familyDated(mined) {
-		return mined
-	}
-	strs, _ := stringFields(metadata) // malformed metadata names no algorithm
-	now := Classify(strs)
-	if now == nil && mined != nil {
-		now = ClassifyTLSDefaults(strs, libraryPurl, dep)
-	}
-	if current && (now == nil || now.Status != mined.Status || now.Family != mined.Family) {
-		// A newer dataset's verdict stands. Without NIST it does not claim
-		// that its dates are the finding's own.
-		return mined
-	}
-	return now
-}
-
-// familyDated reports whether a block carries its family's dates: a producer
-// with a current dataset that still asks for those writes the superseded ones.
-func familyDated(c *Classification) bool {
-	return c.Status == string(pqcdataset.Vulnerable) && c.NIST == nil
-}
-
-// stringFields decodes a metadata object, keeping its string values.
-func stringFields(metadata json.RawMessage) (map[string]string, bool) {
-	var fields map[string]any
-	if err := json.Unmarshal(metadata, &fields); err != nil {
-		return nil, false
-	}
-	strs := make(map[string]string, len(fields))
-	for k, v := range fields {
-		if s, ok := v.(string); ok {
-			strs[k] = s
-		}
-	}
-	return strs, true
 }
 
 // compareVersions compares two MAJOR.MINOR.PATCH versions; an unparsable one
