@@ -15,7 +15,7 @@ pull requests.
 ### Changed
 
 - Each finding gets the NIST dates of December 30, 2026 for its own curve or key size, instead of its family's superseded 2030 and 2035: P-256 is disallowed after 2027, P-384 and RSA from 2048 bits are deprecated after 2028. The entry's `source` is `NIST Transition Timelines`, `deadlines` lists the soonest first, and `deadline` is the earliest of the current years. CNSA 2.0 dates, statuses, families and migration paths do not change. crypto-pqc-dataset is v1.9.0.
-- A stored block is dated again when it is served, from the finding's stored metadata, if an older dataset wrote it or if it carries the family's dates. No component needs mining again. Dating a stored vulnerable finding again takes about 0.1 ms.
+- A stored block is dated again when it is served, from the finding's stored metadata, if an older dataset wrote it or if it carries the family's dates. No component needs mining again. Dating a stored vulnerable finding again takes 0.1 to 0.2 ms.
 - `pqc.Classification` and `pqc.Deadline` are aliases of the schema's types, so a report producer can use `pqc.Classify` directly.
 
 ### Fixed
