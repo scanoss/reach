@@ -7,11 +7,18 @@ pull requests.
 
 ## [Unreleased]
 
+## [0.91.0] - 2027-01-01
+
+### Changed
+
+- The findings format is 1.13: `InterimFormatVersion` and `FindingsSchemaVersion` are `1.13`. The only difference from 1.12 is the optional `pqc.nist` object. This corrects 0.90.0, which added the object and kept the format at 1.12. Reports from `1.0` to `1.12` are still read, and a stored 1.12 report that carries `nist` keeps it. No component needs mining again.
+- Upgrade readers to this release before they receive 1.13 reports. A reader on an older release that checks the version, as `ValidateSchemaVersion`, `DecodeStoredReport` and `ComponentBlock` do, rejects them.
+
 ## [0.90.0] - 2027-01-01
 
 ### Added
 
-- A finding's `pqc` block has a `nist` object that says what NIST states today about its own algorithm, curve and key size. `status` is `approved`, `deprecated` (already), `disallowed` (already) or `undated` (a known algorithm or curve NIST gives no date, such as X25519). `basis` is `exact`, or `inferred` with the unknown facts in `missing`. `url` is NIST's page. The object is optional and the findings format stays 1.12. A vulnerable block without it was written before this release, and its NIST dates must not be shown as certain.
+- A finding's `pqc` block has a `nist` object that says what NIST states today about its own algorithm, curve and key size. `status` is `approved`, `deprecated` (already), `disallowed` (already) or `undated` (a known algorithm or curve NIST gives no date, such as X25519). `basis` is `exact`, or `inferred` with the unknown facts in `missing`. `url` is NIST's page. The object is optional. This release keeps the findings format at 1.12; 0.91.0 moves it to 1.13. A vulnerable block without it was written before this release, and its NIST dates must not be shown as certain.
 - `pqc.ClassifyTLSGroups` and `pqc.ClassifyTLSDefaults` classify offered TLS groups and a library's default ones, each group dated by its own curve. `pqc.CurrentInLibrary` is `Current` for a finding whose library is known.
 
 ### Changed

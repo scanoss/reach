@@ -15,7 +15,7 @@ import (
 )
 
 // InterimFormatVersion is the current version of the interim report schema.
-const InterimFormatVersion = "1.12"
+const InterimFormatVersion = "1.13"
 
 // InterimReport is the standardized output format for all scanners.
 // This format provides a unified representation of cryptographic findings
@@ -266,7 +266,7 @@ type PQCClassification struct {
 	// Deadlines holds one cited schedule per source that dates the asset, what
 	// is disallowed already first, then the closest year.
 	Deadlines []PQCDeadline `json:"deadlines,omitempty"`
-	// NIST says how to read NIST's entry in Deadlines. It is set on every
+	// NIST says how to read NIST's entry in Deadlines (v1.13+). It is set on every
 	// vulnerable asset it can date. Nil on one means that its NIST dates, if it
 	// has any, are its family's superseded ones: never show them as certain.
 	NIST *PQCNISTStatus `json:"nist,omitempty"`

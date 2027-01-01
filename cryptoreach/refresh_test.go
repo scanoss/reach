@@ -5,6 +5,7 @@ package cryptoreach
 
 import (
 	"encoding/json"
+	"errors"
 	"reflect"
 	"testing"
 
@@ -68,6 +69,35 @@ func TestMalformedNISTDoesNotHideTheReport(t *testing.T) {
 		if c := stored.Findings[0].CryptographicAssets[0].PQC; c == nil || c.NIST == nil || c.NIST.Status != "deprecated" {
 			t.Errorf("nist %s: %+v, want it computed again", nist, c)
 		}
+	}
+}
+
+// A 1.12 report can carry nist: reach 0.90.0 had the field before the format
+// moved to 1.13. Its block is served as stored, and a newer format is refused.
+func TestStoredNISTIsKeptInEveryReadableFormat(t *testing.T) {
+	block := pqc.Classify(map[string]string{"algorithmFamily": "ECDSA"})
+	block.NIST.URL = "https://example.com/stored" // computing it again would lose this
+	stored, err := json.Marshal(block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := func(version string) []byte {
+		return []byte(`{"version":"` + version + `","findings":[{"file_path":"A.java","cryptographic_assets":[
+			{"finding_id":"a","metadata":{"algorithmFamily":"ECDSA"},"pqc":` + string(stored) + `}]}]}`)
+	}
+	for _, version := range []string{"1.12", FindingsSchemaVersion} {
+		got, err := DecodeStoredReport(report(version), "")
+		if err != nil {
+			t.Errorf("format %s: %v", version, err)
+			continue
+		}
+		if c := got.Findings[0].CryptographicAssets[0].PQC; got.Schema != version || !reflect.DeepEqual(c, block) {
+			t.Errorf("format %s: served as %s with %+v, want the stored block", version, got.Schema, c)
+		}
+	}
+	var unsupported *ErrUnsupportedSchema
+	if _, err := DecodeStoredReport(report(nextSchema(FindingsSchemaVersion)), ""); !errors.As(err, &unsupported) {
+		t.Errorf("newer format: error = %v, want *ErrUnsupportedSchema", err)
 	}
 }
 
