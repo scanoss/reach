@@ -9,6 +9,8 @@ import (
 	"reflect"
 	"testing"
 
+	pqcdataset "github.com/scanoss/crypto-pqc-dataset"
+
 	"github.com/scanoss/reach/cryptoreach/conditioned"
 	"github.com/scanoss/reach/cryptoreach/pqc"
 	"github.com/scanoss/reach/cryptoreach/schema"
@@ -29,7 +31,7 @@ func TestRenderedAndStoredFindingsAgree(t *testing.T) {
 		{"finding_id":"no-block","metadata":{"assetType":"protocol","protocolType":"tls"},` + tlsLibrary + `},
 		{"finding_id":"kept","metadata":{},` + oldECDH + `,"classical":{"status":"broken","family":"MD5","dataset_version":"1.0.0"}},
 		{"finding_id":"newer","metadata":{"algorithmFamily":"RSA"},"pqc":{"status":"safe","family":"New","dataset_version":"99.0.0"}},
-		{"finding_id":"bad-nist","metadata":{"algorithmFamily":"ECDSA"},"pqc":{"status":"vulnerable","family":"ECDSA","nist":{"missing":"curve"},"dataset_version":"1.9.0"}},
+		{"finding_id":"bad-nist","metadata":{"algorithmFamily":"ECDSA"},"pqc":{"status":"vulnerable","family":"ECDSA","nist":{"missing":"curve"},"dataset_version":"` + pqcdataset.Version() + `"}},
 		{"finding_id":"new","metadata":{"algorithmFamily":"ECDSA","ellipticCurve":"P-384"}}]}]}`)
 	stored, err := DecodeStoredReport(findings, "")
 	if err != nil {
@@ -59,7 +61,7 @@ func TestRenderedAndStoredFindingsAgree(t *testing.T) {
 func TestMalformedNISTDoesNotHideTheReport(t *testing.T) {
 	for _, nist := range []string{`true`, `"x"`, `[]`, `{"status":1}`, `{"missing":"curve"}`, `null`} {
 		report := `{"version":"1.12","findings":[{"file_path":"A.java","cryptographic_assets":[
-			{"finding_id":"a","metadata":{"algorithmFamily":"ECDSA"},"pqc":{"status":"vulnerable","family":"ECDSA","nist":` + nist + `,"dataset_version":"1.9.0"}},
+			{"finding_id":"a","metadata":{"algorithmFamily":"ECDSA"},"pqc":{"status":"vulnerable","family":"ECDSA","nist":` + nist + `,"dataset_version":"` + pqcdataset.Version() + `"}},
 			{"finding_id":"b","metadata":{"algorithmFamily":"RSA"}}]}]}`
 		stored, err := DecodeStoredReport([]byte(report), "")
 		if err != nil || stored.Count != 2 {
@@ -98,6 +100,68 @@ func TestStoredNISTIsKeptInEveryReadableFormat(t *testing.T) {
 	var unsupported *ErrUnsupportedSchema
 	if _, err := DecodeStoredReport(report(nextSchema(FindingsSchemaVersion)), ""); !errors.As(err, &unsupported) {
 		t.Errorf("newer format: error = %v, want *ErrUnsupportedSchema", err)
+	}
+}
+
+// An RSA size the scan states only in keyLengthCapture dates the finding, also
+// on a block that dataset 1.9.0 wrote without reading it. Nothing else changes.
+func TestServedDatesReadTheCapturedRSASize(t *testing.T) {
+	const (
+		unsized = `"pqc":{"status":"vulnerable","family":"RSA","deadline":2028,"deadlines":[` +
+			`{"source":"NIST Transition Timelines","deprecated_after":2028,"disallowed_after":2032,"citation":"x"},` +
+			`{"source":"CNSA 2.0","migrate_by":2030,"citation":"y"}],` +
+			`"nist":{"status":"approved","basis":"inferred","missing":["key_bits"],"url":"u"},"dataset_version":"1.9.0"}`
+		p256 = `"pqc":{"status":"vulnerable","family":"ECDSA","deadline":2027,"deadlines":[` +
+			`{"source":"NIST Transition Timelines","disallowed_after":2027,"citation":"x"},` +
+			`{"source":"CNSA 2.0","migrate_by":2030,"citation":"y"}],` +
+			`"nist":{"status":"deprecated","basis":"exact","url":"u"},"dataset_version":"1.9.0"}`
+	)
+	exact := func(status string) schema.PQCNISTStatus { return schema.PQCNISTStatus{Status: status, Basis: "exact"} }
+	noCurve := schema.PQCNISTStatus{Status: "deprecated", Basis: "inferred", Missing: []string{"curve"}}
+	for _, tc := range []struct {
+		name, metadata, stored           string
+		nist                             schema.PQCNISTStatus
+		deadline, deprecated, disallowed int
+	}{
+		// What NIST disallows already has no NIST year: 2030 is CNSA 2.0's.
+		{"RSA-1024", `{"algorithmFamily":"RSA","algorithmPrimitive":"pke","operation":"keygen","keyLengthCapture":"1024"}`, unsized, exact("disallowed"), 2030, 0, 0},
+		{"RSA-2048", `{"algorithmFamily":"RSA","algorithmPrimitive":"signature","keyLengthCapture":"2048"}`, unsized, exact("approved"), 2028, 2028, 2032},
+		{"P-256", `{"algorithmFamily":"ECDSA","ellipticCurve":"P-256"}`, p256, exact("deprecated"), 2027, 0, 2027},
+		{"P-384", `{"algorithmFamily":"ECDSA","ellipticCurve":"P-384"}`, "", exact("approved"), 2028, 2028, 2032},
+		{"no curve", `{"algorithmFamily":"ECDSA"}`, "", noCurve, 2027, 0, 2027},
+	} {
+		for _, block := range []string{"", tc.stored} {
+			if block != "" {
+				block = "," + block
+			}
+			report := `{"version":"` + FindingsSchemaVersion + `","findings":[{"file_path":"A.java","cryptographic_assets":[{"finding_id":"a","metadata":` + tc.metadata + block + `}]}]}`
+			stored, err := DecodeStoredReport([]byte(report), "")
+			if err != nil {
+				t.Fatalf("%s: %v", tc.name, err)
+			}
+			rendered, _, err := ComponentBlock(ComponentInput{Findings: []byte(report)})
+			if err != nil {
+				t.Fatalf("%s: %v", tc.name, err)
+			}
+			for _, findings := range [][]*FindingDTO{stored.Findings, rendered.Findings} {
+				c := findings[0].CryptographicAssets[0].PQC
+				if c == nil || c.NIST == nil {
+					t.Fatalf("%s: no dates in %+v", tc.name, c)
+				}
+				nist := *c.NIST
+				nist.URL = ""
+				var years pqc.Deadline
+				for _, d := range c.Deadlines {
+					if d.Source == pqcdataset.SourceNISTTransitions {
+						years = d
+					}
+				}
+				if !reflect.DeepEqual(nist, tc.nist) || c.Deadline != tc.deadline || years.DeprecatedAfter != tc.deprecated ||
+					years.DisallowedAfter != tc.disallowed || c.DatasetVersion != pqcdataset.Version() {
+					t.Errorf("%s, stored %q: %+v with %+v", tc.name, block, c, c.NIST)
+				}
+			}
+		}
 	}
 }
 

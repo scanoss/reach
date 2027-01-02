@@ -67,7 +67,7 @@ func ClassifyClassical(metadata map[string]string) *ClassicalAssessment {
 // sameClassicalRules gives, for a dataset version, the oldest one whose
 // classical rules, names and TLS tables are the same, so that it assesses every
 // finding alike. A dataset version with no entry recomputes every older block.
-var sameClassicalRules = map[string]string{"1.9.0": "1.8.0"}
+var sameClassicalRules = map[string]string{"1.9.1": "1.8.0"}
 
 // CurrentClassical is Refresher.CurrentClassical for one finding.
 func CurrentClassical(mined *ClassicalAssessment, metadata json.RawMessage) *ClassicalAssessment {
