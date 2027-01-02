@@ -355,10 +355,14 @@ func TestStoredVerdictsOutliveTheirFacts(t *testing.T) {
 		}
 	}
 	// With the same rules, another verdict means that the metadata lost a fact.
-	stored := ClassifyClassical(ecb)
-	stored.DatasetVersion, stored.DecidedBy = "1.8.0", ""
-	if got := CurrentClassical(stored, json.RawMessage(`{"algorithmFamily":"AES"}`)); got.Status != "deprecated" {
-		t.Errorf("AES without its mode = %+v, want the stored verdict", got)
+	// Older rules did not say so, and the block is computed again.
+	for version, want := range map[string]string{"1.7.0": "acceptable", "1.8.0": "deprecated", "1.9.0": "deprecated"} {
+		stored := ClassifyClassical(ecb)
+		stored.DatasetVersion, stored.DecidedBy = version, ""
+		got := CurrentClassical(stored, json.RawMessage(`{"algorithmFamily":"AES"}`))
+		if got.Status != want || got.DatasetVersion != pqcdataset.Version() {
+			t.Errorf("AES stored by %s without its mode = %+v, want %s", version, got, want)
+		}
 	}
 	// Facts that are there replace an old verdict.
 	old := &ClassicalAssessment{Status: "deprecated", Family: "RSA", DatasetVersion: "1.7.0"}
