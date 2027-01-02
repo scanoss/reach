@@ -11,7 +11,15 @@ pull requests.
 
 ### Fixed
 
-- An RSA finding whose key size the scan states only in `keyLengthCapture` gets the NIST dates of that size. RSA-1024 is `disallowed`; it read `approved` until 2028. RSA from 2048 bits keeps its years, and `nist.basis` is `exact` instead of `inferred`. Only a plain number of bits on a finding that is RSA and nothing else counts. crypto-pqc-dataset is v1.9.1. A block stored with 1.9.0 is dated again when it is served, so no component needs mining again. Other dates, statuses and classical assessments do not change.
+- The NIST dates of an RSA key read its size from `keyLengthCapture`, the source text of the size argument. RSA-1024 with no other size is `disallowed`; it read `approved` until 2028. RSA from 2048 bits keeps its years, and `nist.basis` is `exact` instead of `inferred`. crypto-pqc-dataset is v1.9.1. A block stored with 1.9.0 is dated again when it is served, so no component needs mining again. The capture counts only when all of these hold:
+  - every algorithm the finding names is RSA. It states no curve, cipher suite, certificate algorithm, signature algorithm or classical algorithm, and no parameter set but that same number;
+  - `algorithmPrimitive` is `pke` or `signature`. Without a primitive the dates stay `inferred`;
+  - `operation` is absent or `keygen`;
+  - `materialType` is absent or a key;
+  - the text is a plain decimal number, 1024 or more and a multiple of 8.
+
+  If `keyLength` states another size, the dates are the earliest of the two and `inferred`. Findings without such a capture keep their dates, and no status, family or classical assessment changes.
+- When `operation` or `materialType` is not a string, a date that rests on `keyLengthCapture` is `inferred`, since those fields decide whether the capture is the key's size.
 
 ## [0.91.0] - 2027-01-01
 

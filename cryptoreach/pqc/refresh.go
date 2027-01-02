@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -27,8 +28,9 @@ type Refresher struct {
 // assessed is what one metadata object gives. The two blocks are computed on
 // first use, since a stored classical block rarely needs its own again.
 type assessed struct {
-	fields map[string]string
-	opaque bool // see stringFields
+	fields        map[string]string
+	opaque        bool // see stringFields
+	captureOpaque bool // see stringFields
 
 	pqcBlock               *Classification
 	classicalBlock         *ClassicalAssessment
@@ -40,7 +42,7 @@ func (r *Refresher) assess(metadata json.RawMessage) *assessed {
 		return a
 	}
 	a := &assessed{}
-	a.fields, a.opaque = stringFields(metadata)
+	a.fields, a.opaque, a.captureOpaque = stringFields(metadata)
 	if r.seen == nil {
 		r.seen = map[string]*assessed{}
 	}
@@ -53,11 +55,21 @@ func (r *Refresher) assess(metadata json.RawMessage) *assessed {
 func (a *assessed) pqc() *Classification {
 	if !a.pqcDone {
 		a.pqcBlock, a.pqcDone = Classify(a.fields), true
-		if a.opaque {
+		if a.opaque || (a.captureOpaque && a.datedByCapture()) {
 			a.pqcBlock = a.pqcBlock.uncertain()
 		}
 	}
 	return a.pqcBlock
+}
+
+// datedByCapture reports whether keyLengthCapture changes the metadata's block.
+func (a *assessed) datedByCapture() bool {
+	if a.fields["keyLengthCapture"] == "" {
+		return false
+	}
+	without := maps.Clone(a.fields)
+	delete(without, "keyLengthCapture")
+	return !reflect.DeepEqual(a.pqcBlock, Classify(without))
 }
 
 func (a *assessed) classical() *ClassicalAssessment {
@@ -265,22 +277,26 @@ func familyDates(mined *Classification, fields map[string]string) *Classificatio
 
 // stringFields decodes a metadata object, keeping its string values. opaque is
 // set when a field that states an algorithm or a fact about it has another type:
-// the finding then states something this package cannot read.
-func stringFields(metadata json.RawMessage) (strs map[string]string, opaque bool) {
+// the finding then states something this package cannot read. captureOpaque is
+// set when operation or materialType has another type: they decide only whether
+// keyLengthCapture is the size of the key.
+func stringFields(metadata json.RawMessage) (strs map[string]string, opaque, captureOpaque bool) {
 	if json.Unmarshal(metadata, &strs) == nil {
-		return strs, false // what every producer writes
+		return strs, false, false // what every producer writes
 	}
 	var fields map[string]any
 	if json.Unmarshal(metadata, &fields) != nil {
-		return nil, false
+		return nil, false, false
 	}
 	strs = make(map[string]string, len(fields))
 	for k, v := range fields {
 		if s, ok := v.(string); ok {
 			strs[k] = s
+		} else if v != nil && (k == "operation" || k == "materialType") {
+			captureOpaque = true
 		} else if v != nil && (slices.Contains(statingFields, k) || slices.Contains(namingFields, k) || k == "protocolVersion") {
 			opaque = true
 		}
 	}
-	return strs, opaque
+	return strs, opaque, captureOpaque
 }

@@ -165,6 +165,45 @@ func TestServedDatesReadTheCapturedRSASize(t *testing.T) {
 	}
 }
 
+// An operation or material type that is not a string leaves open whether the
+// captured size is the key's, so a date that rests on it is not exact.
+func TestUnreadableUseMakesACapturedSizeUncertain(t *testing.T) {
+	const rsa = `"algorithmFamily":"RSA","algorithmPrimitive":"pke",`
+	for _, tc := range []struct{ metadata, status, basis string }{
+		{rsa + `"keyLengthCapture":"1024","operation":["encrypt"]`, "disallowed", "inferred"},
+		{rsa + `"keyLengthCapture":"1024","materialType":["nonce"]`, "disallowed", "inferred"},
+		{rsa + `"keyLengthCapture":"2048","operation":1`, "approved", "inferred"},
+		{rsa + `"keyLengthCapture":"1024","keyLength":"3072","operation":{}`, "disallowed", "inferred"},
+		// The capture decides nothing here, or the field is as good as absent.
+		{rsa + `"keyLengthCapture":"1024","operation":null`, "disallowed", "exact"},
+		{rsa + `"keyLengthCapture":"2048","keyLength":"2048","operation":["encrypt"]`, "approved", "exact"},
+		{rsa + `"keyLengthCapture":"bits","keyLength":"2048","operation":["encrypt"]`, "approved", "exact"},
+		{rsa + `"keyLength":"2048","operation":["encrypt"]`, "approved", "exact"},
+		{`"algorithmFamily":"ECDSA","ellipticCurve":"P-384","keyLengthCapture":"2048","operation":["sign"]`, "approved", "exact"},
+	} {
+		unread := `,"pqc":{"status":"vulnerable","family":"RSA","dataset_version":"1.9.0"}`
+		for _, block := range []string{"", unread} {
+			for _, version := range []string{"1.12", FindingsSchemaVersion} {
+				report := []byte(`{"version":"` + version + `","findings":[{"file_path":"A.java","cryptographic_assets":[{"finding_id":"a","metadata":{` + tc.metadata + `}` + block + `}]}]}`)
+				stored, err := DecodeStoredReport(report, "")
+				if err != nil {
+					t.Fatalf("%s: %v", tc.metadata, err)
+				}
+				rendered, _, err := ComponentBlock(ComponentInput{Findings: report})
+				if err != nil {
+					t.Fatalf("%s: %v", tc.metadata, err)
+				}
+				for _, findings := range [][]*FindingDTO{stored.Findings, rendered.Findings} {
+					c := findings[0].CryptographicAssets[0].PQC
+					if c == nil || c.NIST == nil || c.NIST.Status != tc.status || c.NIST.Basis != tc.basis || (len(c.NIST.Missing) == 0) != (tc.basis == "exact") {
+						t.Errorf("format %s, %s%s: %+v, want %s %s", version, tc.metadata, block, c, tc.status, tc.basis)
+					}
+				}
+			}
+		}
+	}
+}
+
 // A conditioned finding is assessed from what its rule states. Nothing of the
 // anchor's metadata or blocks reaches it.
 func TestConditionedFindingIsAssessedAlone(t *testing.T) {
