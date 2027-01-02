@@ -7,6 +7,8 @@ pull requests.
 
 ## [Unreleased]
 
+## [0.91.1] - 2027-01-02
+
 ### Fixed
 
 - An RSA finding whose key size the scan states only in `keyLengthCapture` gets the NIST dates of that size. RSA-1024 is `disallowed`; it read `approved` until 2028. RSA from 2048 bits keeps its years, and `nist.basis` is `exact` instead of `inferred`. Only a plain number of bits on a finding that is RSA and nothing else counts. crypto-pqc-dataset is v1.9.1. A block stored with 1.9.0 is dated again when it is served, so no component needs mining again. Other dates, statuses and classical assessments do not change.
